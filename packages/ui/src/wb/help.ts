@@ -24,6 +24,8 @@ const ORDER = [
   'canvas',
   'properties',
   'compose',
+  'reductions',
+  'witness-maps',
   'language',
   'lint',
   'cli',

@@ -33,6 +33,17 @@ export function clingoCommand(file: string, call: SolverCall): string {
   const consts = Object.entries(call.request.consts ?? {})
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([k, v]) => `-c ${k}=${v}`);
+  if (call.exact) {
+    const r = call.request;
+    return [
+      'clingo',
+      file,
+      ...consts,
+      `-n ${r.models ?? 1}`,
+      ...(r.project ? ['--project'] : []),
+      ...(r.randomise ? ['--rand-freq=1', '--sign-def=rnd', `--seed=${r.randomise.seed}`] : []),
+    ].join(' ');
+  }
   const relation = call.request.project === true;
   return ['clingo', file, ...consts, relation ? '-n 0 --project' : '-n 1'].join(' ');
 }

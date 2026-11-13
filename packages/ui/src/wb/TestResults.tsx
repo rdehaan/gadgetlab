@@ -1,0 +1,565 @@
+// Results of a bounded test and of a reduction (spec §6, "Results"): the
+// summary, the table of instances with failures first, the plot of target
+// size against source size, and the row actions that open an instance in the
+// reduction viewer or save it as an `instance` block. A passing test reads
+// "Tested (n instances)", never a bare tick (spec §13).
+import { useMemo, useState } from 'react';
+import {
+  failureLabel,
+  getBlock,
+  statusText,
+  type InstanceRow,
+  type ObjectState,
+  type Reduction,
+  type Test,
+  type TestFailure,
+  type TestSummary,
+} from '@gadgetlab/core';
+import { saveAsInstance, showInViewer } from './canvas/viewer';
+import { HelpIcon, ProgramToggle, ProgramView } from './Results';
+import { StatusBadge } from './StatusBadge';
+import { cancelJob, openTab, runChecks, useWb } from './store';
+
+const RANK: Record<InstanceRow['outcome'], number> = { fail: 0, error: 1, unknown: 2, pass: 3 };
+const OUTCOME: Record<InstanceRow['outcome'], string> = {
+  pass: 'pass',
+  fail: 'FAIL',
+  error: 'error',
+  unknown: 'timed out',
+};
+const PAGE = 100;
+
+const answer = (a: string | undefined) => (a === undefined ? '–' : a === 'unknown' ? '?' : a);
+
+export function TestPanel({ test, state }: { test: Test; state: ObjectState | undefined }) {
+  const project = useWb((s) => s.project);
+  const jobs = useWb((s) => s.snap.jobs);
+  const [showProgram, setShowProgram] = useState(false);
+  const red = getBlock(project, test.reduction.name, 'reduction');
+  const report = state?.report;
+  const running = state?.running || state?.queued;
+  const job = jobs.find((j) => j.name === test.name);
+  const progress = state?.progress;
+  // while a run is in flight its rows stream in; otherwise the last report's rows
+  const rows = progress ? progress.rows : (report?.test?.rows ?? []);
+  const summary = !progress ? report?.test?.summary : undefined;
+  const decided = report?.test?.summary.decided;
+
+  return (
+    <>
+      <h2 className="wb-results-title">
+        {test.name} <span className="muted small">test on {test.reduction.name}</span>{' '}
+        {state && (
+          <StatusBadge
+            state={state}
+            {...(state.current && decided !== undefined
+              ? { text: statusText(state.status, decided) }
+              : {})}
+          />
+        )}
+        <HelpIcon page="guide/reductions" />
+      </h2>
+      <div className="row">
+        <button
+          onClick={() => runChecks([test.name])}
+          disabled={running || state?.status === 'blocked'}
+          data-testid="run-test"
+          title="Run the test on its instances"
+        >
+          {running ? 'Running…' : state?.current && report?.test ? 'Run again' : 'Run test'}
+        </button>
+        {job && (
+          <button onClick={() => cancelJob(job.id)} data-testid="cancel-test">
+            Cancel
+          </button>
+        )}
+        {report?.calls && report.calls.length > 0 && (
+          <ProgramToggle report={report} open={showProgram} setOpen={setShowProgram} />
+        )}
+      </div>
+      {progress && (
+        <p className="small" data-testid="test-progress" aria-live="polite">
+          <progress value={progress.done} max={Math.max(1, progress.total)} /> {progress.done} of{' '}
+          {progress.total} instances, {progress.failures} failing
+        </p>
+      )}
+      {state && !state.current && !running && (
+        <p className="wb-banner small" data-testid="test-stale">
+          {report?.test
+            ? 'Stale: the project changed since this run. The results below are for an earlier text.'
+            : state.status === 'blocked'
+              ? (state.note ?? 'Blocked by errors.')
+              : 'Not run yet. Tests do not run automatically: press Run test.'}
+        </p>
+      )}
+      {state?.current && report?.message && (
+        <p className="small" data-testid="test-message">
+          {report.message}
+        </p>
+      )}
+      {showProgram && report && <ProgramView report={report} />}
+      {summary && summary.instances > 0 && <Summary s={summary} />}
+      {rows.length > 0 && red && (
+        <>
+          <SizePlot rows={rows} />
+          <InstanceTable rows={rows} test={test} red={red} />
+        </>
+      )}
+    </>
+  );
+}
+
+function Summary({ s }: { s: TestSummary }) {
+  const maps = Object.entries(s.maps);
+  return (
+    <section className="wb-section" aria-label="Summary" data-testid="test-summary">
+      <h3>Summary</h3>
+      <table className="wb-table tr-summary">
+        <tbody>
+          <tr>
+            <th>Instances</th>
+            <td>
+              {s.instances}
+              {s.complete ? ' (all the generator has)' : ''}, {s.decided} decided
+            </td>
+          </tr>
+          <tr>
+            <th>Source</th>
+            <td>
+              {s.source.yes} yes, {s.source.no} no
+            </td>
+          </tr>
+          <tr>
+            <th>Target</th>
+            <td>
+              {s.target.yes} yes, {s.target.no} no ({s.levels.join(' and ')})
+            </td>
+          </tr>
+          <tr>
+            <th>Failures</th>
+            <td className={s.failures ? 'v-false' : ''}>
+              {s.failures}
+              {Object.entries(s.kinds).map(([k, n]) => (
+                <span key={k}>
+                  {' '}
+                  · {n} × {failureLabel(k as TestFailure['kind'])}
+                </span>
+              ))}
+            </td>
+          </tr>
+          <tr>
+            <th>Timeouts</th>
+            <td>
+              {s.timeouts}
+              {s.errors ? `, ${s.errors} errors` : ''}
+            </td>
+          </tr>
+          {maps.map(([name, m]) => (
+            <tr key={name}>
+              <th>{name}</th>
+              <td className={m.failed ? 'v-false' : ''}>
+                {m.checked - m.failed} of {m.checked} witnesses pass
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Target size against source size (spec §6): one mark per distinct pair of
+// sizes, its area growing with the number of instances there. The outcome is
+// carried by shape and label as well as colour.
+
+type Measure = 'elements' | 'facts';
+
+interface Dot {
+  x: number;
+  y: number;
+  n: number;
+  outcome: InstanceRow['outcome'];
+}
+
+function ticks(max: number): number[] {
+  if (max <= 0) return [0, 1];
+  const step = Math.max(1, Math.ceil(max / 4));
+  const out: number[] = [];
+  for (let v = 0; v <= max + step - 1; v += step) out.push(v);
+  return out;
+}
+
+function SizePlot({ rows }: { rows: InstanceRow[] }) {
+  const [measure, setMeasure] = useState<Measure>('elements');
+  const dots = useMemo(() => {
+    const by = new Map<string, Dot>();
+    for (const r of rows) {
+      if (!r.targetSize) continue;
+      const x = r.sourceSize[measure];
+      const y = r.targetSize[measure];
+      // a failing instance at a point decides the point's mark
+      const key = `${x},${y}`;
+      const d = by.get(key);
+      if (!d) by.set(key, { x, y, n: 1, outcome: r.outcome });
+      else {
+        d.n++;
+        if (RANK[r.outcome] < RANK[d.outcome]) d.outcome = r.outcome;
+      }
+    }
+    return [...by.values()].sort((a, b) => RANK[b.outcome] - RANK[a.outcome]);
+  }, [rows, measure]);
+  if (dots.length === 0) return null;
+  const W = 320;
+  const H = 200;
+  const m = { l: 44, r: 12, t: 10, b: 34 };
+  const xt = ticks(Math.max(...dots.map((d) => d.x)));
+  const yt = ticks(Math.max(...dots.map((d) => d.y)));
+  const xMax = xt[xt.length - 1]!;
+  const yMax = yt[yt.length - 1]!;
+  const sx = (v: number) => m.l + (v / xMax) * (W - m.l - m.r);
+  const sy = (v: number) => H - m.b - (v / yMax) * (H - m.t - m.b);
+  const present = [...new Set(dots.map((d) => d.outcome))];
+  return (
+    <section className="wb-section" aria-label="Target size against source size">
+      <h3>
+        Size of the target{' '}
+        <span className="cp-switch" role="tablist" aria-label="Measure">
+          {(['elements', 'facts'] as const).map((k) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={measure === k}
+              className={measure === k ? 'on' : ''}
+              onClick={() => setMeasure(k)}
+            >
+              {k}
+            </button>
+          ))}
+        </span>
+      </h3>
+      <svg
+        className="tr-plot"
+        viewBox={`0 0 ${W} ${H}`}
+        role="img"
+        aria-label={`Target ${measure} against source ${measure}, ${dots.length} distinct sizes`}
+        data-testid="size-plot"
+      >
+        {yt.map((v) => (
+          <g key={`y${v}`}>
+            <line className="tr-grid" x1={m.l} x2={W - m.r} y1={sy(v)} y2={sy(v)} />
+            <text className="tr-tick" x={m.l - 6} y={sy(v) + 3} textAnchor="end">
+              {v}
+            </text>
+          </g>
+        ))}
+        {xt.map((v) => (
+          <text key={`x${v}`} className="tr-tick" x={sx(v)} y={H - m.b + 14} textAnchor="middle">
+            {v}
+          </text>
+        ))}
+        <line className="tr-axis" x1={m.l} x2={W - m.r} y1={H - m.b} y2={H - m.b} />
+        <text className="tr-label" x={(m.l + W - m.r) / 2} y={H - 4} textAnchor="middle">
+          source {measure}
+        </text>
+        <text
+          className="tr-label"
+          transform={`translate(11 ${(m.t + H - m.b) / 2}) rotate(-90)`}
+          textAnchor="middle"
+        >
+          target {measure}
+        </text>
+        {dots.map((d) => {
+          const r = Math.min(11, 4 + Math.sqrt(d.n));
+          const cx = sx(d.x);
+          const cy = sy(d.y);
+          return (
+            <g key={`${d.x},${d.y}`} className={`tr-dot o-${d.outcome}`} data-testid="size-dot">
+              <title>
+                {`${d.n} instance${d.n === 1 ? '' : 's'}: source ${d.x} ${measure}, target ${d.y} ${measure} (${OUTCOME[d.outcome]})`}
+              </title>
+              {/* a larger, invisible hit target */}
+              <circle cx={cx} cy={cy} r={r + 6} fill="transparent" />
+              <Mark outcome={d.outcome} cx={cx} cy={cy} r={r} />
+            </g>
+          );
+        })}
+      </svg>
+      <p className="tr-legend small">
+        {present.map((o) => (
+          <span key={o} className={`tr-dot o-${o}`}>
+            <svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">
+              <Mark outcome={o} cx={0} cy={0} r={5} />
+            </svg>{' '}
+            <span className="tr-legend-text">{OUTCOME[o]}</span>
+          </span>
+        ))}
+        <span className="muted">larger marks hold more instances</span>
+      </p>
+    </section>
+  );
+}
+
+/** Circle for a pass, diamond for a failure or error, square for a timeout. */
+function Mark({
+  outcome,
+  cx,
+  cy,
+  r,
+}: {
+  outcome: InstanceRow['outcome'];
+  cx: number;
+  cy: number;
+  r: number;
+}) {
+  if (outcome === 'pass') return <circle cx={cx} cy={cy} r={r} />;
+  if (outcome === 'unknown')
+    return <rect x={cx - r * 0.85} y={cy - r * 0.85} width={r * 1.7} height={r * 1.7} />;
+  return (
+    <path
+      d={`M${cx} ${cy - r * 1.2}L${cx + r * 1.2} ${cy}L${cx} ${cy + r * 1.2}L${cx - r * 1.2} ${cy}Z`}
+    />
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function InstanceTable({ rows, test, red }: { rows: InstanceRow[]; test: Test; red: Reduction }) {
+  const [limit, setLimit] = useState(PAGE);
+  const [open, setOpen] = useState<number | null>(null);
+  const [only, setOnly] = useState(false);
+  const sorted = useMemo(
+    () =>
+      [...rows]
+        .filter((r) => !only || r.outcome !== 'pass')
+        .sort((a, b) => RANK[a.outcome] - RANK[b.outcome] || a.index - b.index),
+    [rows, only],
+  );
+  const title = (r: InstanceRow) => r.name ?? `instance ${r.index + 1} of ${test.name}`;
+  const view = (r: InstanceRow, failure?: TestFailure) =>
+    showInViewer(test.name, red.name, r.facts, title(r), failure);
+  const save = (r: InstanceRow) =>
+    saveAsInstance(
+      test.name,
+      red.source.name,
+      r.facts,
+      r.outcome === 'fail' ? `${test.name}_counterexample` : `${test.name}_instance`,
+      r.outcome === 'fail'
+        ? `counterexample of test ${test.name}: ${r.failures.map((f) => failureLabel(f.kind)).join(', ')}`
+        : `instance ${r.index + 1} of test ${test.name}`,
+    );
+  const bad = rows.filter((r) => r.outcome !== 'pass').length;
+  return (
+    <section className="wb-section" aria-label="Instances">
+      <h3>
+        Instances{' '}
+        <label className="wb-chip">
+          <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> only
+          the {bad} that did not pass
+        </label>
+      </h3>
+      <div className="wb-table-wrap">
+        <table className="wb-table" data-testid="instance-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Result</th>
+              <th title="Is the source a yes-instance?">Source</th>
+              <th title="The target's answer: concrete / abstract">Target</th>
+              <th title="Target size: elements, facts">Size</th>
+              <th>ms</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.slice(0, limit).map((r) => (
+              <Row
+                key={r.index}
+                r={r}
+                open={open === r.index}
+                toggle={() => setOpen(open === r.index ? null : r.index)}
+                view={view}
+                save={save}
+              />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {sorted.length > limit && (
+        <p className="small">
+          Showing {limit} of {sorted.length}.{' '}
+          <button className="link" onClick={() => setLimit(limit + 5 * PAGE)}>
+            Show more
+          </button>
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Row({
+  r,
+  open,
+  toggle,
+  view,
+  save,
+}: {
+  r: InstanceRow;
+  open: boolean;
+  toggle: () => void;
+  view: (r: InstanceRow, f?: TestFailure) => void;
+  save: (r: InstanceRow) => void;
+}) {
+  const target = [r.concrete, r.abstract].filter((x) => x !== undefined).map(answer);
+  return (
+    <>
+      <tr
+        className={`tr-row o-${r.outcome}`}
+        data-testid={`instance-row-${r.index}`}
+        data-outcome={r.outcome}
+      >
+        <td>
+          <button
+            className="wb-cell"
+            onClick={toggle}
+            aria-expanded={open}
+            title="Show the instance"
+          >
+            {open ? '▾' : '▸'} {r.name ?? r.index + 1}
+          </button>
+        </td>
+        <td className={r.outcome === 'pass' ? 'v-true' : r.outcome === 'unknown' ? '' : 'v-false'}>
+          {OUTCOME[r.outcome]}
+          {r.failures[0] && r.outcome === 'fail' ? `: ${failureLabel(r.failures[0].kind)}` : ''}
+        </td>
+        <td>{answer(r.source)}</td>
+        <td>{target.join(' / ') || '–'}</td>
+        <td>{r.targetSize ? `${r.targetSize.elements}, ${r.targetSize.facts}` : '–'}</td>
+        <td>{r.timeMs.toFixed(0)}</td>
+        <td className="tr-actions">
+          <button
+            className="link"
+            onClick={() =>
+              view(
+                r,
+                r.failures.find((f) => f.input),
+              )
+            }
+            data-testid={`view-row-${r.index}`}
+            title="Open the source instance and its image in the reduction viewer"
+          >
+            View
+          </button>{' '}
+          <button
+            className="link"
+            onClick={() => save(r)}
+            data-testid={`save-row-${r.index}`}
+            title="Save the source instance as an instance block"
+          >
+            Save
+          </button>
+        </td>
+      </tr>
+      {open && (
+        <tr className="tr-detail">
+          <td colSpan={7}>
+            <p className="small">
+              <code>{r.facts.map((f) => `${f}.`).join(' ')}</code>
+            </p>
+            {r.note && <p className="small muted">{r.note}</p>}
+            {r.failures.map((f, k) => (
+              <div key={k} className="tr-failure small" data-testid="row-failure">
+                <strong>
+                  {failureLabel(f.kind)}
+                  {f.level ? ` (${f.level})` : ''}
+                </strong>
+                : {f.message}
+                {f.input && (
+                  <p>
+                    witness: <code>{f.input.join(' ') || '(empty)'}</code>
+                  </p>
+                )}
+                {f.derived && (
+                  <p>
+                    derived: <code>{f.derived.join(' ') || '(nothing)'}</code>
+                  </p>
+                )}
+                {f.input && (
+                  <button onClick={() => view(r, f)} data-testid="paint-failure">
+                    ◉ Paint in the viewer
+                  </button>
+                )}
+              </div>
+            ))}
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+/** A reduction's panel: its status and its tests. Its viewer expands it on a chosen instance. */
+export function ReductionPanel({ red, state }: { red: Reduction; state: ObjectState | undefined }) {
+  const project = useWb((s) => s.project);
+  const objects = useWb((s) => s.snap.objects);
+  const tests = project.blocks.filter((b) => b.kind === 'test' && b.reduction.name === red.name);
+  const maps = red.subs.map((s) => s.name).filter((n) => / /.test(n));
+  return (
+    <>
+      <h2 className="wb-results-title">
+        {red.name}{' '}
+        <span className="muted small">
+          reduction {red.source.name} → {red.target.name}
+        </span>{' '}
+        {state && <StatusBadge state={state} />} <HelpIcon page="guide/reductions" />
+      </h2>
+      {state?.note && <p className="small">{state.note}</p>}
+      <p className="small muted">
+        A reduction is checked by its tests. Choose a source instance above the canvas to expand it
+        and see its image.
+        {maps.length ? ` Witness maps: ${maps.join(', ')}.` : ' It has no witness maps.'}
+        {red.subs.some((s) => s.name === 'accept') ? ' It has an accept block.' : ''}
+      </p>
+      <section className="wb-section" aria-label="Tests">
+        <h3>Tests</h3>
+        {tests.length === 0 && (
+          <p className="muted small">
+            None yet. Write a <code>test … on {red.name}</code> block.
+          </p>
+        )}
+        <ul className="wb-claims">
+          {tests.map((t) => {
+            const st = objects.find((o) => o.name === t.name);
+            const n = st?.report?.test?.summary.decided;
+            return (
+              <li key={t.name} className="wb-claim">
+                <div className="wb-claim-head">
+                  <button className="wb-link" onClick={() => openTab(t.name, true)}>
+                    {t.name}
+                  </button>
+                  {st && (
+                    <StatusBadge
+                      state={st}
+                      {...(st.current && n !== undefined ? { text: statusText(st.status, n) } : {})}
+                    />
+                  )}
+                  <span className="wb-spacer" />
+                  <button onClick={() => runChecks([t.name])} disabled={st?.running || st?.queued}>
+                    {st?.running || st?.queued ? 'Running…' : 'Run'}
+                  </button>
+                </div>
+                {st?.current && st.report?.message && (
+                  <div className="wb-claim-body">
+                    <p className="small">{st.report.message}</p>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </>
+  );
+}

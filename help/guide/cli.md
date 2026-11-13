@@ -1,7 +1,7 @@
 # Command line
 
 ```bash
-gadgetlab check <project.gdg> [--only <name>] [--json]
+gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
 gadgetlab export <project.gdg> <name> [--out <dir>]
 gadgetlab --version
 ```
@@ -11,13 +11,16 @@ From the repository: `pnpm cli check examples/sat3_to_col3.gdg`.
 The checker loads the project and its includes, and runs the lint pass. It then computes the
 interface relation of every gadget, checks every property and contract, and checks every
 `implement` statement. A composite in mode `both` prints both relations and, if they differ, the
-rows only on one side. Checks added by later milestones (reductions, tests) are listed as "not
-checked".
+rows only on one side. It then runs every test, spreading its instances over several solver
+instances. A test prints its summary and its first failing instances, each with its facts and,
+for witness maps, the witness and the derived atoms. A reduction is reported as ok, with the
+names of its tests.
 
 | Option | Effect |
 | --- | --- |
 | `--only <name>` | Check one block and the blocks it depends on. Diagnostics from other blocks are left out. |
 | `--json` | Print the report as JSON instead of text |
+| `--no-tests` | Leave the tests out; they are reported as "not checked". Useful while working on gadgets, as a test can take a minute |
 
 ## Exit codes
 
@@ -61,6 +64,22 @@ contract or2_functional: Refuted (exact; 6 rows realisable, 4 rows allowed)
     ff  tt  ff   tt  ff  bb
     tt  ff  ff   tt  ff  bb
 ```
+
+A test shows its status with the number of instances, its summary, and up to five failing
+instances in full:
+
+```text
+test small: Refuted (40 failing instances of 40: 40 × forward map not extendable)
+  instances: 40; source 40 yes, 0 no; target 40 yes, 0 no (concrete and abstract); 40 failing, 0 timed out
+  witness maps: forward concrete 205/205, backward concrete 800/800, forward abstract 59/99, backward abstract 205/205
+  largest target: 27 elements, 75 facts
+  instance 1: clause(c(1)). clause(c(2)). clause(c(3)). var(x(1)). ...
+    forward map not extendable (abstract)
+      witness: true(x(1)) true(x(2))
+      derived: st(v(x(1)),state(pos,ff)) st(v(x(2)),state(pos,ff)) st(v(x(3)),state(pos,tt))
+```
+
+On a terminal, a running test prints its progress on standard error.
 
 ## JSON output
 
@@ -122,13 +141,13 @@ An abridged example:
 | Verified | `verified` | Holds for this finite object, by exhaustive search, relative to the encoding and the solver |
 | Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but the contracts of some stubs were taken on trust: they are unimplemented, or their `implement` check is not Verified |
 | Refuted | `refuted` | A counterexample was found and is shown |
-| Tested | `tested` | No counterexample among the instances tried; evidence, not proof (milestone 6) |
+| Tested | `tested` | No counterexample among the instances tried; evidence, not proof |
 | Stale | `stale` | An input changed since the last run: the fingerprint no longer matches |
 | Unknown | `unknown` | A timeout or resource limit was reached |
 | ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
-| not checked | `not-checked` | The check arrives in a later milestone |
+| not checked | `not-checked` | A test that was left out (`--no-tests`), or a check that arrives in a later milestone |
 <!-- /generated -->
 
 ### Schema
@@ -680,6 +699,333 @@ The full schema of the output, as JSON Schema:
               "mode"
             ],
             "description": "Contracts and implement statements: the mode and the rows that differ"
+          },
+          "test": {
+            "type": "object",
+            "properties": {
+              "options": {
+                "type": "object",
+                "properties": {
+                  "limit": {
+                    "type": "number"
+                  },
+                  "sample": {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "number"
+                      },
+                      "seed": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "seed"
+                    ]
+                  },
+                  "timeoutMs": {
+                    "type": "number"
+                  },
+                  "expect": {
+                    "type": "string",
+                    "enum": [
+                      "equivalent",
+                      "yes_to_yes",
+                      "no_to_no"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "concrete",
+                      "abstract",
+                      "both"
+                    ]
+                  },
+                  "witnesses": {
+                    "type": "number"
+                  },
+                  "seed": {
+                    "type": "number",
+                    "description": "Seed of the witness draws"
+                  }
+                },
+                "required": [
+                  "limit",
+                  "timeoutMs",
+                  "expect",
+                  "mode",
+                  "witnesses",
+                  "seed"
+                ],
+                "description": "The options, with defaults filled in"
+              },
+              "summary": {
+                "type": "object",
+                "properties": {
+                  "instances": {
+                    "type": "number",
+                    "description": "Source instances in the family"
+                  },
+                  "decided": {
+                    "type": "number",
+                    "description": "Instances decided on both sides: the n of Tested (n instances)"
+                  },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "yes": {
+                        "type": "number"
+                      },
+                      "no": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "yes",
+                      "no"
+                    ]
+                  },
+                  "target": {
+                    "type": "object",
+                    "properties": {
+                      "yes": {
+                        "type": "number"
+                      },
+                      "no": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "yes",
+                      "no"
+                    ]
+                  },
+                  "failures": {
+                    "type": "number",
+                    "description": "Failing instances"
+                  },
+                  "timeouts": {
+                    "type": "number"
+                  },
+                  "errors": {
+                    "type": "number"
+                  },
+                  "kinds": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "number"
+                    },
+                    "description": "Failures by kind"
+                  },
+                  "maps": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "object",
+                      "properties": {
+                        "checked": {
+                          "type": "number"
+                        },
+                        "failed": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "checked",
+                        "failed"
+                      ]
+                    },
+                    "description": "Witness-map checks by block name"
+                  },
+                  "levels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "concrete",
+                        "abstract"
+                      ]
+                    }
+                  },
+                  "complete": {
+                    "type": "boolean",
+                    "description": "True if these are all the instances the generator has"
+                  }
+                },
+                "required": [
+                  "instances",
+                  "decided",
+                  "source",
+                  "target",
+                  "failures",
+                  "timeouts",
+                  "errors",
+                  "kinds",
+                  "maps",
+                  "levels",
+                  "complete"
+                ]
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "index": {
+                      "type": "number",
+                      "description": "Position in the family, from 0"
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "The instance block, with `instances from`"
+                    },
+                    "facts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The source instance"
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "yes",
+                        "no",
+                        "unknown"
+                      ]
+                    },
+                    "concrete": {
+                      "type": "string",
+                      "enum": [
+                        "yes",
+                        "no",
+                        "unknown"
+                      ]
+                    },
+                    "abstract": {
+                      "type": "string",
+                      "enum": [
+                        "yes",
+                        "no",
+                        "unknown"
+                      ]
+                    },
+                    "sourceSize": {
+                      "type": "object",
+                      "properties": {
+                        "elements": {
+                          "type": "number"
+                        },
+                        "facts": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "elements",
+                        "facts"
+                      ]
+                    },
+                    "targetSize": {
+                      "type": "object",
+                      "properties": {
+                        "elements": {
+                          "type": "number"
+                        },
+                        "facts": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "elements",
+                        "facts"
+                      ]
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "pass",
+                        "fail",
+                        "unknown",
+                        "error"
+                      ]
+                    },
+                    "failures": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "yes-to-no",
+                              "no-to-yes",
+                              "abstract-concrete",
+                              "forward-not-extendable",
+                              "backward-not-solution",
+                              "error"
+                            ]
+                          },
+                          "level": {
+                            "type": "string",
+                            "enum": [
+                              "concrete",
+                              "abstract"
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "input": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Witness maps: the witness the map was applied to"
+                          },
+                          "derived": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Witness maps: the atoms the map derived"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "message"
+                        ]
+                      }
+                    },
+                    "mapChecks": {
+                      "type": "number"
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "timeMs": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "index",
+                    "facts",
+                    "source",
+                    "sourceSize",
+                    "outcome",
+                    "failures",
+                    "timeMs"
+                  ]
+                },
+                "description": "Every instance that did not pass"
+              }
+            },
+            "required": [
+              "options",
+              "summary",
+              "rows"
+            ],
+            "description": "Tests: the options, the summary, and the instances that did not pass"
           }
         },
         "required": [

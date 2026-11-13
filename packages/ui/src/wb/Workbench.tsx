@@ -113,6 +113,7 @@ function contextPage(): string {
   if (screen !== 'workbench' || !active) return 'guide/getting-started';
   const b = project.byName.get(active);
   if (b?.kind === 'property' || b?.kind === 'contract') return 'guide/properties';
+  if (b?.kind === 'reduction' || b?.kind === 'test') return 'guide/reductions';
   if (document.activeElement?.closest('.cp')) return 'guide/canvas';
   return 'guide/workbench';
 }

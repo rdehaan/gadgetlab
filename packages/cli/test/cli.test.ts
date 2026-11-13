@@ -11,11 +11,18 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const example = 'examples/sat3_to_col3.gdg';
 const fixture = 'packages/core/test/fixtures/or2_functional.gdg';
 const stubs = 'packages/core/test/fixtures/stub_workflow.gdg';
+const budget = 'packages/core/test/fixtures/budget.gdg';
 const run = (...args: string[]) =>
   spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', cwd: root });
 
 const tmp = mkdtempSync(join(tmpdir(), 'gadgetlab-cli-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+/** The worked example with a smaller sample, for the tests that edit it. */
+const smaller = readFileSync(join(root, example), 'utf8').replace(
+  'sample 2000 seed 1.',
+  'sample 60 seed 1.',
+);
 
 describe('gadgetlab CLI', () => {
   it('prints its version', () => {
@@ -37,15 +44,18 @@ describe('gadgetlab CLI', () => {
     expect(r.stdout).toContain(`${example}: ok (0 errors, 0 warnings)`);
   });
 
-  it('checks the whole example and lists what is not checked yet', () => {
-    const r = run('check', example);
+  it('checks the whole example; --no-tests leaves its test out', () => {
+    const r = run('check', example, '--no-tests');
     expect(r.status).toBe(0);
     expect(r.stdout).toContain('gadget palette: relation with 1 row\n');
     expect(r.stdout).toContain('gadget varg: relation with 2 rows\n');
     expect(r.stdout).toContain(
       'contract or2_spec: Verified (exact; 6 rows realisable, 6 rows allowed)',
     );
-    expect(r.stdout).toContain('reduction sat3_to_col3: not checked');
+    expect(r.stdout).toContain('reduction sat3_to_col3: ok (checked by its test: small)');
+    expect(r.stdout).toContain(
+      'test small: not checked (not run: tests were left out of this check)',
+    );
   });
 
   it('verifies clause3 and clause3_iff in both modes, 25 rows each (milestone 5 acceptance)', () => {
@@ -147,7 +157,7 @@ describe('gadgetlab CLI', () => {
     expect(readFileSync(join(out, 'or2_spec.2.lp'), 'utf8')).toContain(
       '% expected: SATISFIABLE, 6 models',
     );
-    expect(run('export', example, 'small', '--out', out).status).toBe(1); // tests run from milestone 6
+    expect(run('export', example, 'sat3_to_col3', '--out', out).status).toBe(1); // nothing to export
     expect(run('export', example).status).toBe(2);
     expect(run('export', example, 'nope').status).toBe(2);
   });
@@ -234,10 +244,97 @@ describe('gadgetlab CLI', () => {
   });
 
   it('writes JSON that matches the documented schema', () => {
-    for (const f of [example, fixture, stubs, 'packages/core/test/fixtures/summary.gdg']) {
+    for (const f of [fixture, stubs, 'packages/core/test/fixtures/summary.gdg', budget]) {
       const r = run('check', f, '--json');
       const out = JSON.parse(r.stdout) as unknown;
       expect(validateJson(CLI_JSON_SCHEMA, out)).toEqual([]);
     }
+    const r = run('check', example, '--json', '--no-tests');
+    expect(validateJson(CLI_JSON_SCHEMA, JSON.parse(r.stdout) as unknown)).toEqual([]);
+  });
+
+  it('passes the worked example\u2019s test in mode both, with its four witness maps (milestone 6 acceptance)', () => {
+    const r = run('check', example, '--only', 'small');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('test small: Tested (2000 instances)');
+    expect(r.stdout).toContain('no counterexample');
+    expect(r.stdout).toContain(
+      'target 2000 yes, 0 no (concrete and abstract); 0 failing, 0 timed out',
+    );
+    const maps = /witness maps: (.*)/.exec(r.stdout)![1]!;
+    for (const name of [
+      'forward concrete',
+      'forward abstract',
+      'backward concrete',
+      'backward abstract',
+    ])
+      expect(maps).toMatch(new RegExp(`${name} (\\d+)/\\1`));
+    expect(r.stdout).toContain('largest target: 27 elements, 75 facts');
+  }, 600_000);
+
+  it('prints a counterexample when one edge of or2 is deleted (milestone 6 acceptance)', () => {
+    const file = join(tmp, 'no_edge.gdg');
+    writeFileSync(file, smaller.replace('edge(x,y). ', ''));
+    const r = run('check', file, '--only', 'small');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toMatch(/test small: Refuted \(\d+ failing instances? of 60: /);
+    expect(r.stdout).toContain('backward map not a solution');
+    expect(r.stdout).toMatch(/ {2}instance \d+: clause\(c\(1\)\)\. /);
+    expect(r.stdout).toMatch(/ {6}derived: /);
+  });
+
+  it('reports a swapped forward abstract map as not extendable (milestone 6 acceptance)', () => {
+    const file = join(tmp, 'swapped.gdg');
+    writeFileSync(
+      file,
+      smaller
+        .replace('st(v(X), state(pos,tt)) :- true(X).', 'st(v(X), state(pos,ff)) :- true(X).')
+        .replace(
+          'st(v(X), state(pos,ff)) :- var(X), not true(X).',
+          'st(v(X), state(pos,tt)) :- var(X), not true(X).',
+        ),
+    );
+    const r = run('check', file, '--only', 'small', '--json');
+    expect(r.status).toBe(1);
+    const j = JSON.parse(r.stdout) as {
+      objects: {
+        status: string;
+        test: {
+          summary: { kinds: Record<string, number>; maps: Record<string, { failed: number }> };
+          rows: {
+            outcome: string;
+            failures: { kind: string; level: string; derived: string[] }[];
+          }[];
+        };
+      }[];
+    };
+    expect(validateJson(CLI_JSON_SCHEMA, j)).toEqual([]);
+    const o = j.objects[0]!;
+    expect(o.status).toBe('refuted');
+    expect(Object.keys(o.test.summary.kinds)).toEqual(['forward-not-extendable']);
+    expect(o.test.summary.maps['forward abstract']!.failed).toBeGreaterThan(0);
+    expect(o.test.summary.maps['forward concrete']!.failed).toBe(0);
+    expect(o.test.rows[0]!.failures[0]).toMatchObject({
+      kind: 'forward-not-extendable',
+      level: 'abstract',
+    });
+    expect(o.test.rows[0]!.failures[0]!.derived.some((a) => a.startsWith('st(v('))).toBe(true);
+  });
+
+  it('prints a test of a reduction with a budget, and exports it', () => {
+    const r = run('check', budget);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('reduction pick_to_cover: ok (checked by its tests: all, named)');
+    expect(r.stdout).toContain('test all: Tested (32 instances)');
+    expect(r.stdout).toContain(
+      'instances: 32 (all there are); source 20 yes, 12 no; target 20 yes, 12 no',
+    );
+    const out = join(tmp, 'export-test');
+    const e = run('export', budget, 'named', '--out', out);
+    expect(e.status).toBe(0);
+    expect(e.stdout).toContain('test named: Tested');
+    expect(readFileSync(join(out, 'named.1.lp'), 'utf8')).toContain(
+      'instance 1: decide the source instance',
+    );
   });
 });

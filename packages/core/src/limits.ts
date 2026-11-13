@@ -42,7 +42,7 @@ export const LIMIT_DOCS: Record<keyof Limits, { label: string; unit: string; onR
   testCallTimeoutMs: {
     label: 'Timeout per solver call inside a test',
     unit: 'ms',
-    onReach: 'Unknown for that instance (tests: milestone 6)',
+    onReach: 'Unknown for that instance; the test option `timeout` overrides it',
   },
   tableRows: {
     label: 'Rows in a cached relation table',
@@ -58,6 +58,6 @@ export const LIMIT_DOCS: Record<keyof Limits, { label: string; unit: string; onR
   aliasFacts: {
     label: 'Facts from alias expansion in a backward map',
     unit: 'facts',
-    onReach: 'only representative names are supplied (witness maps: milestone 6)',
+    onReach: 'only representative names are supplied, and the map must use `rep/2`',
   },
 };

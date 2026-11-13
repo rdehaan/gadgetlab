@@ -210,6 +210,11 @@ export interface SolverCall {
     | { kind: 'relation'; rows: string[][] }
     | { kind: 'query'; satisfiable: boolean }
     | { kind: 'none'; status: 'unknown' | 'error' };
+  /**
+   * The command line repeats the request's own options (models, projection,
+   * randomisation) instead of the two fixed forms. Set for the calls of tests.
+   */
+  exact?: boolean;
 }
 
 /** The solver call behind a relation result. */

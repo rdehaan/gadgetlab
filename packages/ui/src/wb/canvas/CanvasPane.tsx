@@ -6,13 +6,19 @@ import { useWb } from '../store';
 import { GraphCanvas } from './Canvas';
 import { CompositeCanvas, StubBox } from './CompositeCanvas';
 import { FactTable } from './FactTable';
+import { ReductionViewer } from './ReductionViewer';
 import { navigateTo, setCompMode, setMessage, setMode, useCanvas } from './state';
 
 /** True if the active object has a canvas: a concrete gadget, an instance, a composite or a stub. */
 export function useHasCanvas(): boolean {
   return useWb((s) => {
     const b = s.active ? s.project.byName.get(s.active) : undefined;
-    return b?.kind === 'gadget' || b?.kind === 'instance';
+    return (
+      b?.kind === 'gadget' ||
+      b?.kind === 'instance' ||
+      b?.kind === 'reduction' ||
+      b?.kind === 'test'
+    );
   });
 }
 
@@ -164,6 +170,11 @@ export function CanvasPane() {
         <StubBox g={b} implementedBy={implementationOf(project, b.name)?.gadget.name} />
       </section>
     );
+  if (b?.kind === 'reduction') return <ReductionViewer tab={b.name} red={b} />;
+  if (b?.kind === 'test') {
+    const red = getBlock(project, b.reduction.name, 'reduction');
+    return red ? <ReductionViewer tab={b.name} red={red} /> : null;
+  }
   if (!isFactBlock(b)) return null;
   const problem = getBlock(project, b.problem.name, 'problem');
   const ready = ground?.block === b.name;

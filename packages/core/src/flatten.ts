@@ -31,6 +31,7 @@ import {
   memo,
   problemOfGadget,
   type ComposeContext,
+  type GroundParts,
 } from './parts';
 import { compareTerms, fun, parseTerm, showTerm, type Term } from './term';
 
@@ -48,6 +49,21 @@ export interface Flattened {
   provenance: Map<string, Provenance>;
   /** The gadget's ports. */
   ports: string[];
+  /**
+   * Every name of every element, printed, to the element it denotes here.
+   * Glued elements have several names; nested instances give nested `at`
+   * names. Witness maps may use any of them (spec §6).
+   */
+  aliases: Map<string, string>;
+}
+
+/** What `flattenPlaced` needs to know of a composite or a reduction. */
+export interface FlatHost {
+  name: string;
+  problem: Problem;
+  ports: { key: string; term: Term }[];
+  /** Where the own facts are written, for messages. */
+  own: string;
 }
 
 /** Applies `f` to every `elem` argument of an atom, by the problem's instance signature. */
@@ -156,7 +172,12 @@ async function flattenNow(
       for (const e of elemsOf(problem, f))
         provenance.set(showTerm(e), { path: [], local: showTerm(e) });
     for (const p of ports) provenance.set(p, { path: [], local: p });
-    return { facts, provenance, ports };
+    return {
+      facts,
+      provenance,
+      ports,
+      aliases: new Map([...provenance.keys()].map((k) => [k, k])),
+    };
   }
   if (g.variant === 'stub') {
     const missing = await unimplementedStubs(g, params, ctx);
@@ -179,7 +200,20 @@ async function flattenNow(
     const sub = (e: Term) => rename.get(showTerm(e)) ?? e;
     const provenance = new Map<string, Provenance>();
     for (const [k, v] of inner.provenance) provenance.set(showTerm(sub(parseTerm(k))), v);
-    return { facts: inner.facts.map((f) => mapElems(problem, f, sub)), provenance, ports };
+    const aliases = new Map<string, string>();
+    for (const [n, r] of inner.aliases) {
+      const to = showTerm(sub(parseTerm(r)));
+      aliases.set(n, to);
+      aliases.set(showTerm(sub(parseTerm(n))), to);
+    }
+    // a stub port's own name wins over an inner element of the same name
+    for (const p of g.ports) aliases.set(p.key, p.key);
+    return {
+      facts: inner.facts.map((f) => mapElems(problem, f, sub)),
+      provenance,
+      ports,
+      aliases,
+    };
   }
   return flattenComposite(g, params, problem, ctx, stack);
 }
@@ -246,33 +280,56 @@ async function flattenComposite(
       missing,
     );
   const parts = await groundParts(g, params, ctx);
+  const own = await ownFacts(g, params, ctx);
+  return flattenPlaced({ name: g.name, problem, ports: g.ports, own: '`facts`' }, parts, own, ctx, [
+    ...stack,
+    g.name,
+  ]);
+}
+
+/**
+ * Steps 1 to 6 of flattening for anything that places gadgets: a composite
+ * (with its ports and own facts) or a reduction (no ports; its `out` facts).
+ */
+export async function flattenPlaced(
+  host: FlatHost,
+  parts: GroundParts,
+  own: Extract<Term, { t: 'fun' }>[],
+  ctx: ComposeContext,
+  stack: string[],
+): Promise<Flattened> {
+  const { problem } = host;
   const classes = new TermClasses();
-  const portKeys = new Set(g.ports.map((p) => p.key));
-  for (const p of g.ports) classes.add(p.term);
+  const portKeys = new Set(host.ports.map((p) => p.key));
+  for (const p of host.ports) classes.add(p.term);
   const raw: Extract<Term, { t: 'fun' }>[] = [];
   const provenance = new Map<string, Provenance>();
+  // every name of a child's element, to the child's element as named here
+  const names: [string, Term][] = [];
   for (const place of parts.places) {
-    const child = await flatten(place.gadget, place.params, ctx, [...stack, g.name]);
+    const child = await flatten(place.gadget, place.params, ctx, stack);
     const rename = (e: Term) => at(place.inst, e);
     for (const f of child.facts) raw.push(mapElems(problem, f, rename));
     for (const [e, prov] of child.provenance) {
       const t = classes.add(rename(parseTerm(e)));
       provenance.set(t, { path: [place.key, ...prov.path], local: prov.local });
     }
+    for (const [n, r] of child.aliases)
+      names.push([showTerm(rename(parseTerm(n))), rename(parseTerm(r))]);
   }
   for (const [x, y] of parts.glue) classes.union(at(x.inst, x.port), at(y.inst, y.port));
   for (const e of parts.expose) classes.union(at(e.from.inst, e.from.port), e.to);
   const placed = new Map(parts.places.map((p) => [p.key, p]));
-  for (const f of await ownFacts(g, params, ctx)) {
+  for (const f of own) {
     for (const e of elemsOf(problem, f)) {
       const a = atParts(e);
-      if (a) checkAtRef(g, placed, a);
+      if (a) checkAtRef(host, placed, a);
       const k = classes.add(e);
       if (!provenance.has(k)) provenance.set(k, { path: [], local: k });
     }
     raw.push(f);
   }
-  // representatives: a composite port if the class has one, else the least member
+  // representatives: a host port if the class has one, else the least member
   const rep = new Map<string, Term>();
   for (const members of classes.classes()) {
     const r = members.find((m) => portKeys.has(showTerm(m))) ?? members[0]!;
@@ -298,12 +355,16 @@ async function flattenComposite(
     );
   }
   for (const p of portKeys) if (!prov.has(p)) prov.set(p, { path: [], local: p });
-  return { facts, provenance: prov, ports: [...portKeys] };
+  const aliases = new Map<string, string>();
+  for (const [n, e] of names) aliases.set(n, showTerm(toRep(e)));
+  for (const [k, r] of rep) aliases.set(k, showTerm(r));
+  for (const p of portKeys) aliases.set(p, p);
+  return { facts, provenance: prov, ports: [...portKeys], aliases };
 }
 
 /** `at(I, P)` in a composite's facts must name a port P of a placed instance I. */
 export function checkAtRef(
-  g: Gadget,
+  g: { name: string; own: string },
   placed: Map<string, { gadget: Gadget }>,
   a: { inst: Term; port: Term },
 ): void {
@@ -311,11 +372,11 @@ export function checkAtRef(
   const shown = `at(${showTerm(a.inst)},${showTerm(a.port)})`;
   if (!p)
     throw new ComposeError(
-      `\`${shown}\` in \`facts\` of \`${g.name}\`: no instance \`${showTerm(a.inst)}\` is placed`,
+      `\`${shown}\` in ${g.own} of \`${g.name}\`: no instance \`${showTerm(a.inst)}\` is placed`,
     );
   if (!p.gadget.ports.some((x) => x.key === showTerm(a.port)))
     throw new ComposeError(
-      `\`${shown}\` in \`facts\` of \`${g.name}\`: gadget \`${p.gadget.name}\` has no port \`${showTerm(a.port)}\``,
+      `\`${shown}\` in ${g.own} of \`${g.name}\`: gadget \`${p.gadget.name}\` has no port \`${showTerm(a.port)}\``,
     );
 }
 

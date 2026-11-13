@@ -38,6 +38,8 @@ interface Job {
   queuedAt: number;
   resolve: (r: TrackedResult) => void;
   reject: (e: unknown) => void;
+  /** Removes the job's abort listener; set when the job has a signal. */
+  unlisten?: () => void;
 }
 
 type Listener = () => void;
@@ -118,6 +120,8 @@ export class EnginePool implements AspEngine {
           }
         };
         signal.addEventListener('abort', onAbort, { once: true });
+        // a check may make very many calls on one signal: the listener goes when the job starts
+        job.unlisten = () => signal.removeEventListener('abort', onAbort);
       }
       this.queue.push(job);
       this.queue.sort((a, b) => (b.opts.priority ?? 0) - (a.opts.priority ?? 0) || a.seq - b.seq);
@@ -135,6 +139,7 @@ export class EnginePool implements AspEngine {
     for (let i = 0; i < this.engines.length && this.queue.length > 0; i++) {
       if (!this.idle[i]) continue;
       const job = this.queue.shift()!;
+      job.unlisten?.();
       this.idle[i] = false;
       void this.run(i, job);
     }
@@ -145,7 +150,13 @@ export class EnginePool implements AspEngine {
     const startedAt = performance.now();
     try {
       const result = await this.engines[i]!.solve(job.req, job.opts.signal);
-      job.resolve({ result, engine: i, queuedAt: job.queuedAt, startedAt, endedAt: performance.now() });
+      job.resolve({
+        result,
+        engine: i,
+        queuedAt: job.queuedAt,
+        startedAt,
+        endedAt: performance.now(),
+      });
     } catch (e) {
       job.reject(e);
     } finally {

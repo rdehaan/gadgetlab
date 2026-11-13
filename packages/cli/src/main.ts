@@ -1,5 +1,5 @@
 // The GadgetLab command-line checker (spec §9):
-//   gadgetlab check <project.gdg> [--only <name>] [--json]
+//   gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
 //   gadgetlab export <project.gdg> <name> [--out <dir>]
 // Exit codes: 0 when every check passes, 1 on any error, Unknown or Refuted
 // result, 2 on a usage error or an unreadable project file.
@@ -11,7 +11,9 @@ import {
   FORMAT_VERSION,
   loadProject,
   relationTable,
+  failureLabel,
   statusLabel,
+  statusText,
   VERSION,
   type CheckReport,
   type ObjectReport,
@@ -19,9 +21,9 @@ import {
   type ProjectDiagnostic,
 } from '@gadgetlab/core';
 import { CLINGO_VERSION, CLINGO_WASM_VERSION } from '@gadgetlab/engine';
-import { createNodeEngine } from '@gadgetlab/engine/node';
+import { createNodePool } from '@gadgetlab/engine/node';
 
-const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json]
+const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
        gadgetlab export <project.gdg> <name> [--out <dir>]
        gadgetlab --version`;
 
@@ -154,6 +156,51 @@ function formatComposite(o: ObjectReport): string[] {
   return out;
 }
 
+/** How many failing instances the text output prints in full. */
+const SHOWN_FAILURES = 5;
+
+function formatTest(o: ObjectReport): string[] {
+  const t = o.test!;
+  const s = t.summary;
+  const out = [
+    `test ${o.name}: ${statusText(o.status, s.decided)}${o.message ? ` (${o.message})` : ''}`,
+  ];
+  if (s.instances === 0) return [...out, ''];
+  out.push(
+    `  instances: ${s.instances}${s.complete ? ' (all there are)' : ''}; source ${s.source.yes} yes, ${s.source.no} no; ` +
+      `target ${s.target.yes} yes, ${s.target.no} no (${s.levels.join(' and ')}); ` +
+      `${s.failures} failing, ${s.timeouts} timed out${s.errors ? `, ${s.errors} with errors` : ''}`,
+  );
+  const maps = Object.entries(s.maps);
+  if (maps.length)
+    out.push(
+      `  witness maps: ${maps.map(([name, m]) => `${name} ${m.checked - m.failed}/${m.checked}`).join(', ')}`,
+    );
+  const sizes = t.rows.flatMap((r) => (r.targetSize ? [r.targetSize] : []));
+  if (sizes.length) {
+    const max = (f: (x: { elements: number; facts: number }) => number) =>
+      Math.max(...sizes.map(f));
+    out.push(`  largest target: ${max((x) => x.elements)} elements, ${max((x) => x.facts)} facts`);
+  }
+  const bad = t.rows.filter((r) => r.outcome === 'fail' || r.outcome === 'error');
+  for (const r of bad.slice(0, SHOWN_FAILURES)) {
+    out.push(
+      `  instance ${r.index + 1}${r.name ? ` (${r.name})` : ''}: ${r.facts.map((f) => `${f}.`).join(' ')}`,
+    );
+    for (const f of r.failures) {
+      out.push(
+        `    ${failureLabel(f.kind)}${f.level ? ` (${f.level})` : ''}${f.kind === 'error' ? `: ${f.message}` : ''}`,
+      );
+      if (f.input) out.push(`      witness: ${f.input.join(' ') || '(empty)'}`);
+      if (f.derived) out.push(`      derived: ${f.derived.join(' ') || '(nothing)'}`);
+    }
+  }
+  if (bad.length > SHOWN_FAILURES)
+    out.push(`  … and ${bad.length - SHOWN_FAILURES} more failing instances (see --json)`);
+  out.push('');
+  return out;
+}
+
 function formatText(report: CheckReport, file: string, project: Project): string {
   const out: string[] = [];
   for (const d of report.diagnostics) out.push(formatDiagnostic(d));
@@ -178,6 +225,9 @@ function formatText(report: CheckReport, file: string, project: Project): string
       );
       if (n > 0) out.push(...formatRelation(o));
       out.push('');
+    } else if (o.kind === 'test' && o.test) {
+      if (out.length && out[out.length - 1] !== '') out.push('');
+      out.push(...formatTest(o));
     } else if (o.kind === 'property' && o.bindings) {
       out.push(...formatProperty(o));
     } else if ((o.kind === 'contract' || o.kind === 'implement') && o.contract) {
@@ -235,6 +285,18 @@ function toJson(report: CheckReport, project: Project) {
           }
         : {}),
       ...(o.refinement ? { refinement: o.refinement } : {}),
+      ...(o.test
+        ? {
+            test: {
+              options: o.test.options,
+              summary: o.test.summary,
+              // every instance that did not pass; passing rows are summarised
+              rows: o.test.rows
+                .filter((r) => r.outcome !== 'pass')
+                .map((r) => ({ ...r, timeMs: Math.round(r.timeMs * 10) / 10 })),
+            },
+          }
+        : {}),
     })),
   };
 }
@@ -243,9 +305,11 @@ async function check(args: string[]): Promise<number> {
   let file: string | undefined;
   let only: string | undefined;
   let json = false;
+  let tests = true;
   for (let k = 0; k < args.length; k++) {
     const a = args[k]!;
     if (a === '--json') json = true;
+    else if (a === '--no-tests') tests = false;
     else if (a === '--only') {
       only = args[++k];
       if (only === undefined) {
@@ -276,9 +340,24 @@ async function check(args: string[]): Promise<number> {
     console.error(`gadgetlab check: no block named \`${only}\` in ${file}`);
     return 2;
   }
-  const engine = createNodeEngine();
+  // a pool: the instances of a test fan out over several engines
+  const engine = createNodePool();
+  const tty = process.stderr.isTTY && !json;
   try {
-    const report = await checkProject(project, engine, only !== undefined ? { only } : {});
+    const report = await checkProject(project, engine, {
+      ...(only !== undefined ? { only } : {}),
+      tests,
+      concurrency: engine.size,
+      ...(tty
+        ? {
+            onProgress: (name, p) =>
+              process.stderr.write(
+                `\r\x1b[Ktest ${name}: ${p.done}/${p.total} instances, ${p.failures} failing`,
+              ),
+          }
+        : {}),
+    });
+    if (tty) process.stderr.write('\r\x1b[K');
     console.log(
       json ? JSON.stringify(toJson(report, project), null, 2) : formatText(report, file, project),
     );
@@ -321,7 +400,7 @@ async function exportCommand(args: string[]): Promise<number> {
     console.error(`gadgetlab export: no block named \`${name}\` in ${file}`);
     return 2;
   }
-  const engine = createNodeEngine();
+  const engine = createNodePool();
   try {
     const { object, files } = await exportCheck(project, name, engine);
     await mkdir(out, { recursive: true });

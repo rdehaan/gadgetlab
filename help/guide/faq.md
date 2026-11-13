@@ -5,7 +5,11 @@ No. Verified means that the property or contract holds for this finite gadget, b
 search, relative to the encoding and the solver. Correctness of a reduction also needs the
 composition argument (the refinement checks of the composites, see
 [Composing gadgets and using stubs](compose.md)) and, as evidence, end-to-end tests
-(milestone 6).
+([Writing a reduction and a test](reductions.md)).
+
+**Does Tested mean the reduction is correct?**
+No. Tested (n instances) means that no counterexample was found among the n instances tried. Read
+the message too: a family without no-instances says nothing about the no direction.
 
 **Why is my composite "Verified, assuming stubs"?**
 Some of its children are stubs whose contracts were taken on trust: they have no `implement`

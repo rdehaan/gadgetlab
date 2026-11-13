@@ -129,11 +129,11 @@ the parameter defaults are used.
 | --- | --- | --- |
 | Time budget for automatic checks after an edit, active tab | 2 s | the check stops and stays Stale until it is run explicitly |
 | Timeout for an explicitly started check | 60 s | Unknown |
-| Timeout per solver call inside a test | 10 s | Unknown for that instance (tests: milestone 6) |
+| Timeout per solver call inside a test | 10 s | Unknown for that instance; the test option `timeout` overrides it |
 | Rows in a cached relation table | 100,000 rows | a relation is Unknown; property queries fall back to solver calls |
 | Solver calls per property | 5,000 calls | Unknown |
 | Solver calls per quantified decision | 20,000 calls | Unknown (quantified problems: milestone 7) |
-| Facts from alias expansion in a backward map | 200,000 facts | only representative names are supplied (witness maps: milestone 6) |
+| Facts from alias expansion in a backward map | 200,000 facts | only representative names are supplied, and the map must use `rep/2` |
 <!-- /generated -->
 
 A limit never yields Verified.
@@ -191,13 +191,13 @@ the stub instead (see [Composites and stubs](#composites-and-stubs)).
 | Verified | `verified` | Holds for this finite object, by exhaustive search, relative to the encoding and the solver |
 | Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but the contracts of some stubs were taken on trust: they are unimplemented, or their `implement` check is not Verified |
 | Refuted | `refuted` | A counterexample was found and is shown |
-| Tested | `tested` | No counterexample among the instances tried; evidence, not proof (milestone 6) |
+| Tested | `tested` | No counterexample among the instances tried; evidence, not proof |
 | Stale | `stale` | An input changed since the last run: the fingerprint no longer matches |
 | Unknown | `unknown` | A timeout or resource limit was reached |
 | ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
-| not checked | `not-checked` | The check arrives in a later milestone |
+| not checked | `not-checked` | A test that was left out (`--no-tests`), or a check that arrives in a later milestone |
 <!-- /generated -->
 
 Every result carries a fingerprint: a SHA-256 hash of the assembled programs, constants, solve

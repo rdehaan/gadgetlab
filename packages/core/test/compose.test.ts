@@ -129,7 +129,7 @@ describe('flattening', () => {
 
 describe('abstract evaluation and refinement (milestone 5 acceptance)', () => {
   it('clause3 is Verified in both modes, with 25 rows on each side', async () => {
-    const r = await checkProject(project(EXAMPLE), engine);
+    const r = await checkProject(project(EXAMPLE), engine, { tests: false });
     const c = object(r, 'clause3');
     expect(c.status).toBe('verified');
     expect(c.sides!.abstract!.rows).toHaveLength(25);
@@ -212,7 +212,7 @@ describe('modes', () => {
     const p = withMode('concrete');
     const text = `${p.files[0]!.text}
 property w on clause3 { exists C in color: sat(col(at(o1,x),C)). }`;
-    const r = await checkProject(project(text), engine);
+    const r = await checkProject(project(text), engine, { tests: false });
     expect(Object.keys(object(r, 'clause3').sides!)).toEqual(['concrete']);
     expect(object(r, 'clause3').relation!.rows).toHaveLength(25);
     expect(object(r, 'w').status).toBe('verified');

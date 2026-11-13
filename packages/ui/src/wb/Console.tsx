@@ -95,6 +95,11 @@ export function Console() {
               {jobs.map((j) => (
                 <li key={j.id}>
                   <strong>{j.name}</strong> <span className="muted">{j.priority}</span> {j.state}{' '}
+                  {j.progress && (
+                    <span className="muted">
+                      {j.progress.done}/{j.progress.total} instances{' '}
+                    </span>
+                  )}
                   <button onClick={() => cancelJob(j.id)} aria-label={`Cancel ${j.name}`}>
                     Cancel
                   </button>

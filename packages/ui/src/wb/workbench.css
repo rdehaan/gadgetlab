@@ -214,6 +214,9 @@
 .wb-badge.s-error {
   color: var(--error);
 }
+.wb-badge.s-tested {
+  color: var(--accent);
+}
 .wb-badge.s-blocked {
   color: var(--warn);
 }
@@ -805,4 +808,89 @@
 }
 .wb-help-content .hl-special {
   color: var(--hl-special);
+}
+
+/* test results */
+.tr-summary th {
+  position: static;
+  width: 9.5em;
+  font-weight: 600;
+}
+.tr-plot {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+}
+.tr-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.tr-axis {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.tr-tick,
+.tr-label {
+  font-size: 10px;
+  fill: var(--muted);
+}
+.tr-label {
+  fill: var(--text);
+}
+/* marks: a 2px ring in the surface colour keeps overlapping marks apart */
+.tr-dot circle,
+.tr-dot rect,
+.tr-dot path {
+  stroke: var(--panel);
+  stroke-width: 2;
+}
+.tr-dot.o-pass {
+  fill: var(--sat);
+}
+.tr-dot.o-fail,
+.tr-dot.o-error {
+  fill: var(--error);
+}
+.tr-dot.o-unknown {
+  fill: var(--unknown);
+}
+.tr-dot:hover circle:not([fill]),
+.tr-dot:hover rect,
+.tr-dot:hover path {
+  stroke: var(--text);
+}
+.tr-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+  margin: 2px 0 0;
+}
+.tr-legend svg {
+  vertical-align: -2px;
+}
+.tr-legend-text {
+  color: var(--text);
+}
+.tr-actions {
+  white-space: nowrap;
+}
+.tr-detail td {
+  background: var(--code-bg);
+  white-space: normal;
+}
+.tr-detail p {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.tr-failure {
+  border-left: 3px solid var(--error);
+  padding-left: 8px;
+  margin: 4px 0;
+}
+
+.tr-row td:nth-child(5),
+.tr-row td:nth-child(3) {
+  white-space: nowrap;
 }

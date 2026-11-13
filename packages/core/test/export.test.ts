@@ -57,6 +57,7 @@ async function exported(p: Project, name: string) {
 }
 
 const STUBS = readFileSync(new URL('fixtures/stub_workflow.gdg', import.meta.url), 'utf8');
+const BUDGET = readFileSync(new URL('fixtures/budget.gdg', import.meta.url), 'utf8');
 
 describe('check export', () => {
   it('writes one file per solver call, with the command and expected outcome', async () => {
@@ -101,9 +102,22 @@ describe('check export', () => {
   });
 
   it('refuses objects without solver calls', async () => {
-    await expect(exported(example('sat3_to_col3'), 'small')).rejects.toThrow(
-      /nothing to export: not checked/,
+    await expect(exported(example('sat3_to_col3'), 'sat3_to_col3')).rejects.toThrow(
+      /nothing to export: ok/,
     );
+  });
+
+  it('exports a test as its generator call and the calls of one instance', async () => {
+    const { object, files } = await exported(parseProject(BUDGET), 'all');
+    expect(object.status).toBe('tested');
+    expect(files[0]!.command).toBe('clingo all.1.lp -n 1000 --project');
+    expect(files[0]!.text).toContain('call 1 of ' + files.length + ': instance generator');
+    expect(files[1]!.text).toContain('instance 1: decide the source instance');
+    // witness draws are seeded, and the command line says so
+    expect(files[1]!.command).toBe(
+      'clingo all.2.lp -n 20 --project --rand-freq=1 --sign-def=rnd --seed=0',
+    );
+    expect(files.length).toBeGreaterThan(8);
   });
 
   it.runIf(process.env.CI)('has native clingo in CI, so the next test is not skipped', () => {
@@ -122,6 +136,10 @@ describe('check export', () => {
       [example('sat3_to_col3'), 'clause3_iff'],
       [parseProject(STUBS), 'clause3s_iff'],
       [parseProject(STUBS), 'or2s by or2'],
+      // milestone 6: the generator of a test, and the pipeline of one instance
+      // (decisions on both sides, ground rules, the four witness maps)
+      [parseProject(BUDGET), 'all'],
+      [parseProject(BUDGET), 'named'],
       [
         parseProject(
           COL3 +

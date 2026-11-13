@@ -114,6 +114,8 @@ export function GraphCanvas({
   facts,
   editable,
   groups,
+  viewKey,
+  overlay: overlayAtoms,
 }: {
   block: FactBlock;
   problem: Problem;
@@ -121,12 +123,23 @@ export function GraphCanvas({
   editable: boolean;
   /** For the flattened view of a composite: each element's instance path, drawn as a group colour. */
   groups?: Map<string, Provenance>;
+  /**
+   * For the reduction viewer, which shows two read-only canvases at once:
+   * the key of this canvas's automatic layout, instead of the block's name.
+   * Such a canvas has no Solve and no Explore; its overlay comes from `overlay`.
+   */
+  viewKey?: string;
+  /** Witness atoms to paint, instead of the shared painted witness. */
+  overlay?: string[];
 }) {
   const tool = useCanvas((s) => s.tool);
   const selection = useCanvas((s) => s.selection);
   const selectedFacts = useCanvas((s) => s.selectedFacts);
-  const auto = useCanvas((s) => s.auto[block.name]);
-  const painted = useCanvas((s) => (s.painted?.block === block.name ? s.painted : null));
+  const slot = viewKey ?? block.name;
+  const auto = useCanvas((s) => s.auto[slot]);
+  const painted = useCanvas((s) =>
+    !viewKey && s.painted?.block === block.name ? s.painted : null,
+  );
   const exploring = useCanvas((s) => s.exploring);
   const explored = useCanvas((s) => s.explored);
   const pins = useCanvas((s) => s.pins);
@@ -161,12 +174,12 @@ export function GraphCanvas({
     if (!missing.length) return;
     if (Object.keys(positions).length === 0 && missing.length > 1) {
       // nothing is placed: a circle now, and ELK's layout when it arrives
-      setAuto(block.name, circleLayout(missing));
+      setAuto(slot, circleLayout(missing));
       let live = true;
       autoLayout(scene)
         .then((p) => {
           if (live) {
-            setAuto(block.name, p);
+            setAuto(slot, p);
             fitted.current = false;
           }
         })
@@ -175,9 +188,9 @@ export function GraphCanvas({
         live = false;
       };
     }
-    setAuto(block.name, placeNear(scene, positions, missing));
+    setAuto(slot, placeNear(scene, positions, missing));
     return undefined;
-  }, [scene, positions, block.name]);
+  }, [scene, positions, slot]);
 
   // ------------------------------------------------------------- view transform
   const svgRef = useRef<SVGSVGElement>(null);
@@ -711,10 +724,11 @@ export function GraphCanvas({
 
   // ------------------------------------------------------------- overlay
   const overlay: Overlay | null = useMemo(() => {
+    if (overlayAtoms) return overlayAtoms.length ? buildOverlay(view, overlayAtoms) : null;
     if (painted) return buildOverlay(view, painted.atoms);
     if (exploring && explored?.status === 'ok') return buildOverlay(view, explored.forced);
     return null;
-  }, [painted, exploring, explored, view]);
+  }, [overlayAtoms, painted, exploring, explored, view]);
   const maybe = useMemo(
     () =>
       exploring && explored?.status === 'ok'
@@ -860,7 +874,7 @@ export function GraphCanvas({
         >
           Pan
         </button>
-        {tools.map((x, k) => (
+        {(viewKey ? [] : tools).map((x, k) => (
           <button
             key={x.id}
             className={tool === x.id ? 'on' : ''}
@@ -889,16 +903,21 @@ export function GraphCanvas({
         <button onClick={() => zoom(0.8)} title="Zoom out (-)" aria-label="Zoom out">
           −
         </button>
-        <label className="wb-chip" title="Snap positions to the grid">
-          <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} /> snap
-        </label>
-        <button
-          onClick={runAutoLayout}
-          disabled={!editable}
-          title="Lay out every element and write the positions to the layout block"
-        >
-          Auto layout
-        </button>
+        {!viewKey && (
+          <>
+            <label className="wb-chip" title="Snap positions to the grid">
+              <input type="checkbox" checked={snap} onChange={(e) => setSnap(e.target.checked)} />{' '}
+              snap
+            </label>
+            <button
+              onClick={runAutoLayout}
+              disabled={!editable}
+              title="Lay out every element and write the positions to the layout block"
+            >
+              Auto layout
+            </button>
+          </>
+        )}
         {selection.length > 1 && (
           <>
             <span className="wb-sep" />
@@ -936,7 +955,7 @@ export function GraphCanvas({
             Materialise
           </button>
         )}
-        {block.kind === 'instance' && (
+        {block.kind === 'instance' && !viewKey && (
           <button
             onClick={() => void paintInstance()}
             data-testid="solve-instance"
@@ -945,7 +964,7 @@ export function GraphCanvas({
             Solve
           </button>
         )}
-        {!groups && (
+        {!groups && !viewKey && (
           <button
             className={exploring ? 'on' : ''}
             onClick={() => setExploring(!exploring)}
@@ -955,14 +974,16 @@ export function GraphCanvas({
             Explore
           </button>
         )}
-        <button
-          className="link"
-          onClick={() => openHelp('guide/canvas')}
-          title="Help on the canvas"
-          aria-label="Help on the canvas"
-        >
-          ?
-        </button>
+        {!viewKey && (
+          <button
+            className="link"
+            onClick={() => openHelp('guide/canvas')}
+            title="Help on the canvas"
+            aria-label="Help on the canvas"
+          >
+            ?
+          </button>
+        )}
       </div>
 
       <svg

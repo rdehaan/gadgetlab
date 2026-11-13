@@ -1,9 +1,18 @@
 import { statusLabel, type ObjectState } from '@gadgetlab/core';
 
 /** A status as a badge: the §2 wording, plus whether a job is queued or running. */
-export function StatusBadge({ state, compact = false }: { state: ObjectState; compact?: boolean }) {
+export function StatusBadge({
+  state,
+  compact = false,
+  text,
+}: {
+  state: ObjectState;
+  compact?: boolean;
+  /** The wording to show instead of the bare status, such as `Tested (32 instances)`. */
+  text?: string;
+}) {
   const busy = state.running ? 'running' : state.queued ? 'queued' : undefined;
-  const label = statusLabel(state.status);
+  const label = text ?? statusLabel(state.status);
   const title = [label, state.note, busy].filter(Boolean).join(' · ');
   return (
     <span

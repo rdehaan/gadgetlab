@@ -20,7 +20,16 @@ import {
   type AssembledProgram,
   type Assuming,
 } from './assemble';
-import { at, atParts, checkAtRef, elemsOf, factLine, ownFacts, TermClasses } from './flatten';
+import {
+  at,
+  atParts,
+  checkAtRef,
+  elemsOf,
+  factLine,
+  ownFacts,
+  TermClasses,
+  type FlatHost,
+} from './flatten';
 import type { Gadget, Problem } from './model';
 import { groundParts, memo, problemOfGadget, type ComposeContext, type GroundParts } from './parts';
 import type { Relation } from './relation';
@@ -107,8 +116,26 @@ export async function selfChild(
   ctx: ComposeContext,
 ): Promise<SelfChild | undefined> {
   const facts = await ownFacts(g, params, ctx);
-  if (facts.length === 0) return undefined;
   const problem = problemOfGadget(ctx.project, g);
+  return selfChildOf(
+    { name: g.name, problem, ports: g.ports, own: '`facts`' },
+    facts,
+    params,
+    parts,
+    ctx,
+  );
+}
+
+/** The `self` child of a composite or of a reduction (whose own facts are its `out` facts). */
+export async function selfChildOf(
+  g: FlatHost,
+  facts: Extract<Term, { t: 'fun' }>[],
+  params: Record<string, number>,
+  parts: GroundParts,
+  ctx: ComposeContext,
+): Promise<SelfChild | undefined> {
+  if (facts.length === 0) return undefined;
+  const { problem } = g;
   const placed = new Map(parts.places.map((p) => [p.key, p]));
   const portKeys = new Set(g.ports.map((p) => p.key));
   const ports = new Map<string, Term>();
@@ -191,6 +218,34 @@ export function assembleAbstract(
   assuming?: Assuming,
 ): AssembledProgram {
   const problem = problemOfGadget(ctx.project, g);
+  const b = new ProgramBuilder();
+  b.generated(`sort facts of ${problem.name}`, sortFacts(problem), problem.name);
+  b.generated(
+    `port facts of ${g.name}`,
+    '#defined port/1. ' + g.ports.map((p) => `port(${p.key}).`).join(' '),
+    g.name,
+  );
+  abstractComposition(b, g, parts, children, self);
+  const combine = g.subs.find((s) => s.name === 'combine');
+  if (combine) b.sub(g, combine);
+  const assume = assuming?.subs.find((s) => s.name === 'assuming');
+  if (assuming && assume) b.sub(assuming, assume);
+  b.generated('interface projection', INTERFACE_SHOW);
+  return b.build(params);
+}
+
+/**
+ * The generated part of the abstract program, shared by composites and
+ * reductions: the children, their relation tables, glue and exposures, and
+ * the rules that pick one row per child and join them.
+ */
+export function abstractComposition(
+  b: ProgramBuilder,
+  g: { name: string; ports: { key: string }[] },
+  parts: GroundParts,
+  children: AbstractChild[],
+  self: { ports: Term[] } | undefined,
+): void {
   const classes = wiring(parts);
   const selfInst = fun(SELF);
   for (const p of self?.ports ?? []) {
@@ -215,18 +270,12 @@ export function assembleAbstract(
     for (const q of names)
       for (const m of childPorts) expose.push(`gl_expose(${pair(m)},${showTerm(q)}).`);
   }
-  const b = new ProgramBuilder();
-  b.generated(`sort facts of ${problem.name}`, sortFacts(problem), problem.name);
-  b.generated(
-    `port facts of ${g.name}`,
-    '#defined port/1. ' + g.ports.map((p) => `port(${p.key}).`).join(' '),
-    g.name,
-  );
   const tables = new Map<string, Relation>();
   for (const c of children) tables.set(c.table, c.relation);
   b.generated(
     `children of ${g.name}`,
-    children.map((c) => `gl_inst(${showTerm(c.inst)},${c.table}).`).join(' '),
+    children.map((c) => `gl_inst(${showTerm(c.inst)},${c.table}).`).join(' ') ||
+      '#defined gl_inst/2.',
     g.name,
   );
   for (const [id, rel] of tables) {
@@ -256,12 +305,6 @@ export function assembleAbstract(
     ].join('\n'),
     g.name,
   );
-  const combine = g.subs.find((s) => s.name === 'combine');
-  if (combine) b.sub(g, combine);
-  const assume = assuming?.subs.find((s) => s.name === 'assuming');
-  if (assuming && assume) b.sub(assuming, assume);
-  b.generated('interface projection', INTERFACE_SHOW);
-  return b.build(params);
 }
 
 /** Table identifiers: a gadget's name for its first parameter tuple, `(name,k)` for later ones. */

@@ -34,7 +34,7 @@ pnpm lint             # ESLint
 pnpm build            # typecheck + production build into packages/ui/dist
 pnpm e2e              # build + Playwright browser tests
 pnpm serve            # build + serve at http://localhost:4173
-pnpm cli check examples/<name>.gdg
+pnpm cli check examples/<name>.gdg          # add --no-tests to leave the tests out
 pnpm gen-help        # rewrite the generated sections of help/*.md from core
 pnpm --filter @gadgetlab/engine bench   # solver overhead in Node
 ```
@@ -60,6 +60,15 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   `flatten.ts` (concrete side), `abstract.ts` (abstract program, the `self` child), `compose.ts`
   (the sides of a gadget of any variant, refinement), `implement.ts` (stubs taken on trust).
   The composite canvas draws `compositeView` and sends `editParts` operations.
+- Reductions and tests live in core too: `reduction.ts` (ground `rules`, expansion, the
+  contract-level program with `accept`), `testrun.ts` (instance families, the per-instance
+  pipeline, summaries), `witnessmap.ts` (the four map checks), `reductionView.ts` (data of the
+  reduction viewer). They reuse `parts.ts`, `flatten.ts` and `abstract.ts` through a host
+  descriptor, so a reduction is flattened and joined exactly as a composite is.
+- A test fans out over the engine pool and streams rows through the scheduler
+  (`ObjectState.progress`). Tests never run automatically. The example's test takes about a
+  minute: pass `{ tests: false }` to `checkProject` (CLI: `--no-tests`) in checks that are not
+  about it.
 - `help/` holds the guide and the AI reference. They are bundled into the app and checked by
   `packages/core/test/docs.test.ts` (see `help/README.md`).
 - Internal packages export their TypeScript sources directly. There is no per-package build:

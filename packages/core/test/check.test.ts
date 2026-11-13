@@ -15,16 +15,22 @@ describe('checkProject', () => {
     expect(report.ok).toBe(true);
   });
 
-  it('marks what later milestones check as not checked, without failing', async () => {
+  it('reports a reduction as ok, and leaves tests out on request, without failing', async () => {
     const p = example('sat3_to_col3');
-    p.blocks = p.blocks.filter(
-      (b) => b.kind === 'problem' || b.kind === 'reduction' || b.kind === 'test',
-    );
-    const report = await checkProject(p, fakeEngine({ models: [[]] }));
-    expect(
-      report.objects.filter((o) => o.status === 'not-checked').map((o) => `${o.kind} ${o.name}`),
-    ).toEqual(['reduction sat3_to_col3', 'test small']);
-    expect(report.ok).toBe(true);
+    const engine = fakeEngine({ models: [[]] });
+    const report = await checkProject(p, engine, { only: 'sat3_to_col3' });
+    expect(report.objects).toMatchObject([
+      {
+        name: 'sat3_to_col3',
+        kind: 'reduction',
+        status: 'ok',
+        message: 'checked by its test: small',
+      },
+    ]);
+    const skipped = await checkProject(p, engine, { only: 'small', tests: false });
+    expect(skipped.objects).toMatchObject([{ name: 'small', kind: 'test', status: 'not-checked' }]);
+    expect(engine.seen).toHaveLength(0);
+    expect(skipped.ok).toBe(true);
   });
 
   it('blocks gadgets with lint errors and fails', async () => {

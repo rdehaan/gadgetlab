@@ -1,0 +1,285 @@
+// The reduction viewer (spec §6, "Results"): a source instance on the left,
+// its expansion on the right, with the gadget instances of the target as
+// groups that collapse to one node. Both sides are read-only graph canvases.
+// A reduction's tab picks a source `instance` block; a test's tab opens rows
+// of its results table here.
+import { useMemo } from 'react';
+import {
+  collapseGroups,
+  getBlock,
+  overlayAtoms,
+  type FactBlock,
+  type Problem,
+  type Provenance,
+  type Reduction,
+} from '@gadgetlab/core';
+import { openHelp, useWb } from '../store';
+import { GraphCanvas } from './Canvas';
+import { select } from './state';
+import {
+  closeViewer,
+  collapseAll,
+  overlays,
+  saveAsInstance,
+  setPaint,
+  showInstanceBlock,
+  toggleGroup,
+  useViewer,
+} from './viewer';
+
+/** A block for a read-only canvas of facts that are not a block of the project. */
+function pseudoBlock(name: string, problem: Problem): FactBlock {
+  return {
+    kind: 'instance',
+    name,
+    problem: { name: problem.name, span: problem.nameSpan },
+    nameSpan: problem.nameSpan,
+    span: problem.span,
+    file: problem.file,
+    readOnly: true,
+    subs: [],
+    statements: [],
+  };
+}
+
+const answerText = (a: string | undefined) =>
+  a === 'yes' ? 'yes-instance' : a === 'no' ? 'no-instance' : a === 'unknown' ? 'not decided' : '';
+
+export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
+  const project = useWb((s) => s.project);
+  const shown = useViewer((s) => s.shown[tab]);
+  const isTest = tab !== red.name;
+  const instances = project.blocks.filter(
+    (b) => b.kind === 'instance' && b.problem.name === red.source.name,
+  );
+  const r = shown?.result;
+  const target = r?.target;
+  const collapsed = useMemo(() => new Set(shown?.collapsed ?? []), [shown?.collapsed]);
+  const drawn = useMemo(
+    () =>
+      target ? collapseGroups(target.problem, target.facts, target.groups, collapsed) : undefined,
+    [target, collapsed],
+  );
+  const paint = useMemo(
+    () => (shown ? overlays(shown) : { source: [], target: [], what: '' }),
+    [shown],
+  );
+  const targetOverlay = useMemo(
+    () => (target && drawn ? overlayAtoms(target.problem, paint.target, drawn.standsFor) : []),
+    [target, drawn, paint],
+  );
+  // each element's group, for the coloured rings; a collapsed node belongs to its instance
+  const groups = useMemo(() => {
+    const m = new Map<string, Provenance>(target?.provenance ?? []);
+    for (const g of collapsed) m.set(g, { path: [g], local: 'collapsed' });
+    return m;
+  }, [target, collapsed]);
+  const shownSource = r?.source.problem;
+  const sourceBlock = useMemo(
+    () => (shownSource ? pseudoBlock(`${tab} (source)`, shownSource) : undefined),
+    [shownSource, tab],
+  );
+  const targetBlock = useMemo(
+    () => (target ? pseudoBlock(`${tab} (target)`, target.problem) : undefined),
+    [target, tab],
+  );
+  const sourceProblem = getBlock(project, red.source.name, 'problem');
+
+  return (
+    <section className="cp rv" aria-label="Reduction viewer" data-testid="reduction-viewer">
+      <div className="cp-head">
+        <strong>
+          {red.source.name} → {red.target.name}
+        </strong>
+        {!isTest && (
+          <label className="small">
+            Source instance{' '}
+            <select
+              data-testid="viewer-instance"
+              value={shown?.title.startsWith('instance ') ? shown.title.slice(9) : ''}
+              onChange={(e) =>
+                e.target.value
+                  ? void showInstanceBlock(tab, red.name, e.target.value)
+                  : closeViewer(tab)
+              }
+            >
+              <option value="">{instances.length ? 'choose…' : 'none in the project'}</option>
+              {instances.map((b) => (
+                <option key={b.name} value={b.name}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {shown && (
+          <span className="muted small" data-testid="viewer-title">
+            {isTest ? shown.title : ''}
+            {shown.busy ? ' · expanding…' : ''}
+          </span>
+        )}
+        <span className="wb-spacer" />
+        {shown && target && (
+          <>
+            <label className="wb-chip" title="Paint witnesses on both sides">
+              <input
+                type="checkbox"
+                checked={shown.paint}
+                onChange={(e) => setPaint(tab, e.target.checked)}
+                data-testid="viewer-paint"
+              />{' '}
+              witnesses
+            </label>
+            <button
+              data-testid="save-source"
+              title="Write the source instance into the project as an instance block"
+              onClick={() =>
+                saveAsInstance(
+                  tab,
+                  red.source.name,
+                  shown.facts,
+                  `${tab}_instance`,
+                  `saved from ${shown.title}`,
+                )
+              }
+            >
+              Save source
+            </button>
+            <button
+              data-testid="save-target"
+              title="Write the expanded target into the project as an instance block"
+              onClick={() =>
+                saveAsInstance(
+                  tab,
+                  red.target.name,
+                  target.facts.map((f) => f.key),
+                  `${tab}_image`,
+                  `the image of ${shown.title} under ${red.name}`,
+                )
+              }
+            >
+              Save target
+            </button>
+          </>
+        )}
+        <button
+          className="link"
+          onClick={() => openHelp('guide/reductions', 'the-reduction-viewer')}
+          title="Help on the reduction viewer"
+          aria-label="Help on the reduction viewer"
+        >
+          ?
+        </button>
+      </div>
+      {!shown ? (
+        <p className="muted cp-none" data-testid="viewer-empty">
+          {isTest
+            ? 'Run the test, then open a row of its results table here to see the source instance and its image.'
+            : instances.length
+              ? 'Choose a source instance to expand the reduction on it.'
+              : `Write an instance block of ${red.source.name} to expand the reduction on it, or open a row of one of its tests.`}
+        </p>
+      ) : r && r.status !== 'ok' && !target ? (
+        <p className="wb-banner small" data-testid="viewer-error">
+          The reduction cannot be expanded on this instance: {r.message}
+        </p>
+      ) : null}
+      {shown && r && sourceBlock && sourceProblem && (
+        <div className="rv-body">
+          <div className="rv-side" data-testid="viewer-source">
+            <p className="rv-cap small">
+              <strong>Source</strong> · {r.source.facts.length} facts
+              {r.source.answer && (
+                <span className={`rv-answer a-${r.source.answer}`} data-testid="source-answer">
+                  {' '}
+                  · {answerText(r.source.answer)}
+                </span>
+              )}
+            </p>
+            <GraphCanvas
+              key={`${tab}:source:${shown.title}`}
+              block={sourceBlock}
+              problem={r.source.problem}
+              facts={r.source.facts}
+              editable={false}
+              viewKey={`${tab}:source:${shown.facts.join(' ')}`}
+              overlay={paint.source}
+            />
+          </div>
+          {target && targetBlock && drawn && (
+            <div className="rv-side" data-testid="viewer-target">
+              <p className="rv-cap small">
+                <strong>Target</strong> · {target.facts.length} facts in {target.groups.length}{' '}
+                gadget instance{target.groups.length === 1 ? '' : 's'}
+                {target.answer && (
+                  <span className={`rv-answer a-${target.answer}`} data-testid="target-answer">
+                    {' '}
+                    · {answerText(target.answer)}
+                  </span>
+                )}
+              </p>
+              <GraphCanvas
+                key={`${tab}:target:${shown.title}`}
+                block={targetBlock}
+                problem={target.problem}
+                facts={drawn.facts}
+                editable={false}
+                groups={groups}
+                viewKey={`${tab}:target:${shown.facts.join(' ')}`}
+                overlay={targetOverlay}
+              />
+            </div>
+          )}
+          {target && (
+            <aside className="rv-groups" aria-label="Gadget instances" data-testid="viewer-groups">
+              <p className="small">
+                <strong>Gadget instances</strong>
+              </p>
+              <div className="row">
+                <button onClick={() => collapseAll(tab, true)} data-testid="collapse-all">
+                  Collapse all
+                </button>
+                <button onClick={() => collapseAll(tab, false)}>Expand all</button>
+              </div>
+              <ul>
+                {target.groups.map((g) => {
+                  const closed = collapsed.has(g.instance);
+                  return (
+                    <li key={g.instance}>
+                      <button
+                        className="wb-link"
+                        aria-expanded={!closed}
+                        title={
+                          closed ? 'Expand this instance' : 'Collapse this instance to one node'
+                        }
+                        onClick={() => toggleGroup(tab, g.instance)}
+                        data-testid={`group-${g.instance}`}
+                      >
+                        {closed ? '▸' : '▾'}
+                      </button>{' '}
+                      <button
+                        className="wb-link"
+                        title={`Select the ${g.elements.length} elements of this instance`}
+                        onClick={() => select(closed ? [g.instance] : g.elements)}
+                      >
+                        <code>{g.instance}</code>
+                      </button>{' '}
+                      <span className="muted small">
+                        {g.gadget} · {g.elements.length}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </aside>
+          )}
+        </div>
+      )}
+      {shown && paint.what && (
+        <p className="rv-foot muted small" data-testid="viewer-painted">
+          Painted: {paint.what}.
+        </p>
+      )}
+    </section>
+  );
+}

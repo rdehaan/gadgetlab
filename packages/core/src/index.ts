@@ -36,3 +36,7 @@ export * from './abstract';
 export * from './compose';
 export * from './implement';
 export * from './compositeView';
+export * from './reduction';
+export * from './witnessmap';
+export * from './testrun';
+export * from './reductionView';

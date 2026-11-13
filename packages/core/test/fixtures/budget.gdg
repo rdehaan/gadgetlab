@@ -1,0 +1,96 @@
+gadgetlab 1
+
+% A small reduction with a budget, for the tests of milestone 6. A source
+% instance is a yes-instance iff the number of `must` items is at most the cap.
+
+problem pick {
+  instance { item(elem). must(elem). cap(int). }
+  witness  { in(elem). }
+  encoding {
+    { in(X) } :- item(X).
+    :- must(X), not in(X).
+    :- cap(K), #count { X : in(X) } > K.
+  }
+}
+
+problem cover {
+  instance { node(elem). want(elem). budget(int). }
+  witness  { on(elem). }
+  encoding {
+    { on(N) } :- node(N).
+    :- want(N), not on(N).
+    :- budget(K), #count { N : on(N) } > K.
+  }
+  fragment {
+    { on(N) } :- node(N).
+    :- want(N), not on(N).
+  }
+  observe {
+    state(P,on)  :- port(P), on(P).
+    state(P,off) :- port(P), not on(P).
+    summary(cost,C) :- C = #count { N : on(N) }.
+  }
+}
+
+gadget cell : cover {
+  ports { p. }
+  facts { node(p). }
+}
+
+gadget forced : cover {
+  params { w = 1. }
+  ports { p. }
+  facts { node(p). want(p). node(x(1..w)). want(x(1..w)). }
+}
+
+instance two_of_three : pick {
+  facts { item(a;b;c). must(a;b). cap(2). }
+}
+
+instance too_many : pick {
+  facts { item(a;b;c). must(a;b;c). cap(2). }
+}
+
+reduction pick_to_cover : pick -> cover {
+  rules {
+    place(cell, c(X))   :- item(X), not must(X).
+    place(forced, m(X)) :- must(X).
+    param(m(X), w, 0)   :- must(X).
+    out(node(hub)). out(want(hub)).
+    out(budget(K+1)) :- cap(K).
+  }
+  accept {
+    :- out(budget(K)), #sum { C,I : child(I, summary(cost,C)) } > K.
+  }
+  forward concrete {
+    wit(on(hub)).
+    wit(on(at(m(X),p)))   :- must(X).
+    wit(on(at(c(X),p)))   :- in(X), not must(X).
+    nowit(on(at(c(X),p))) :- item(X), not in(X).
+  }
+  forward abstract {
+    st(m(X), state(p,on))  :- must(X).
+    st(c(X), state(p,on))  :- in(X), not must(X).
+    nost(c(X), state(p,on)) :- item(X), not must(X), not in(X).
+  }
+  backward concrete {
+    in(X) :- must(X).
+    in(X) :- wit(on(at(c(X),p))).
+  }
+  backward abstract {
+    in(X) :- must(X).
+    in(X) :- st(c(X), state(p,on)).
+  }
+}
+
+test all on pick_to_cover {
+  instances {
+    item(a;b;c).
+    { must(X) } :- item(X).
+    1 { cap(0..3) } 1.
+  }
+}
+
+test named on pick_to_cover {
+  instances from two_of_three, too_many.
+}

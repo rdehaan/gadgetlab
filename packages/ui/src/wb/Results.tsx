@@ -23,6 +23,7 @@ import {
 import { paintAtoms, paintRow, setCompMode, stepWitness, useCanvas } from './canvas/state';
 import { CodeView } from './CodeView';
 import { StatusBadge } from './StatusBadge';
+import { ReductionPanel, TestPanel } from './TestResults';
 import {
   download,
   getEditorBridge,
@@ -52,6 +53,10 @@ export function Results() {
         another object.
       </p>
     );
+  } else if (b.kind === 'test') {
+    body = <TestPanel test={b} state={byName.get(b.name)} />;
+  } else if (b.kind === 'reduction') {
+    body = <ReductionPanel red={b} state={byName.get(b.name)} />;
   } else if (b.kind === 'implement') {
     body = <ImplementPanel state={byName.get(b.name)} name={b.name} />;
   } else if (g) {
@@ -109,7 +114,7 @@ export function Results() {
         <p className="muted small">
           {st?.note ??
             (b.kind === 'problem' || b.kind === 'instance'
-              ? `A ${b.kind} has no check of its own; its gadgets and claims are checked.`
+              ? `${b.kind === 'instance' ? 'An instance' : 'A problem'} has no check of its own${b.kind === 'instance' ? '. Solve it on the canvas, or feed it to a reduction or a test.' : '; its gadgets and claims are checked.'}`
               : 'Nothing to show for this object yet.')}
         </p>
         {b.readOnly && (
@@ -128,7 +133,7 @@ export function Results() {
   );
 }
 
-function HelpIcon({ page }: { page: string }) {
+export function HelpIcon({ page }: { page: string }) {
   return (
     <button
       className="wb-help-icon"
@@ -604,7 +609,7 @@ function freeze(gadget: string, report: ObjectReport | undefined) {
 // ---------------------------------------------------------------------------
 // Assembled programs (spec §8: read-only view, copy button, clingo command)
 
-function ProgramToggle({
+export function ProgramToggle({
   report,
   open,
   setOpen,
@@ -617,7 +622,7 @@ function ProgramToggle({
   return <button onClick={() => setOpen(!open)}>{open ? 'Hide program' : 'Show program'}</button>;
 }
 
-function ProgramView({ report }: { report: ObjectReport }) {
+export function ProgramView({ report }: { report: ObjectReport }) {
   const files = useMemo(() => exportObject(report, getScheduler().engineVersion), [report]);
   const [k, setK] = useState(0);
   const f = files[Math.min(k, files.length - 1)];

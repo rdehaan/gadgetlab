@@ -1,6 +1,6 @@
 // The project check driver, shared by the CLI and (from milestone 3) the UI:
-// lint the project, compute relations, check properties and contracts, and
-// report what later milestones add as not checked yet.
+// lint the project, compute relations, check properties, contracts and
+// `implement` statements, and run the tests of reductions.
 import type { AspEngine } from '@gadgetlab/engine/api';
 import { assembleContract, assembleGadget } from './assemble';
 import { compositeRelations, representativeRelation } from './compose';
@@ -13,6 +13,8 @@ import type { Limits } from './limits';
 import { DEFAULT_LIMITS } from './limits';
 import {
   getBlock,
+  isQuantified,
+  type Reduction,
   type Block,
   type Contract,
   type Gadget,
@@ -32,6 +34,15 @@ import {
   type SolverCall,
 } from './relation';
 import { isFailure, type ObjectStatus } from './status';
+import {
+  runTest,
+  testOptions,
+  type InstanceRow,
+  type ResolvedTestOptions,
+  type RunTestOptions,
+  type TestProgress,
+  type TestSummary,
+} from './testrun';
 
 export type { ObjectStatus } from './status';
 
@@ -73,6 +84,8 @@ export interface ObjectReport {
   cached?: boolean;
   /** The solver calls made, for check export. Not part of the JSON output. */
   calls?: SolverCall[];
+  /** For tests: the summary and one row per source instance (spec §6, "Results"). */
+  test?: { summary: TestSummary; rows: InstanceRow[]; options: ResolvedTestOptions };
   timeMs?: number;
 }
 
@@ -90,13 +103,16 @@ export interface CheckOptions {
   signal?: AbortSignal;
   /** Results by fingerprint: an unchanged check is never re-run. */
   cache?: ResultCache<ObjectReport>;
+  /** False leaves tests out: they are reported as not checked. Default true. */
+  tests?: boolean;
+  /** For tests: instances in flight at once (default 4). */
+  concurrency?: number;
+  /** For tests: called after each instance. */
+  onProgress?: (name: string, p: TestProgress) => void;
 }
 
-/** Why an object is not checked yet: the milestone that adds its check. */
-const NOT_YET: Record<string, string> = {
-  reduction: 'reductions are expanded from milestone 6',
-  test: 'tests run from milestone 6',
-};
+/** Why a test is not run yet: the milestone that adds quantified solving. */
+const QUANTIFIED = 'tests on quantified problems run from milestone 7';
 
 export function kindOf(b: Block): string {
   return b.kind === 'gadget' && b.variant !== 'concrete' ? b.variant : b.kind;
@@ -107,8 +123,9 @@ export function kindOf(b: Block): string {
  * (written by a rule with a variable) could place any gadget of the problem,
  * so then every gadget of the problem counts.
  */
-export function placedGadgets(project: Project, g: Gadget): string[] {
-  const sub = g.subs.find((s) => s.name === 'parts');
+export function placedGadgets(project: Project, g: Gadget | Reduction): string[] {
+  const sub = g.subs.find((s) => s.name === (g.kind === 'gadget' ? 'parts' : 'rules'));
+  const problem = g.kind === 'gadget' ? g.problem.name : g.target.name;
   if (!sub) return [];
   const out = new Set<string>();
   for (const st of statementsOf(sub)) {
@@ -118,7 +135,7 @@ export function placedGadgets(project: Project, g: Gadget): string[] {
       if (/^[a-z][A-Za-z0-9_]*$/.test(name)) out.add(name);
       else
         for (const b of project.blocks)
-          if (b.kind === 'gadget' && b.problem.name === g.problem.name && b.name !== g.name)
+          if (b.kind === 'gadget' && b.problem.name === problem && b.name !== g.name)
             out.add(b.name);
     }
   }
@@ -159,6 +176,7 @@ export function dependencies(project: Project, name: string): Set<string> {
       case 'reduction':
         visit(b.source.name);
         visit(b.target.name);
+        for (const g of placedGadgets(project, b)) visit(g);
         break;
       case 'test':
         visit(b.reduction.name);
@@ -180,7 +198,7 @@ export function dependencies(project: Project, name: string): Set<string> {
 
 /** True if a check involves composition: a composite, a stub, or `implement`. */
 export function isComposed(project: Project, b: Block): boolean {
-  if (b.kind === 'implement') return true;
+  if (b.kind === 'implement' || b.kind === 'test' || b.kind === 'reduction') return true;
   const g = targetGadget(project, b);
   return g !== undefined && g.variant !== 'concrete';
 }
@@ -224,6 +242,18 @@ export async function checkFingerprint(
     },
   };
   try {
+    if (block.kind === 'reduction') return undefined;
+    if (block.kind === 'test') {
+      // a test's programs exist only per instance: the fingerprint covers the
+      // text of the test, its reduction, both problems, the placed gadgets
+      // and named instances, and the limits that bound it
+      return await fingerprint({
+        ...common,
+        check: 'test',
+        test: { callTimeoutMs: limits.testCallTimeoutMs, aliasFacts: limits.aliasFacts },
+        blocks: dependencyTexts(project, block.name),
+      });
+    }
     if (isComposed(project, block)) {
       // the programs of composed checks need solver calls (ground parts, child
       // relations) before they exist, so the fingerprint covers their inputs:
@@ -313,6 +343,41 @@ export function staticReport(
 ): ObjectReport | undefined {
   const kind = kindOf(b);
   const target = targetGadget(project, b);
+  if (b.kind === 'reduction' || b.kind === 'test') {
+    const bad = [...dependencies(project, b.name)].find((d) => blocked.has(d));
+    if (bad !== undefined)
+      return {
+        name: b.name,
+        kind,
+        status: 'blocked',
+        message: `not ${b.kind === 'test' ? 'run' : 'checked'}: fix the errors in ${bad === b.name ? 'this block' : `\`${bad}\``} first`,
+      };
+    const red = b.kind === 'test' ? getBlock(project, b.reduction.name, 'reduction') : b;
+    const problems = red
+      ? [red.source.name, red.target.name].map((n) => getBlock(project, n, 'problem'))
+      : [];
+    if (!red || problems.some((p) => !p))
+      return {
+        name: b.name,
+        kind,
+        status: 'blocked',
+        message: 'not checked: unknown reduction or problem',
+      };
+    if (b.kind === 'test' && problems.some((p) => isQuantified(p!)))
+      return { name: b.name, kind, status: 'not-checked', message: QUANTIFIED };
+    if (b.kind === 'reduction') {
+      const tests = project.blocks.filter((t) => t.kind === 'test' && t.reduction.name === b.name);
+      return {
+        name: b.name,
+        kind,
+        status: 'ok',
+        message: tests.length
+          ? `checked by its test${tests.length === 1 ? '' : 's'}: ${tests.map((t) => t.name).join(', ')}`
+          : 'no test runs it yet',
+      };
+    }
+    return undefined;
+  }
   const checkable =
     b.kind === 'implement' ||
     ((b.kind === 'gadget' || b.kind === 'property' || b.kind === 'contract') &&
@@ -324,7 +389,7 @@ export function staticReport(
       status: blocked.has(b.name) ? 'blocked' : 'not-checked',
       message: blocked.has(b.name)
         ? 'not checked: fix the errors in this block first'
-        : (NOT_YET[kind] ?? 'not checked'),
+        : 'not checked',
     };
   }
   const deps = isComposed(project, b)
@@ -346,18 +411,25 @@ export function staticReport(
   return undefined;
 }
 
-export interface CheckObjectOptions extends Omit<CheckOptions, 'only'> {
+export interface CheckObjectOptions extends Omit<
+  CheckOptions,
+  'only' | 'onProgress' | 'tests' | 'concurrency'
+> {
   /** Blocks blocked by errors; computed from lint when absent. */
   blocked?: Set<string>;
   /** Relations shared between the checks of one run. */
   relations?: RelationCache;
   /** Ground parts, flattenings and implement checks shared between the checks of one run. */
   compose?: ComposeContext;
+  /** For tests: called after each instance, so results can be streamed. */
+  onProgress?: (p: TestProgress) => void;
+  /** For tests: instances in flight at once (default 4). */
+  concurrency?: number;
 }
 
 /** Only definite results are worth keeping in a result cache. */
 export function isDefinite(status: ObjectStatus): boolean {
-  return status === 'ok' || status === 'verified' || status === 'refuted';
+  return status === 'ok' || status === 'verified' || status === 'refuted' || status === 'tested';
 }
 
 /**
@@ -380,7 +452,10 @@ export async function checkObject(
   const hit = fp !== undefined ? await opts.cache?.get(fp) : undefined;
   if (hit) return { object: { ...hit, name: b.name, cached: true }, diagnostics: [] };
   const ctx = opts.compose ?? composeContext(project, engine, { limits, relations, ...signal });
-  const report = await runCheck(project, b, engine, limits, relations, signal, ctx);
+  const report = await runCheck(project, b, engine, limits, relations, signal, ctx, {
+    ...(opts.onProgress ? { onProgress: opts.onProgress } : {}),
+    ...(opts.concurrency ? { concurrency: opts.concurrency } : {}),
+  });
   const object: ObjectReport = { ...report.object, ...(fp ? { fingerprint: fp } : {}) };
   if (fp && opts.cache && isDefinite(object.status)) await opts.cache.set(fp, object);
   return { object, diagnostics: report.diagnostics };
@@ -402,7 +477,23 @@ export async function checkProject(
   const objects: ObjectReport[] = [];
   for (const b of reportedBlocks(project)) {
     if (opts.only !== undefined && b.name !== opts.only) continue;
-    const r = await checkObject(project, b, engine, { ...opts, blocked, relations, compose });
+    if (b.kind === 'test' && opts.tests === false && !staticReport(project, b, blocked)) {
+      objects.push({
+        name: b.name,
+        kind: 'test',
+        status: 'not-checked',
+        message: 'not run: tests were left out of this check',
+      });
+      continue;
+    }
+    const { onProgress, tests: _tests, ...rest } = opts;
+    const r = await checkObject(project, b, engine, {
+      ...rest,
+      blocked,
+      relations,
+      compose,
+      ...(onProgress ? { onProgress: (p: TestProgress) => onProgress(b.name, p) } : {}),
+    });
     diagnostics.push(...r.diagnostics);
     objects.push(r.object);
   }
@@ -429,8 +520,26 @@ async function runCheck(
   relations: RelationCache,
   signal: { signal?: AbortSignal },
   ctx: ComposeContext,
+  run: RunTestOptions = {},
 ): Promise<{ object: ObjectReport; diagnostics: ProjectDiagnostic[] }> {
   const kind = kindOf(b);
+  if (b.kind === 'test') {
+    const r = await runTest(b, ctx, run);
+    const red = getBlock(project, b.reduction.name, 'reduction');
+    const target = red && getBlock(project, red.target.name, 'problem');
+    return {
+      diagnostics: r.diagnostics,
+      object: {
+        name: b.name,
+        kind,
+        status: r.status,
+        message: r.message,
+        test: { summary: r.summary, rows: r.rows, options: testOptions(b, target, limits) },
+        calls: r.calls,
+        timeMs: r.timeMs,
+      },
+    };
+  }
   if (b.kind === 'property') {
     const r = await evaluateProperty(project, b, engine, {
       limits,

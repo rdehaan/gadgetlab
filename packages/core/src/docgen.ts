@@ -207,6 +207,109 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
               ['mode'],
               'Contracts and implement statements: the mode and the rows that differ',
             ),
+            test: obj(
+              {
+                options: obj(
+                  {
+                    limit: num(),
+                    sample: obj({ n: num(), seed: num() }, ['n', 'seed']),
+                    timeoutMs: num(),
+                    expect: { type: 'string', enum: ['equivalent', 'yes_to_yes', 'no_to_no'] },
+                    mode: { type: 'string', enum: ['concrete', 'abstract', 'both'] },
+                    witnesses: num(),
+                    seed: num('Seed of the witness draws'),
+                  },
+                  ['limit', 'timeoutMs', 'expect', 'mode', 'witnesses', 'seed'],
+                  'The options, with defaults filled in',
+                ),
+                summary: obj(
+                  {
+                    instances: num('Source instances in the family'),
+                    decided: num('Instances decided on both sides: the n of Tested (n instances)'),
+                    source: obj({ yes: num(), no: num() }, ['yes', 'no']),
+                    target: obj({ yes: num(), no: num() }, ['yes', 'no']),
+                    failures: num('Failing instances'),
+                    timeouts: num(),
+                    errors: num(),
+                    kinds: {
+                      type: 'object',
+                      additionalProperties: { type: 'number' },
+                      description: 'Failures by kind',
+                    },
+                    maps: {
+                      type: 'object',
+                      additionalProperties: obj({ checked: num(), failed: num() }, [
+                        'checked',
+                        'failed',
+                      ]),
+                      description: 'Witness-map checks by block name',
+                    },
+                    levels: arr({ type: 'string', enum: ['concrete', 'abstract'] }),
+                    complete: {
+                      type: 'boolean',
+                      description: 'True if these are all the instances the generator has',
+                    },
+                  },
+                  [
+                    'instances',
+                    'decided',
+                    'source',
+                    'target',
+                    'failures',
+                    'timeouts',
+                    'errors',
+                    'kinds',
+                    'maps',
+                    'levels',
+                    'complete',
+                  ],
+                ),
+                rows: arr(
+                  obj(
+                    {
+                      index: num('Position in the family, from 0'),
+                      name: str('The instance block, with `instances from`'),
+                      facts: arr(str(), 'The source instance'),
+                      source: { type: 'string', enum: ['yes', 'no', 'unknown'] },
+                      concrete: { type: 'string', enum: ['yes', 'no', 'unknown'] },
+                      abstract: { type: 'string', enum: ['yes', 'no', 'unknown'] },
+                      sourceSize: obj({ elements: num(), facts: num() }, ['elements', 'facts']),
+                      targetSize: obj({ elements: num(), facts: num() }, ['elements', 'facts']),
+                      outcome: { type: 'string', enum: ['pass', 'fail', 'unknown', 'error'] },
+                      failures: arr(
+                        obj(
+                          {
+                            kind: {
+                              type: 'string',
+                              enum: [
+                                'yes-to-no',
+                                'no-to-yes',
+                                'abstract-concrete',
+                                'forward-not-extendable',
+                                'backward-not-solution',
+                                'error',
+                              ],
+                            },
+                            level: { type: 'string', enum: ['concrete', 'abstract'] },
+                            message: str(),
+                            input: arr(str(), 'Witness maps: the witness the map was applied to'),
+                            derived: arr(str(), 'Witness maps: the atoms the map derived'),
+                          },
+                          ['kind', 'message'],
+                        ),
+                      ),
+                      mapChecks: num(),
+                      note: str(),
+                      timeMs: num(),
+                    },
+                    ['index', 'facts', 'source', 'sourceSize', 'outcome', 'failures', 'timeMs'],
+                  ),
+                  'Every instance that did not pass',
+                ),
+              },
+              ['options', 'summary', 'rows'],
+              'Tests: the options, the summary, and the instances that did not pass',
+            ),
           },
           ['name', 'kind', 'status'],
         ),
@@ -333,7 +436,7 @@ export const GENERATED: Record<string, (ctx: DocContext) => string> = {
           'nowhere: the tool generates it',
         ],
         [`\`${RESERVED_PREFIX}*\``, 'Atoms generated by the tool', 'nowhere'],
-        ['`self`', 'The instance name of a composite’s own facts', 'not as an instance name'],
+        ['`self`', 'The instance name of the own facts of a composite, and of the `out` facts of a reduction', 'not as an instance name'],
       ],
     ),
   'lint-codes': () =>
@@ -369,13 +472,13 @@ const STATUS_MEANINGS: Record<ObjectStatus, string> = {
   'verified-assuming-stubs':
     'As Verified, but the contracts of some stubs were taken on trust: they are unimplemented, or their `implement` check is not Verified',
   refuted: 'A counterexample was found and is shown',
-  tested: 'No counterexample among the instances tried; evidence, not proof (milestone 6)',
+  tested: 'No counterexample among the instances tried; evidence, not proof',
   stale: 'An input changed since the last run: the fingerprint no longer matches',
   unknown: 'A timeout or resource limit was reached',
   ok: 'A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub',
   error: 'Clingo or the evaluator reported an error',
   blocked: 'Not run, because of errors in the object or in what it depends on',
-  'not-checked': 'The check arrives in a later milestone',
+  'not-checked': 'A test that was left out (`--no-tests`), or a check that arrives in a later milestone',
 };
 
 const REGION = /<!-- generated:([a-z0-9-]+) -->\n[\s\S]*?<!-- \/generated -->/g;

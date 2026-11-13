@@ -31,6 +31,7 @@ import { DEFAULT_LIMITS, type Limits } from './limits';
 import type { Block, Project, ProjectDiagnostic } from './model';
 import { RelationCache } from './relation';
 import type { ObjectStatus } from './status';
+import type { InstanceRow } from './testrun';
 
 export type Priority = 'interactive' | 'explicit' | 'background';
 
@@ -56,6 +57,16 @@ export interface ObjectState {
   fingerprint?: string;
   queued: boolean;
   running: boolean;
+  /** For a running test: how far it is, and the rows finished so far. */
+  progress?: JobProgress;
+}
+
+/** The progress of a running test (spec §9, "Batching": results stream into the UI). */
+export interface JobProgress {
+  done: number;
+  total: number;
+  failures: number;
+  rows: InstanceRow[];
 }
 
 export interface JobInfo {
@@ -64,6 +75,8 @@ export interface JobInfo {
   priority: Priority;
   state: 'queued' | 'running';
   startedAt?: number;
+  /** For a running test: instances done and in total. */
+  progress?: { done: number; total: number; failures: number };
 }
 
 export interface SchedulerSnapshot {
@@ -99,6 +112,7 @@ interface Job {
   overBudget: boolean;
   state: 'queued' | 'running';
   startedAt?: number;
+  progress?: JobProgress;
   relations: RelationCache;
   done: Promise<void>;
   finish: () => void;
@@ -233,6 +247,8 @@ export class CheckScheduler {
       const current = this.isCurrent(name);
       if (current && isDefinite(this.results.get(name)!.report.status)) continue;
       if (priority === 'interactive' && (current || (fp && this.overBudget.has(fp)))) continue;
+      // tests never run automatically: they wait for an explicit run (spec §8)
+      if (priority === 'interactive' && this.project?.byName.get(name)?.kind === 'test') continue;
       const existing = this.jobs.find((j) => j.name === name && j.fingerprint === fp);
       if (existing) {
         // a queued job keeps its place; a raised priority also lifts the budget
@@ -329,6 +345,13 @@ export class CheckScheduler {
         blocked: this.blocked,
         relations: j.relations,
         ...(this.opts.cache ? { cache: this.opts.cache } : {}),
+        concurrency: this.concurrency,
+        onProgress: (p) => {
+          const rows = j.progress?.rows ?? [];
+          if (p.row) rows.push(p.row);
+          j.progress = { done: p.done, total: p.total, failures: p.failures, rows };
+          this.progressed();
+        },
       });
       if (j.overBudget) {
         if (j.fingerprint) this.overBudget.add(j.fingerprint);
@@ -363,6 +386,17 @@ export class CheckScheduler {
 
   private changed(): void {
     this.opts.onChange?.();
+  }
+
+  private progressTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Progress of a test arrives per instance; listeners hear of it a few times a second. */
+  private progressed(): void {
+    if (this.progressTimer !== undefined) return;
+    this.progressTimer = setTimeout(() => {
+      this.progressTimer = undefined;
+      this.changed();
+    }, 200);
   }
 
   /** Waits until no job is queued or running. */
@@ -404,6 +438,7 @@ export class CheckScheduler {
         ...(fp !== undefined ? { fingerprint: fp } : {}),
         queued,
         running,
+        ...(jobs[0]?.progress ? { progress: jobs[0].progress } : {}),
       });
     }
     return {
@@ -415,6 +450,15 @@ export class CheckScheduler {
         priority: j.priority,
         state: j.state,
         ...(j.startedAt !== undefined ? { startedAt: j.startedAt } : {}),
+        ...(j.progress
+          ? {
+              progress: {
+                done: j.progress.done,
+                total: j.progress.total,
+                failures: j.progress.failures,
+              },
+            }
+          : {}),
       })),
       diagnostics: dedupe(diagnostics),
     };

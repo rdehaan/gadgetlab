@@ -31,7 +31,8 @@ shows the flattened structure instead. A stub shows its ports. See
 
 The project tree lists every block, with properties and contracts nested under their gadget, and
 a status mark on each: ✓ Verified, ✗ Refuted, ● relation computed, ○ Stale, ? Unknown,
-! error, ⊘ blocked, – not checked yet.
+! error, ⊘ blocked, – not checked, T Tested (a bounded test passed; the tab states the number
+of instances).
 
 Clicking an item opens its tab and moves the editor to the block. Moving the cursor into a block
 also selects its object, in a preview tab (shown in italics) that the next cursor move
@@ -91,11 +92,11 @@ realisable*. **Paint** and ◉ show a witness on the canvas.
 | --- | --- | --- |
 | Time budget for automatic checks after an edit, active tab | 2 s | the check stops and stays Stale until it is run explicitly |
 | Timeout for an explicitly started check | 60 s | Unknown |
-| Timeout per solver call inside a test | 10 s | Unknown for that instance (tests: milestone 6) |
+| Timeout per solver call inside a test | 10 s | Unknown for that instance; the test option `timeout` overrides it |
 | Rows in a cached relation table | 100,000 rows | a relation is Unknown; property queries fall back to solver calls |
 | Solver calls per property | 5,000 calls | Unknown |
 | Solver calls per quantified decision | 20,000 calls | Unknown (quantified problems: milestone 7) |
-| Facts from alias expansion in a backward map | 200,000 facts | only representative names are supplied (witness maps: milestone 6) |
+| Facts from alias expansion in a backward map | 200,000 facts | only representative names are supplied, and the map must use `rep/2` |
 <!-- /generated -->
 
 Share links, includes by folder and fragment export arrive in milestone 8. The milestone-0 ASP

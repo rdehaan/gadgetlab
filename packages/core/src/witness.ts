@@ -84,12 +84,38 @@ export function assembleInstance(project: Project, instance: Instance): Assemble
   if (encoding) b.sub(problem, encoding);
   const facts = instance.subs.find((s) => s.name === 'facts');
   if (facts) b.sub(instance, facts);
+  b.generated('witness projection', witnessProjection(problem));
+  return b.build();
+}
+
+const witnessProjection = (problem: Problem) =>
+  problem.witnessSig.map((w) => `#defined ${w.name}/${w.args.length}.`).join(' ') +
+  '\n#show.\n' +
+  witnessShow(problem);
+
+/**
+ * The program that decides a set of ground facts as an instance of a
+ * problem: sort facts, the full encoding, the facts, and the projection onto
+ * the witness signature. Used for the source and target instances of a test.
+ */
+export function assembleDecision(
+  problem: Problem,
+  facts: string[],
+  label: string,
+  block?: string,
+): AssembledProgram {
+  const b = new ProgramBuilder();
+  b.generated(`sort facts of ${problem.name}`, sortFacts(problem), problem.name);
+  const encoding = problem.subs.find((s) => s.name === 'encoding');
+  if (encoding) b.sub(problem, encoding);
   b.generated(
-    'witness projection',
-    problem.witnessSig.map((w) => `#defined ${w.name}/${w.args.length}.`).join(' ') +
-      '\n#show.\n' +
-      witnessShow(problem),
+    label,
+    problem.instanceSig.map((d) => `#defined ${d.name}/${d.args.length}.`).join(' ') +
+      '\n' +
+      (facts.map((f) => `${f}.`).join('\n') || '%'),
+    block,
   );
+  b.generated('witness projection', witnessProjection(problem));
   return b.build();
 }
 

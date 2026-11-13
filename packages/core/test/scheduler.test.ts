@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { AspEngine, SolveRequest, SolveResult } from '@gadgetlab/engine/api';
 import { createNodeEngine } from '@gadgetlab/engine/node';
@@ -62,6 +63,38 @@ describe('activeChecks', () => {
 });
 
 describe('CheckScheduler with clingo', () => {
+  it('never runs a test automatically, and streams its progress when it is run', async () => {
+    const text = readFileSync(new URL('./fixtures/budget.gdg', import.meta.url), 'utf8');
+    const p = parseProject(text, 'budget.gdg');
+    const progress: number[] = [];
+    const s = new CheckScheduler({
+      engine,
+      onChange: () => {
+        const st = s.snapshot().objects.find((o) => o.name === 'all');
+        if (st?.progress) progress.push(st.progress.rows.length);
+      },
+    });
+    await s.update(p);
+    expect(activeChecks(p, 'all')).toEqual(['all']);
+    await s.run(activeChecks(p, 'all'), 'interactive');
+    expect(status(s.snapshot(), 'all').status).toBe('stale');
+    expect(status(s.snapshot(), 'pick_to_cover')).toMatchObject({ status: 'ok', current: true });
+
+    await s.run(['all'], 'explicit');
+    const done = status(s.snapshot(), 'all');
+    expect(done.status).toBe('tested');
+    expect(done.report!.test!.summary.instances).toBe(32);
+    expect(done.progress).toBeUndefined();
+    expect(progress.length).toBeGreaterThan(0);
+    expect(Math.max(...progress)).toBeLessThanOrEqual(32);
+
+    // an edit to a placed gadget makes the test stale
+    await s.update(
+      parseProject(text.replace('facts { node(p). }', 'facts { node(p). node(q). }'), 'budget.gdg'),
+    );
+    expect(status(s.snapshot(), 'all').status).toBe('stale');
+  });
+
   it('runs the active checks, and leaves everything else stale', async () => {
     const s = new CheckScheduler({ engine });
     await s.update(project());
@@ -69,7 +102,8 @@ describe('CheckScheduler with clingo', () => {
     expect(status(snap, 'or2').status).toBe('stale');
     expect(status(snap, 'or2').note).toBe('not run yet');
     expect(status(snap, 'clause3').status).toBe('stale');
-    expect(status(snap, 'small').status).toBe('not-checked');
+    expect(status(snap, 'small').status).toBe('stale');
+    expect(status(snap, 'sat3_to_col3').status).toBe('ok');
 
     await s.run(activeChecks(project(), 'or2'), 'interactive');
     snap = s.snapshot();
@@ -84,7 +118,14 @@ describe('CheckScheduler with clingo', () => {
   it('marks results stale by fingerprint after an edit, and recomputes', async () => {
     const s = new CheckScheduler({ engine });
     await s.update(project());
-    await s.runAll();
+    // everything but the test, which takes a minute
+    await s.run(
+      s
+        .snapshot()
+        .objects.map((o) => o.name)
+        .filter((n) => n !== 'small'),
+      'explicit',
+    );
     expect(status(s.snapshot(), 'varg_bool').status).toBe('verified');
 
     await s.update(parseProject(TEXT.replace('edge(x,y). ', ''), 'sat3_to_col3.gdg'));

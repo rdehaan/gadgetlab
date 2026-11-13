@@ -16,6 +16,9 @@ A golden file holds:
   relation that stands for it as a child: the abstract one, or the concrete one in mode
   `concrete`.
 - `sides`: for each composite, the rows of its abstract and concrete relations.
+- `tests`: for each test, the summary of its run: instances, yes and no counts on each side,
+  failures, timeouts, and the witness-map checks per block. Samples and witness draws are
+  seeded, so the numbers reproduce.
 
 Each milestone that adds a check updates the statuses. For example, properties change from
 `not-checked` to their verified status in milestone 2. Regenerate a golden file only after

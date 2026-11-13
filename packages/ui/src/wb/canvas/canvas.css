@@ -490,3 +490,62 @@ path.cc-wire.draft {
 .wb-sides {
   margin: 4px 0;
 }
+
+/* reduction viewer: source left, target right, gadget instances beside them */
+.rv-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.rv-side {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+}
+.rv-cap {
+  margin: 0;
+  padding: 2px 8px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.rv-answer.a-yes {
+  color: var(--sat);
+}
+.rv-answer.a-no {
+  color: var(--unsat);
+}
+.rv-groups {
+  width: 190px;
+  flex: none;
+  overflow: auto;
+  padding: 4px 8px;
+  background: var(--panel);
+}
+.rv-groups ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.rv-groups li {
+  white-space: nowrap;
+}
+.rv-groups p {
+  margin: 0 0 4px;
+}
+.rv-foot {
+  margin: 0;
+  padding: 2px 8px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+@media (max-width: 900px) {
+  .rv-body {
+    flex-direction: column;
+  }
+  .rv-groups {
+    width: auto;
+    max-height: 120px;
+  }
+}

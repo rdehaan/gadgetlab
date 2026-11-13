@@ -43,13 +43,13 @@ encoding and the solver.
 | Verified | `verified` | Holds for this finite object, by exhaustive search, relative to the encoding and the solver |
 | Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but the contracts of some stubs were taken on trust: they are unimplemented, or their `implement` check is not Verified |
 | Refuted | `refuted` | A counterexample was found and is shown |
-| Tested | `tested` | No counterexample among the instances tried; evidence, not proof (milestone 6) |
+| Tested | `tested` | No counterexample among the instances tried; evidence, not proof |
 | Stale | `stale` | An input changed since the last run: the fingerprint no longer matches |
 | Unknown | `unknown` | A timeout or resource limit was reached |
 | ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
-| not checked | `not-checked` | The check arrives in a later milestone |
+| not checked | `not-checked` | A test that was left out (`--no-tests`), or a check that arrives in a later milestone |
 <!-- /generated -->
 
 ## Fingerprints and Stale results
@@ -67,7 +67,15 @@ A composite gadget is built from instances of other gadgets. It has two semantic
 children's relations. The **refinement check** compares them. A **stub** stands in for a gadget
 that is not built yet, by its exact contract. See [Composing gadgets and using stubs](compose.md).
 
+## Reductions and tests
+
+A **reduction** maps an instance of one problem to gadget placements, glue and extra facts, which
+expand to an instance of another problem. A **test** runs it on a bounded family of source
+instances and checks that each is a yes-instance exactly when its image is: concretely on the
+flattened target, abstractly on the gadgets' relations, or both. **Witness maps** state how
+solutions translate, and are checked on the same instances. A passing test is "Tested (n
+instances)": evidence, never proof. See [Writing a reduction and a test](reductions.md).
+
 ## Later milestones
 
-Reductions and tests (milestone 6), and quantified problems (milestone 7) already parse and
-lint. Their checks show as "not checked".
+Quantified problems (milestone 7) already parse and lint. Tests on them show as "not checked".

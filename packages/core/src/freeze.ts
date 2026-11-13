@@ -43,3 +43,60 @@ export function freezeContract(
   ].join('\n');
   return { name: n, text, file: g.file.name, offset: g.span.end };
 }
+
+export interface SavedInstance {
+  /** The instance's name, free in the project. */
+  name: string;
+  /** The block text, without leading or trailing blank lines. */
+  text: string;
+  /** Where to insert it: just after the block it was saved from. */
+  file: string;
+  offset: number;
+}
+
+/**
+ * "Save as instance" (spec §6): writes ground facts as a named `instance`
+ * block of a problem, placed after the block `after` (a test or a
+ * reduction). A failing instance thereby becomes a permanent regression
+ * case; an expanded target becomes an instance that can be drawn and solved.
+ */
+export function saveInstance(
+  project: Project,
+  after: string,
+  problem: string,
+  facts: string[],
+  base: string,
+  comment?: string,
+): SavedInstance {
+  const anchor = project.byName.get(after);
+  if (!anchor) throw new Error(`no block named \`${after}\``);
+  const name = freeName(project, base);
+  // one line per predicate, in the order the predicates first occur
+  const lines = new Map<string, string[]>();
+  for (const f of facts) {
+    const pred = /^[^(]*/.exec(f)![0];
+    if (!lines.has(pred)) lines.set(pred, []);
+    lines.get(pred)!.push(`${f}.`);
+  }
+  const body = [...lines.values()].flatMap((atoms) => {
+    // wrap long lines at about 90 columns
+    const out: string[] = [];
+    let line = '   ';
+    for (const a of atoms) {
+      if (line.length + a.length + 1 > 90 && line.trim()) {
+        out.push(line);
+        line = '   ';
+      }
+      line += ` ${a}`;
+    }
+    out.push(line);
+    return out;
+  });
+  const text = [
+    ...(comment ? [`% ${comment}`] : []),
+    `instance ${name} : ${problem} {`,
+    `  facts {${body.length ? `\n${body.join('\n')}\n  ` : ' '}}`,
+    `}`,
+  ].join('\n');
+  return { name, text, file: anchor.file.name, offset: anchor.span.end };
+}

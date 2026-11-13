@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createNodeEngine } from '@gadgetlab/engine/node';
+import { createNodePool } from '@gadgetlab/engine/node';
 import { checkProject, loadProject } from '../src/index';
 import { examplesDir } from './helpers';
 
@@ -15,9 +15,12 @@ interface Golden {
   relations: Record<string, string[]>;
   /** For composites: the rows of each side that was computed. */
   sides?: Record<string, Record<string, string[]>>;
+  /** For tests: the summary of the run (instances, answers, failures, witness-map checks). */
+  tests?: Record<string, unknown>;
 }
 
-const engine = createNodeEngine();
+// a pool, so that the tests of an example fan out over several engines
+const engine = createNodePool();
 afterAll(() => engine.dispose());
 
 const dir = fileURLToPath(examplesDir);
@@ -34,7 +37,7 @@ describe('golden examples', () => {
     it(`${name} matches ${name}.expected.json`, async () => {
       const golden = JSON.parse(readFileSync(`${dir}${name}.expected.json`, 'utf8')) as Golden;
       const project = await loadProject(`${dir}${name}.gdg`, (p) => readFile(p, 'utf8'));
-      const report = await checkProject(project, engine);
+      const report = await checkProject(project, engine, { concurrency: engine.size });
       expect(report.diagnostics).toEqual([]);
       expect(Object.fromEntries(report.objects.map((o) => [o.name, o.status]))).toEqual(
         golden.statuses,
@@ -56,7 +59,11 @@ describe('golden examples', () => {
           ]),
       );
       expect(sides).toEqual(golden.sides ?? {});
+      const tests = Object.fromEntries(
+        report.objects.filter((o) => o.test).map((o) => [o.name, o.test!.summary]),
+      );
+      expect(tests).toEqual(golden.tests ?? {});
       expect(report.ok).toBe(true);
-    });
+    }, 600_000);
   }
 });

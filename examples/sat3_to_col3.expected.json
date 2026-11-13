@@ -8,8 +8,8 @@
     "or2_spec": "verified",
     "clause3": "verified",
     "clause3_iff": "verified",
-    "sat3_to_col3": "not-checked",
-    "small": "not-checked"
+    "sat3_to_col3": "ok",
+    "small": "tested"
   },
   "relations": {
     "palette": ["state(base,bb) state(f,ff) state(t,tt)"],
@@ -124,6 +124,26 @@
         "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),ff)",
         "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),tt)"
       ]
+    }
+  },
+  "tests": {
+    "small": {
+      "instances": 2000,
+      "decided": 2000,
+      "source": { "yes": 2000, "no": 0 },
+      "target": { "yes": 2000, "no": 0 },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": { "checked": 11076, "failed": 0 },
+        "backward concrete": { "checked": 40000, "failed": 0 },
+        "forward abstract": { "checked": 11076, "failed": 0 },
+        "backward abstract": { "checked": 11076, "failed": 0 }
+      },
+      "levels": ["concrete", "abstract"],
+      "complete": false
     }
   }
 }

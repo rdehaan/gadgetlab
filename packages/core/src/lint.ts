@@ -1,7 +1,8 @@
 // The lint pass (spec §3, "Lint rules"). It runs on every edit, before any
 // solver call, and uses only the parsers of core. The conditions that need
 // grounding (rule-derived facts in `parts`, `rules`, witness maps) are checked
-// when those blocks are grounded, from milestones 5 and 6 on.
+// when those blocks are grounded: `parts` by parts.ts, `rules` by reduction.ts,
+// and witness maps per witness by witnessmap.ts.
 import { domainValues, domainVars, EvalError, termVars, type Formula } from './formula';
 import {
   diagAt,

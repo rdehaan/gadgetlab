@@ -15,6 +15,7 @@ import { statementsOf } from './lint';
 import {
   diagAt,
   getBlock,
+  type Block,
   type Gadget,
   type Problem,
   type Project,
@@ -94,7 +95,37 @@ export interface GroundParts {
   places: Placement[];
   glue: [PortRef, PortRef][];
   expose: { from: PortRef; to: Term }[];
+  /** For a reduction: the facts F of its `out(F)` atoms, in term order. */
+  out: Term[];
   program: AssembledProgram;
+}
+
+/**
+ * What places gadgets: a composite through its `parts` block, or a reduction
+ * through its `rules` block (spec §5 and §6). A reduction has no ports and
+ * no `expose`, and builds its target problem.
+ */
+export interface Host {
+  /** The block's name. */
+  name: string;
+  block: Block;
+  sub: 'parts' | 'rules';
+  /** The problem the placed gadgets must belong to. */
+  problem: string;
+  ports: { key: string; term: Term }[];
+  /** Where the host's own facts are written, for messages: `facts` or `out`. */
+  own: string;
+}
+
+export function gadgetHost(g: Gadget): Host {
+  return {
+    name: g.name,
+    block: g,
+    sub: 'parts',
+    problem: g.problem.name,
+    ports: g.ports,
+    own: '`facts`',
+  };
 }
 
 export const PARTS_SHOW = [
@@ -119,9 +150,10 @@ export function assembleParts(project: Project, g: Gadget): AssembledProgram {
   return b.build(paramValues(g));
 }
 
-/** A diagnostic of a composite, at its `parts` sub-block. */
-function partsDiag(g: Gadget, code: string, message: string): ProjectDiagnostic {
-  const sub = g.subs.find((s) => s.name === 'parts');
+/** A diagnostic of a host, at its `parts` or `rules` sub-block. */
+export function partsDiag(host: Host, code: string, message: string): ProjectDiagnostic {
+  const g = host.block;
+  const sub = g.subs.find((s) => s.name === host.sub);
   const span = sub ? sub.nameSpan : g.nameSpan;
   return diagAt(g.file, span.start, span.end, 'error', message, { code, block: g.name });
 }
@@ -200,20 +232,24 @@ async function ground(
       );
     if (r.status === 'unsat' || r.models.length === 0) {
       const m = `\`parts\` of \`${g.name}\` has no answer set; it must have exactly one`;
-      throw new ComposeError(m, 'error', [...diagnostics, partsDiag(g, 'L06', m)]);
+      throw new ComposeError(m, 'error', [...diagnostics, partsDiag(gadgetHost(g), 'L06', m)]);
     }
     if (r.models.length > 1) {
       const m = `\`parts\` of \`${g.name}\` has several answer sets; it must have exactly one`;
-      throw new ComposeError(m, 'error', [...diagnostics, partsDiag(g, 'L06', m)]);
+      throw new ComposeError(m, 'error', [...diagnostics, partsDiag(gadgetHost(g), 'L06', m)]);
     }
     atoms = r.models[0]!.map(parseTerm);
   }
-  return readParts(project, g, atoms, program);
+  return readParts(project, gadgetHost(g), atoms, program);
 }
 
-function readParts(
+/**
+ * Reads placements, glue, exposures, parameter values and `out` facts from
+ * the ground atoms of a `parts` or `rules` block, with the checks of L07 and L08.
+ */
+export function readParts(
   project: Project,
-  g: Gadget,
+  g: Host,
   atoms: Term[],
   program: AssembledProgram,
 ): GroundParts {
@@ -231,15 +267,18 @@ function readParts(
       fail('L07', `unknown gadget \`${name}\` in \`place(${name}, ${key})\``);
       continue;
     }
-    if (child.problem.name !== g.problem.name) {
+    if (child.problem.name !== g.problem) {
       fail(
         'L08',
-        `gadget \`${name}\` belongs to problem \`${child.problem.name}\`, but \`${g.name}\` builds \`${g.problem.name}\``,
+        `gadget \`${name}\` belongs to problem \`${child.problem.name}\`, but \`${g.name}\` builds \`${g.problem}\``,
       );
       continue;
     }
     if (key === 'self') {
-      fail('L07', '`self` is reserved for the composite’s own facts and cannot name an instance');
+      fail(
+        'L07',
+        `\`self\` is reserved for the own facts of \`${g.name}\` and cannot name an instance`,
+      );
       continue;
     }
     if (places.has(key)) {
@@ -267,13 +306,16 @@ function readParts(
   };
   const glue: [PortRef, PortRef][] = [];
   const expose: { from: PortRef; to: Term }[] = [];
+  const out: Term[] = [];
   for (const a of sorted) {
     if (a.t !== 'fun') continue;
-    if (a.name === 'glue' && a.args.length === 2) {
+    if (a.name === 'out' && a.args.length === 1 && g.sub === 'rules') {
+      out.push(a.args[0]!);
+    } else if (a.name === 'glue' && a.args.length === 2) {
       const x = portRef(a.args[0], 'glue');
       const y = portRef(a.args[1], 'glue');
       if (x && y) glue.push([x, y]);
-    } else if (a.name === 'expose' && a.args.length === 2) {
+    } else if (a.name === 'expose' && a.args.length === 2 && g.sub === 'parts') {
       const x = portRef(a.args[0], 'expose');
       const q = a.args[1]!;
       if (!g.ports.some((p) => p.key === showTerm(q))) {
@@ -304,7 +346,7 @@ function readParts(
     }
   }
   if (problems.length) throw new ComposeError(problems[0]!.message, 'error', problems);
-  return { places: [...places.values()], glue, expose, program };
+  return { places: [...places.values()], glue, expose, out, program };
 }
 
 /** The problem of a gadget, or a ComposeError. */

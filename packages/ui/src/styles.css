@@ -1,0 +1,80 @@
+:root {
+  --bg: #f7f7f5;
+  --panel: #ffffff;
+  --text: #1d2125;
+  --muted: #5f6770;
+  --border: #d9dcdf;
+  --accent: #2f5d8a;
+  --accent-text: #ffffff;
+  --sat: #1f7a45;
+  --unsat: #8a4a00;
+  --unknown: #6b6f75;
+  --error: #b42318;
+  --code-bg: #f0f1f2;
+  font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #15181b;
+    --panel: #1d2125;
+    --text: #e6e8ea;
+    --muted: #9aa3ab;
+    --border: #343a40;
+    --accent: #6fa3d6;
+    --accent-text: #0e1a26;
+    --sat: #5cc98a;
+    --unsat: #e3a35a;
+    --unknown: #a3a8ae;
+    --error: #ff7b72;
+    --code-bg: #262b30;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); }
+.app { max-width: 1400px; margin: 0 auto; padding: 16px; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+h1 { font-size: 1.3rem; margin: 0; }
+h1 .sub { font-weight: 400; color: var(--muted); }
+h2 { font-size: 1rem; margin: 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 16px; color: var(--muted); margin: 0; font-size: 0.85rem; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 12px; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.spread { justify-content: space-between; }
+textarea { width: 100%; min-height: 260px; resize: vertical; font: 13px/1.5 ui-monospace, 'SFMono-Regular', Menlo, monospace; padding: 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--code-bg); color: var(--text); }
+.options { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.options label { display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; color: var(--muted); }
+.options label.check { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
+input, select { font: inherit; padding: 4px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--text); }
+button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel); color: var(--text); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+small, .small { font-size: 0.8rem; }
+.muted { color: var(--muted); }
+.error { color: var(--error); margin: 0; }
+.runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.run { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.run p { margin: 2px 0; }
+.badge { display: inline-block; min-width: 4.5em; text-align: center; font-size: 0.8rem; font-weight: 600; border-radius: 4px; padding: 0 6px; border: 1px solid currentColor; }
+.badge.sat { color: var(--sat); }
+.badge.unsat { color: var(--unsat); }
+.badge.unknown { color: var(--unknown); }
+.badge.error { color: var(--error); }
+.diags { margin: 4px 0; padding-left: 18px; font-size: 0.85rem; }
+.diags .error { color: var(--error); }
+.diags .info, .diags .warning { color: var(--muted); }
+.models { margin: 4px 0; padding-left: 28px; max-height: 260px; overflow: auto; }
+code { font: 12.5px ui-monospace, 'SFMono-Regular', Menlo, monospace; overflow-wrap: anywhere; }
+.report { background: var(--code-bg); padding: 10px; border-radius: 6px; font-size: 12px; white-space: pre-wrap; margin: 0; }
+.timeline { margin: 0; border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+.timeline figcaption { font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+.lane { display: grid; grid-template-columns: 5.5em 1fr 5em; gap: 8px; align-items: center; font-size: 0.8rem; }
+.track { position: relative; height: 12px; background: var(--code-bg); border-radius: 3px; }
+.bar { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--accent); }
+.bar.unknown { background: var(--unknown); }
+.lane-time { text-align: right; color: var(--muted); }

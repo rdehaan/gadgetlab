@@ -1,0 +1,6 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // core is DOM-free; "node" supplies the AbortSignal global used by the engine interface
+  "compilerOptions": { "types": ["node"] },
+  "include": ["src", "test"]
+}

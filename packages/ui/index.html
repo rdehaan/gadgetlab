@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>GadgetLab</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <script>
+      // Browsers block workers and WebAssembly on file:// URLs (spec §10).
+      if (location.protocol === 'file:') {
+        document.addEventListener('DOMContentLoaded', function () {
+          document.body.innerHTML =
+            '<main style="font:16px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem">' +
+            '<h1>GadgetLab needs a web server</h1>' +
+            '<p>Browsers do not run workers or WebAssembly from <code>file://</code> pages. ' +
+            'Serve this folder instead, for example:</p>' +
+            '<pre style="padding:0.75rem;border:1px solid #8884;border-radius:6px">python3 -m http.server 8000</pre>' +
+            '<p>Then open <a href="http://localhost:8000/">http://localhost:8000/</a>.</p></main>';
+        });
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./src/main.tsx"></script>
+  </body>
+</html>

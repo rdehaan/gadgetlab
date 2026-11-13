@@ -1,0 +1,20 @@
+{
+  "name": "@gadgetlab/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "gadgetlab check project.gdg [--only <name>] [--json]",
+  "bin": {
+    "gadgetlab": "./bin/gadgetlab.mjs"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@gadgetlab/core": "workspace:*",
+    "@gadgetlab/engine": "workspace:*",
+    "tsx": "4.23.15"
+  }
+}

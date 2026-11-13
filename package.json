@@ -1,0 +1,35 @@
+{
+  "name": "gadgetlab-monorepo",
+  "private": true,
+  "type": "module",
+  "description": "GadgetLab: design, check and compose reduction gadgets in the browser.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "dev": "pnpm --filter @gadgetlab/ui dev",
+    "build": "pnpm -r typecheck && pnpm --filter @gadgetlab/ui build",
+    "serve": "pnpm --filter @gadgetlab/ui serve",
+    "test": "pnpm -r --workspace-concurrency=1 test",
+    "e2e": "pnpm --filter @gadgetlab/ui e2e",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r typecheck",
+    "format": "prettier --write .",
+    "cli": "node packages/cli/bin/gadgetlab.mjs",
+    "check-examples": "node scripts/check-examples.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.19.2",
+    "eslint": "10.14.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.2",
+    "vitest": "5.1.0"
+  }
+}

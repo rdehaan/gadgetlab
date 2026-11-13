@@ -1,0 +1,35 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 builds the site and attaches
+# gadgetlab-<version>.zip to a GitHub release (spec §10).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build
+      - name: Package the built site
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          dir="gadgetlab-${version}"
+          cp -r packages/ui/dist "$dir"
+          cp LICENSE "$dir/"
+          zip -r "${dir}.zip" "$dir"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" gadgetlab-*.zip --title "GadgetLab ${GITHUB_REF_NAME}" --generate-notes

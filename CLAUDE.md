@@ -1,0 +1,53 @@
+# GadgetLab — notes for Claude Code
+
+The specification is [`docs/SPEC.md`](docs/SPEC.md). It is the source of truth. Read it
+whole before starting a milestone.
+
+## How work proceeds
+
+- The build runs in the nine milestones of spec §12. **Each session does one milestone**,
+  then stops and reports.
+- Start each session from the previous milestone's note in `docs/milestones/` (for example
+  `M0.md`).
+- Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
+  was built, what was deferred, and any deviation from the spec. It also records the deploy.
+
+## Working rules (spec §12)
+
+- Keep semantics out of the UI. If a behaviour matters for correctness, it lives in `core` and
+  has a unit test.
+- Treat the example projects as golden tests. Expected relation tables and statuses are checked
+  in as `examples/<name>.expected.json`.
+- Build `core` test-first, with the real solver in Node.
+- Do not change the language surface defined in spec sections 3 to 7 without asking. Report
+  ambiguities in the spec instead of resolving them silently.
+- From milestone 3 onwards, every feature updates the user guide and the AI reference in `help/`.
+
+## Commands
+
+```bash
+pnpm install          # dependencies; versions pinned in pnpm-lock.yaml
+pnpm dev              # development server
+pnpm test             # unit tests, real clingo in Node
+pnpm typecheck        # tsc over every package
+pnpm lint             # ESLint
+pnpm build            # typecheck + production build into packages/ui/dist
+pnpm e2e              # build + Playwright browser tests
+pnpm serve            # build + serve at http://localhost:4173
+pnpm cli check examples/<name>.gdg
+pnpm --filter @gadgetlab/engine bench   # solver overhead in Node
+```
+
+Toolchain: Node 24 (`.nvmrc`) and pnpm (`packageManager` in `package.json`). If the shell
+starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
+
+## Architecture in brief (spec §9)
+
+- `packages/engine`: `src/api.ts` is the `AspEngine` interface, and `core` imports only that
+  file (`@gadgetlab/engine/api`). `ClingoEngine` wraps one clingo-wasm worker. `EnginePool`
+  runs several of them. Use the `node` and `web` entry points to create engines.
+- clingo-wasm 0.6.0 is patched (`patches/clingo-wasm@0.6.0.patch`) to export `./dist/*`. This
+  lets each engine own its worker; see the comment at the top of `packages/engine/src/pool.ts`.
+- `packages/core` receives an `AspEngine` by injection and never imports clingo.
+- Internal packages export their TypeScript sources directly. There is no per-package build:
+  Vite, Vitest and tsx consume the `.ts` files.

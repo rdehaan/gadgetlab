@@ -1,0 +1,14 @@
+diff --git a/package.json b/package.json
+index f61bada8f606b5c7a49eb634b00b20d59c312662..1ecb48eee61c81242b404f2d7bf96c2ec6cb5866 100644
+--- a/package.json
++++ b/package.json
+@@ -20,7 +20,8 @@
+         "default": "./dist/index.web.js"
+       }
+     },
+-    "./package.json": "./package.json"
++    "./package.json": "./package.json",
++    "./dist/*": "./dist/*"
+   },
+   "engines": {
+     "node": ">=22"

@@ -1,0 +1,18 @@
+{
+  "name": "@gadgetlab/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "GadgetLab semantics: parsers, project model, lint, assembly, checks. DOM-free; depends only on the engine interface.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@gadgetlab/engine": "workspace:*"
+  }
+}

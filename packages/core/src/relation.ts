@@ -252,6 +252,12 @@ export class RelationCache {
       r = enumerateRelation(program, ports, block, engine, opts);
       this.map.set(key, r);
     }
-    return r;
+    const shared = r;
+    // a caller sharing a computation that someone else cancelled computes it afresh
+    return shared.then((res) => {
+      if (res.reason !== 'cancelled' || opts.signal?.aborted) return res;
+      if (this.map.get(key) === shared) this.map.delete(key);
+      return this.get(program, ports, block, engine, opts);
+    });
   }
 }

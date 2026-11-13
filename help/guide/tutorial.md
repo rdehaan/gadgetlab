@@ -1,0 +1,109 @@
+# Tutorial: the OR gadget
+
+This tutorial uses the worked example `sat3_to_col3.gdg`. Open it from the start screen and
+click **or2** in the project tree.
+
+## 1. Read the gadget
+
+```gdg
+gadgetlab 1
+
+problem col3 {
+  sorts    { color = {r, g, b}. }
+  instance { node(elem). edge(elem, elem). }
+  witness  { col(elem, color). }
+  encoding {
+    1 { col(N,C) : color(C) } 1 :- node(N).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  observe {
+    state(P,tt) :- port(P), col(P,C), col(t,C).
+    state(P,ff) :- port(P), col(P,C), col(f,C).
+    state(P,bb) :- port(P), col(P,C), col(base,C).
+  }
+}
+
+gadget or2 : col3 {
+  ports { a. b. out. t. f. base. }
+  facts {
+    node(a;b;out;x;y;t;f;base).
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(a,x). edge(b,y). edge(x,y). edge(x,out). edge(y,out).
+  }
+}
+```
+
+- The problem `col3` is 3-colouring. Its `observe` rules name the colour of each port relative
+  to the palette ports `t`, `f` and `base`: true, false or base.
+- The gadget `or2` is a graph with six ports. Its **interface relation** is the set of port
+  states that some proper colouring realises.
+
+## 2. Watch the relation
+
+The results panel shows 21 rows. Untick `t`, `f` and `base` above the table: those columns are
+always `tt`, `ff` and `bb`, so hiding them leaves the states of `a`, `b` and `out`.
+
+Tick **inputs/outputs**, then mark `a` and `b` as inputs. For each input combination, the table
+now lists the achievable states of `out`. With `a = ff` and `b = ff`, `out` is forced to be
+`ff`. With exactly one true input, `out` is not determined: `or2` is not a functional OR, but it is
+enough for the reduction.
+
+## 3. Check a property
+
+The property `or2_iff` says that `out` can be true exactly when some input is true:
+
+```gdg
+gadgetlab 1
+
+problem col3 {
+  sorts    { color = {r, g, b}. }
+  instance { node(elem). edge(elem, elem). }
+  witness  { col(elem, color). }
+  encoding {
+    1 { col(N,C) : color(C) } 1 :- node(N).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  observe {
+    state(P,tt) :- port(P), col(P,C), col(t,C).
+    state(P,ff) :- port(P), col(P,C), col(f,C).
+    state(P,bb) :- port(P), col(P,C), col(base,C).
+  }
+}
+
+gadget or2 : col3 {
+  ports { a. b. out. t. f. base. }
+  facts {
+    node(a;b;out;x;y;t;f;base).
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(a,x). edge(b,y). edge(x,y). edge(x,out). edge(y,out).
+  }
+}
+
+property or2_iff on or2 {
+  forall A, B in {tt, ff}:
+    sat(state(a,A), state(b,B), state(out,tt)) <-> (A = tt | B = tt).
+}
+% expect: or2=ok or2_iff=verified
+```
+
+It shows **Verified**: all four input combinations were checked against the relation table.
+
+## 4. Break it
+
+In the editor, delete `edge(x,y).` from `or2`. After a short pause the relation is recomputed,
+and `or2_iff` turns **Refuted**. Its counterexample shows the binding `A = ff, B = ff`. The
+query `sat(state(a,ff), state(b,ff), state(out,tt))` is now true, and the panel shows a witness:
+an interface state where both inputs are false and the output is true.
+
+The contract `or2_spec` is refuted too. Its diff lists the rows that are now realisable but not
+allowed.
+
+## 5. Fix it, and freeze the relation
+
+Press **Undo** (or Ctrl+Z). Both checks are Verified again, straight from the result cache.
+
+Press **Freeze as contract** under the relation table. GadgetLab inserts a `table` contract
+holding the current 21 rows, named `or2_frozen`. From now on, any edit that changes the relation
+of `or2` refutes this contract. It works as a regression test while you rework a gadget.
+
+Next: [Properties and contracts](properties.md).

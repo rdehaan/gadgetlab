@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "The GadgetLab workbench (milestone 0: the ASP playground).",
+  "description": "The GadgetLab workbench, with the milestone-0 ASP playground at #playground.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -15,9 +15,20 @@
     "e2e": "vite build && playwright test"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.1",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.7",
+    "@codemirror/search": "6.7.2",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.43.15",
+    "@gadgetlab/core": "workspace:*",
     "@gadgetlab/engine": "workspace:*",
+    "@lezer/highlight": "1.2.5",
+    "marked": "18.2.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zustand": "5.1.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.0",

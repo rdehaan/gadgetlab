@@ -5,11 +5,13 @@ correctness exhaustively with [clingo](https://potassco.org/clingo/), and compos
 nested designs and full reductions. Everything runs client-side: clingo runs as WebAssembly in
 web workers, and there is no server.
 
-**Status:** milestone 1 of 8, the core language. The command-line checker reads `.gdg` projects,
-lints them, and prints the interface relation of every concrete gadget:
-`pnpm cli check examples/sat3_to_col3.gdg`. The deployed app is still the ASP playground of
-milestone 0. The specification is in [`docs/SPEC.md`](docs/SPEC.md), and each milestone
-note is in [`docs/milestones/`](docs/milestones/).
+**Status:** milestone 3 of 8, the text-first workbench. The browser app edits `.gdg` projects
+with inline diagnostics, and computes relations and checks properties and contracts live as
+you type. It saves projects in the browser, and opens and saves files. It has a Help area with
+a user guide and an AI reference. The command-line checker runs the same checks:
+`pnpm cli check examples/sat3_to_col3.gdg`. The specification is in
+[`docs/SPEC.md`](docs/SPEC.md), and each milestone note is in
+[`docs/milestones/`](docs/milestones/).
 
 **Live app:** _not deployed yet — see [Hosting your own copy](#hosting-your-own-copy)._
 
@@ -51,7 +53,8 @@ The built site uses only relative paths, so it also works from any subdirectory 
 | `pnpm e2e` | Build, then run the browser tests (Playwright, Chromium) |
 | `pnpm serve` | Build and serve the production site at port 4173 |
 | `pnpm lint` | ESLint over the whole repository |
-| `pnpm cli check examples/<name>.gdg` | The command-line checker: lint and interface relations (`--only <name>`, `--json`) |
+| `pnpm cli check examples/<name>.gdg` | The command-line checker: lint, relations, properties and contracts (`--only <name>`, `--json`) |
+| `pnpm gen-help` | Rewrite the generated sections of the help Markdown from core |
 | `pnpm --filter @gadgetlab/engine bench` | Measure the solver's per-call overhead in Node |
 
 Before the first `pnpm e2e`, install the browser once with
@@ -63,7 +66,7 @@ Before the first `pnpm e2e`, install the browser once with
 | --- | --- |
 | `packages/core` | Semantics: parsers, project model, lint, checks. DOM-free; depends only on the engine interface |
 | `packages/engine` | clingo-wasm behind the `AspEngine` interface: timeouts, cancellation, instance pool |
-| `packages/ui` | The browser workbench (currently the ASP playground) |
+| `packages/ui` | The browser workbench; the milestone-0 ASP playground is at `#playground` |
 | `packages/cli` | The `gadgetlab` command-line checker |
 | `examples/` | Example projects, also used as golden tests |
 | `help/` | Sources of the user guide and the AI reference |

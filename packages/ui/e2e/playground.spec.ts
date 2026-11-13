@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// The milestone-0 playground lives at `#playground` since the workbench (milestone 3).
 const ROOT = 'http://localhost:4173/';
 const SUBDIR = 'http://localhost:4174/sub/gadgetlab/';
+const PG = '#playground';
 
 async function setProgram(page: Page, program: string) {
   await page.getByRole('textbox', { name: 'Program' }).fill(program);
@@ -10,7 +12,7 @@ async function setProgram(page: Page, program: string) {
 async function solveSubsets(page: Page, url: string) {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(url);
+  await page.goto(url + PG);
   await expect(page.getByTestId('engine-version')).toHaveText('clingo-wasm 0.6.0 / clingo 5.8.1');
   await setProgram(page, '{ a; b; c }.');
   await page.getByLabel('Models').fill('0');
@@ -26,7 +28,7 @@ test('solves a program and shows all its models', async ({ page }) => {
 });
 
 test('cancels a long solve, and the next solve still works', async ({ page }) => {
-  await page.goto(ROOT);
+  await page.goto(ROOT + PG);
   await page.getByLabel('Example').selectOption('Pigeonhole 12 (very long; try Cancel)');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   const cancel = page.getByRole('button', { name: /^Cancel \(1\)$/ });
@@ -43,15 +45,17 @@ test('cancels a long solve, and the next solve still works', async ({ page }) =>
 });
 
 test('runs four solves concurrently on four engines', async ({ page }) => {
-  await page.goto(`${ROOT}?engines=4`);
+  await page.goto(`${ROOT}?engines=4${PG}`);
   await expect(page.getByTestId('pool-status')).toContainText('of 4');
   await page.getByLabel('Example').selectOption('Pigeonhole 9 (about a second, unsat)');
   await page.getByRole('button', { name: 'Run 4 concurrently' }).click();
   const timeline = page.getByTestId('timeline');
   await expect(timeline).toHaveAttribute('data-engines', '4', { timeout: 45_000 });
-  const lanes = await timeline.getByTestId('lane').evaluateAll((els) =>
-    els.map((e) => ({ start: Number(e.dataset.start), end: Number(e.dataset.end) })),
-  );
+  const lanes = await timeline
+    .getByTestId('lane')
+    .evaluateAll((els) =>
+      els.map((e) => ({ start: Number(e.dataset.start), end: Number(e.dataset.end) })),
+    );
   expect(lanes).toHaveLength(4);
   // all four were solving at the same moment
   expect(Math.max(...lanes.map((l) => l.start))).toBeLessThan(Math.min(...lanes.map((l) => l.end)));
@@ -59,7 +63,7 @@ test('runs four solves concurrently on four engines', async ({ page }) => {
 });
 
 test('reports a syntax error at its line', async ({ page }) => {
-  await page.goto(ROOT);
+  await page.goto(ROOT + PG);
   await page.getByLabel('Example').selectOption('Syntax error');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   const run = page.getByTestId('run').first();

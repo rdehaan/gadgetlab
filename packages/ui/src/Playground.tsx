@@ -51,7 +51,7 @@ function usePoolStatus() {
   );
 }
 
-export function App() {
+export function Playground() {
   const pool = getPool();
   const [program, setProgram] = useState(EXAMPLES['Subsets of {a, b, c}']!);
   const [models, setModels] = useState(0);
@@ -82,7 +82,8 @@ export function App() {
       if (Object.keys(c).length) req.consts = c;
       if (seed.trim() !== '') {
         const s = Number(seed);
-        if (!Number.isInteger(s) || s < 0) throw new Error('The seed must be a non-negative integer.');
+        if (!Number.isInteger(s) || s < 0)
+          throw new Error('The seed must be a non-negative integer.');
         req.randomise = { seed: s };
       }
       setFormError('');
@@ -210,7 +211,11 @@ export function App() {
               </select>
             </label>
             <label className="check">
-              <input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={project}
+                onChange={(e) => setProject(e.target.checked)}
+              />
               Project
             </label>
             <label>

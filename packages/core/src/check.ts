@@ -88,7 +88,7 @@ const NOT_YET: Record<string, string> = {
   test: 'tests run from milestone 6',
 };
 
-function kindOf(b: Block): string {
+export function kindOf(b: Block): string {
   return b.kind === 'gadget' && b.variant !== 'concrete' ? b.variant : b.kind;
 }
 
@@ -198,96 +198,143 @@ export async function checkFingerprint(
   return undefined;
 }
 
+/** Diagnostics of the project (parse and lint), and the blocks their errors block. */
+export function projectDiagnostics(
+  project: Project,
+  only?: string,
+): { diagnostics: ProjectDiagnostic[]; blocked: Set<string> } {
+  const scope = only !== undefined ? dependencies(project, only) : undefined;
+  const inScope = (d: ProjectDiagnostic) => !scope || d.block === undefined || scope.has(d.block);
+  const diagnostics = [...project.diagnostics, ...lint(project)].filter(inScope);
+  const blocked = new Set(
+    diagnostics.filter((d) => d.severity === 'error' && d.block).map((d) => d.block!),
+  );
+  return { diagnostics, blocked };
+}
+
+/** The blocks that get an object report: everything but problems and instances. */
+export function reportedBlocks(project: Project): Block[] {
+  return project.blocks.filter((b) => b.kind !== 'problem' && b.kind !== 'instance');
+}
+
+/** The gadget a check is about: the gadget itself, or the gadget of a property or contract. */
+export function targetGadget(project: Project, b: Block): Gadget | undefined {
+  return b.kind === 'gadget'
+    ? b
+    : b.kind === 'property' || b.kind === 'contract'
+      ? getBlock(project, b.gadget.name, 'gadget')
+      : undefined;
+}
+
+/**
+ * The report of an object that needs no solver call: not checked yet in this
+ * milestone, or blocked by errors. Undefined when the object must be checked.
+ */
+export function staticReport(
+  project: Project,
+  b: Block,
+  blocked: Set<string>,
+): ObjectReport | undefined {
+  const kind = kindOf(b);
+  const target = targetGadget(project, b);
+  const checkable =
+    (kind === 'gadget' || b.kind === 'property' || b.kind === 'contract') && target !== undefined;
+  if (!checkable) {
+    return {
+      name: b.name,
+      kind,
+      status: blocked.has(b.name) ? 'blocked' : 'not-checked',
+      message: blocked.has(b.name)
+        ? 'not checked: fix the errors in this block first'
+        : (NOT_YET[kind] ?? 'not checked'),
+    };
+  }
+  if (target.variant !== 'concrete') {
+    return {
+      name: b.name,
+      kind,
+      status: 'not-checked',
+      message: `${kind === 'property' ? 'properties' : `${kind}s`} of ${target.variant} gadgets are checked from milestone 5`,
+    };
+  }
+  if (
+    blocked.has(b.name) ||
+    blocked.has(target.name) ||
+    blocked.has(target.problem.name) ||
+    !getBlock(project, target.problem.name, 'problem')
+  ) {
+    return {
+      name: b.name,
+      kind,
+      status: 'blocked',
+      message:
+        b === target
+          ? 'not computed: fix the errors in this gadget or its problem first'
+          : 'not checked: fix the errors in this block, its gadget or its problem first',
+    };
+  }
+  return undefined;
+}
+
+export interface CheckObjectOptions extends Omit<CheckOptions, 'only'> {
+  /** Blocks blocked by errors; computed from lint when absent. */
+  blocked?: Set<string>;
+  /** Relations shared between the checks of one run. */
+  relations?: RelationCache;
+}
+
+/** Only definite results are worth keeping in a result cache. */
+export function isDefinite(status: ObjectStatus): boolean {
+  return status === 'ok' || status === 'verified' || status === 'refuted';
+}
+
+/**
+ * Checks one object (a gadget's relation, a property or a contract), or
+ * reports why it is not checked. Uses and fills the result cache.
+ */
+export async function checkObject(
+  project: Project,
+  b: Block,
+  engine: AspEngine,
+  opts: CheckObjectOptions = {},
+): Promise<{ object: ObjectReport; diagnostics: ProjectDiagnostic[] }> {
+  const limits = { ...DEFAULT_LIMITS, ...opts.limits };
+  const blocked = opts.blocked ?? projectDiagnostics(project, b.name).blocked;
+  const relations = opts.relations ?? new RelationCache();
+  const signal = opts.signal ? { signal: opts.signal } : {};
+  const fixed = staticReport(project, b, blocked);
+  if (fixed) return { object: fixed, diagnostics: [] };
+  const target = targetGadget(project, b)!;
+  const fp = await checkFingerprint(project, b, engine.version, limits);
+  const hit = fp !== undefined ? await opts.cache?.get(fp) : undefined;
+  if (hit) return { object: { ...hit, name: b.name, cached: true }, diagnostics: [] };
+  const report = await runCheck(project, b, target, engine, limits, relations, signal);
+  const object: ObjectReport = { ...report.object, ...(fp ? { fingerprint: fp } : {}) };
+  if (fp && opts.cache && isDefinite(object.status)) await opts.cache.set(fp, object);
+  return { object, diagnostics: report.diagnostics };
+}
+
 /** Lints a project, computes the relations of its concrete gadgets, and checks properties and contracts. */
 export async function checkProject(
   project: Project,
   engine: AspEngine,
   opts: CheckOptions = {},
 ): Promise<CheckReport> {
-  const limits = { ...DEFAULT_LIMITS, ...opts.limits };
-  const scope = opts.only !== undefined ? dependencies(project, opts.only) : undefined;
-  const inScope = (d: ProjectDiagnostic) => !scope || d.block === undefined || scope.has(d.block);
-  const diagnostics = [...project.diagnostics, ...lint(project)].filter(inScope);
-  const blocked = new Set(
-    diagnostics.filter((d) => d.severity === 'error' && d.block).map((d) => d.block!),
-  );
+  const { diagnostics, blocked } = projectDiagnostics(project, opts.only);
   const relations = new RelationCache();
-  const signal = opts.signal ? { signal: opts.signal } : {};
-
   const objects: ObjectReport[] = [];
-  for (const b of project.blocks) {
-    if (b.kind === 'problem' || b.kind === 'instance') continue;
+  for (const b of reportedBlocks(project)) {
     if (opts.only !== undefined && b.name !== opts.only) continue;
-    const kind = kindOf(b);
-    const target: Gadget | undefined =
-      b.kind === 'gadget'
-        ? b
-        : b.kind === 'property' || b.kind === 'contract'
-          ? getBlock(project, b.gadget.name, 'gadget')
-          : undefined;
-    const checkable =
-      (kind === 'gadget' || b.kind === 'property' || b.kind === 'contract') && target !== undefined;
-    if (!checkable) {
-      objects.push({
-        name: b.name,
-        kind,
-        status: blocked.has(b.name) ? 'blocked' : 'not-checked',
-        message: blocked.has(b.name)
-          ? 'not checked: fix the errors in this block first'
-          : (NOT_YET[kind] ?? 'not checked'),
-      });
-      continue;
-    }
-    if (target.variant !== 'concrete') {
-      objects.push({
-        name: b.name,
-        kind,
-        status: 'not-checked',
-        message: `${kind === 'property' ? 'properties' : `${kind}s`} of ${target.variant} gadgets are checked from milestone 5`,
-      });
-      continue;
-    }
-    if (
-      blocked.has(b.name) ||
-      blocked.has(target.name) ||
-      blocked.has(target.problem.name) ||
-      !getBlock(project, target.problem.name, 'problem')
-    ) {
-      objects.push({
-        name: b.name,
-        kind,
-        status: 'blocked',
-        message:
-          b === target
-            ? 'not computed: fix the errors in this gadget or its problem first'
-            : 'not checked: fix the errors in this block, its gadget or its problem first',
-      });
-      continue;
-    }
-    const fp = await checkFingerprint(project, b, engine.version, limits);
-    const hit = fp !== undefined ? await opts.cache?.get(fp) : undefined;
-    if (hit) {
-      objects.push({ ...hit, name: b.name, cached: true });
-      continue;
-    }
-    const report = await runCheck(project, b, target, engine, limits, relations, signal);
-    diagnostics.push(...report.diagnostics);
-    const obj: ObjectReport = { ...report.object, ...(fp ? { fingerprint: fp } : {}) };
-    objects.push(obj);
-    // only definite results are worth keeping
-    if (
-      fp &&
-      opts.cache &&
-      (obj.status === 'ok' || obj.status === 'verified' || obj.status === 'refuted')
-    )
-      await opts.cache.set(fp, obj);
+    const r = await checkObject(project, b, engine, { ...opts, blocked, relations });
+    diagnostics.push(...r.diagnostics);
+    objects.push(r.object);
   }
   const ok =
     !diagnostics.some((d) => d.severity === 'error') && !objects.some((o) => isFailure(o.status));
   return { diagnostics: dedupe(diagnostics), objects, ok };
 }
 
-function dedupe(diags: ProjectDiagnostic[]): ProjectDiagnostic[] {
+export function dedupe(diags: ProjectDiagnostic[]): ProjectDiagnostic[] {
   const seen = new Set<string>();
   return diags.filter((d) => {
     const k = JSON.stringify(d);

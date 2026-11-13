@@ -18,7 +18,8 @@
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write .",
     "cli": "node packages/cli/bin/gadgetlab.mjs",
-    "check-examples": "node scripts/check-examples.mjs"
+    "check-examples": "node scripts/check-examples.mjs",
+    "gen-help": "tsx scripts/gen-help.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

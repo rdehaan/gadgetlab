@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CLI_JSON_SCHEMA, validateJson } from '@gadgetlab/core';
 
 const bin = fileURLToPath(new URL('../bin/gadgetlab.mjs', import.meta.url));
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -191,5 +192,13 @@ describe('gadgetlab CLI', () => {
     const r = run('check', 'examples/does-not-exist.gdg');
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('cannot read examples/does-not-exist.gdg');
+  });
+
+  it('writes JSON that matches the documented schema', () => {
+    for (const f of [example, fixture]) {
+      const r = run('check', f, '--json');
+      const out = JSON.parse(r.stdout) as unknown;
+      expect(validateJson(CLI_JSON_SCHEMA, out)).toEqual([]);
+    }
   });
 });

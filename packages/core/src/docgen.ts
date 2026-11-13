@@ -1,0 +1,380 @@
+// Generated documentation sections (spec §8, "Keeping the documentation
+// true"). The sub-block table, reserved names, lint codes, default limits and
+// the CLI's JSON schema are written into the help Markdown from the
+// definitions here and in core, between markers:
+//
+//   <!-- generated:lint-codes -->
+//   …
+//   <!-- /generated -->
+//
+// `pnpm gen-help` rewrites the regions; a doc test fails when they drift.
+// Generated regions must never be edited by hand.
+import { assembleGadget } from './assemble';
+import { clingoCommand } from './export';
+import { LINT_CODES } from './lint';
+import { getBlock } from './model';
+import { parseProject } from './project';
+import { relationRequest } from './relation';
+import { DEFAULT_LIMITS, LIMIT_DOCS, type Limits } from './limits';
+import { RESERVED, RESERVED_PREFIX, SUB_BLOCKS, type BlockShape } from './schema';
+import { statusLabel, type ObjectStatus } from './status';
+
+// ---------------------------------------------------------------------------
+// The CLI's JSON output (`gadgetlab check --json`), as a JSON Schema
+
+export type JsonSchema = {
+  type?: string | string[];
+  description?: string;
+  properties?: Record<string, JsonSchema>;
+  required?: string[];
+  items?: JsonSchema;
+  enum?: (string | number | boolean)[];
+  additionalProperties?: boolean | JsonSchema;
+  $schema?: string;
+  title?: string;
+};
+
+const str = (description?: string): JsonSchema => ({
+  type: 'string',
+  ...(description ? { description } : {}),
+});
+const num = (description?: string): JsonSchema => ({
+  type: 'number',
+  ...(description ? { description } : {}),
+});
+const arr = (items: JsonSchema, description?: string): JsonSchema => ({
+  type: 'array',
+  items,
+  ...(description ? { description } : {}),
+});
+const obj = (
+  properties: Record<string, JsonSchema>,
+  required: string[],
+  description?: string,
+): JsonSchema => ({
+  type: 'object',
+  properties,
+  required,
+  ...(description ? { description } : {}),
+});
+
+/** Every object status, in the order of spec §2 and then the report statuses. */
+export const OBJECT_STATUSES: ObjectStatus[] = [
+  'verified',
+  'verified-assuming-stubs',
+  'refuted',
+  'tested',
+  'stale',
+  'unknown',
+  'ok',
+  'error',
+  'blocked',
+  'not-checked',
+];
+
+const counterexample = obj(
+  {
+    binding: arr(obj({ variable: str(), value: str() }, ['variable', 'value'])),
+    queries: arr(
+      obj(
+        {
+          query: str('The ground query'),
+          value: { type: 'boolean' },
+          via: { type: 'string', enum: ['table', 'solver'] },
+          witness: arr(str()),
+        },
+        ['query', 'value', 'via'],
+      ),
+    ),
+  },
+  ['binding', 'queries'],
+  'The falsifying binding of the outermost forall variables, and every query under it',
+);
+
+export const CLI_JSON_SCHEMA: JsonSchema = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  title: 'gadgetlab check --json',
+  ...obj(
+    {
+      gadgetlab: str('Version of the tool'),
+      format: num('Project format version'),
+      clingo: str('Version of the bundled clingo'),
+      clingoWasm: str('Version of clingo-wasm'),
+      files: arr(str(), 'The root file first, then included files in load order'),
+      ok: { type: 'boolean', description: 'False on any error diagnostic or failing check' },
+      diagnostics: arr(
+        obj(
+          {
+            severity: { type: 'string', enum: ['error', 'warning', 'info'] },
+            code: str('Lint code, such as L05'),
+            message: str(),
+            file: str(),
+            line: num('1-based'),
+            col: num('1-based, in UTF-16 code units'),
+            endLine: num(),
+            endCol: num(),
+            block: str('The block it belongs to'),
+            source: { type: 'string', enum: ['parser', 'lint', 'clingo'] },
+          },
+          ['severity', 'message', 'source'],
+        ),
+      ),
+      objects: arr(
+        obj(
+          {
+            name: str(),
+            kind: {
+              type: 'string',
+              enum: [
+                'gadget',
+                'composite',
+                'stub',
+                'contract',
+                'property',
+                'implement',
+                'reduction',
+                'test',
+              ],
+            },
+            status: { type: 'string', enum: OBJECT_STATUSES },
+            message: str(),
+            timeMs: num(),
+            fingerprint: str('sha256:<hex> of everything the result depends on'),
+            relation: obj(
+              {
+                ports: arr(str()),
+                columns: arr(
+                  obj({ kind: { type: 'string', enum: ['state', 'summary'] }, key: str() }, [
+                    'kind',
+                    'key',
+                  ]),
+                ),
+                rows: arr(arr(str()), 'Each interface state as its atoms, in term order'),
+                table: arr(
+                  arr(arr(str())),
+                  'The same states, one cell (list of values) per column',
+                ),
+              },
+              ['ports', 'columns', 'rows', 'table'],
+            ),
+            bindings: arr(
+              obj(
+                {
+                  params: { type: 'object', additionalProperties: { type: 'number' } },
+                  status: { type: 'string', enum: OBJECT_STATUSES },
+                  message: str(),
+                  counterexample,
+                  stats: obj(
+                    {
+                      queries: num(),
+                      lookups: num(),
+                      solverCalls: num(),
+                      tableRows: num(),
+                    },
+                    ['queries', 'lookups', 'solverCalls'],
+                  ),
+                  timeMs: num(),
+                },
+                ['params', 'status', 'stats', 'timeMs'],
+              ),
+              'Properties: one entry per parameter binding',
+            ),
+            contract: obj(
+              {
+                mode: { type: 'string', enum: ['exact', 'sound', 'complete'] },
+                realised: num('Rows of R'),
+                allowed: num('Rows of S'),
+                diff: obj({ notAllowed: arr(arr(str())), notRealisable: arr(arr(str())) }, [
+                  'notAllowed',
+                  'notRealisable',
+                ]),
+              },
+              ['mode'],
+              'Contracts: the mode and the rows that differ',
+            ),
+          },
+          ['name', 'kind', 'status'],
+        ),
+      ),
+    },
+    ['gadgetlab', 'format', 'clingo', 'clingoWasm', 'files', 'ok', 'diagnostics', 'objects'],
+  ),
+};
+
+/** Validates a value against the subset of JSON Schema used here; returns the errors. */
+export function validateJson(schema: JsonSchema, value: unknown, path = '$'): string[] {
+  const errors: string[] = [];
+  const t = Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
+  const types = schema.type === undefined ? [] : [schema.type].flat();
+  if (types.length && !types.includes(t)) return [`${path}: expected ${types.join('|')}, got ${t}`];
+  if (schema.enum && !schema.enum.includes(value as string))
+    errors.push(`${path}: ${String(value)} is not one of ${schema.enum.join(', ')}`);
+  if (t === 'object') {
+    const o = value as Record<string, unknown>;
+    for (const r of schema.required ?? []) if (!(r in o)) errors.push(`${path}: missing \`${r}\``);
+    for (const [k, v] of Object.entries(o)) {
+      const sub = schema.properties?.[k];
+      if (sub) errors.push(...validateJson(sub, v, `${path}.${k}`));
+      else if (typeof schema.additionalProperties === 'object')
+        errors.push(...validateJson(schema.additionalProperties, v, `${path}.${k}`));
+      else if (schema.properties && schema.additionalProperties !== true)
+        errors.push(`${path}: unexpected property \`${k}\``);
+    }
+  }
+  if (t === 'array' && schema.items)
+    (value as unknown[]).forEach((v, k) =>
+      errors.push(...validateJson(schema.items!, v, `${path}[${k}]`)),
+    );
+  return errors;
+}
+
+// ---------------------------------------------------------------------------
+// The generated sections
+
+const SHAPE_TITLES: Record<BlockShape, string> = {
+  problem: '`problem`',
+  instance: '`instance`',
+  gadget: '`gadget` (concrete)',
+  composite: '`gadget … composite`',
+  stub: '`gadget … stub`',
+  contract: '`contract`',
+  property: '`property`',
+  reduction: '`reduction`',
+  test: '`test`',
+};
+
+function table(head: string[], rows: string[][]): string {
+  const esc = (c: string) => c.replace(/\|/g, '\\|');
+  return [
+    `| ${head.join(' | ')} |`,
+    `| ${head.map(() => '---').join(' | ')} |`,
+    ...rows.map((r) => `| ${r.map(esc).join(' | ')} |`),
+  ].join('\n');
+}
+
+function fmt(n: number): string {
+  return n.toLocaleString('en-GB');
+}
+
+/** Inputs of generated sections that come from outside core: the worked example's text. */
+export interface DocContext {
+  example?: string;
+}
+
+/** The assembled relation program of `or2` in the worked example, with its clingo command. */
+function assembledOr2(ctx: DocContext): string {
+  if (!ctx.example) throw new Error('the `assembled-or2` section needs the worked example');
+  const p = parseProject(ctx.example, 'sat3_to_col3.gdg');
+  const g = getBlock(p, 'or2', 'gadget');
+  if (!g) throw new Error('the worked example has no gadget `or2`');
+  const program = assembleGadget(p, g);
+  const command = clingoCommand('or2.lp', {
+    label: 'relation',
+    program,
+    request: relationRequest(program),
+    outcome: { kind: 'none', status: 'unknown' },
+  });
+  const text = program.text
+    .split('\n')
+    .map((l) => l.replace(/^ {4}/, '').trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return `\`\`\`clingo\n% ${command}\n${text}\n\`\`\``;
+}
+
+export const GENERATED: Record<string, (ctx: DocContext) => string> = {
+  'assembled-or2': assembledOr2,
+  'worked-example': (ctx) => {
+    if (!ctx.example) throw new Error('the `worked-example` section needs the worked example');
+    return '```gdg\n' + ctx.example.trim() + '\n```';
+  },
+  'sub-blocks': () =>
+    table(
+      ['Block', 'Sub-block', 'Body', 'Content'],
+      (Object.keys(SUB_BLOCKS) as BlockShape[]).flatMap((shape) =>
+        SUB_BLOCKS[shape].map((s, k) => [
+          k === 0 ? SHAPE_TITLES[shape] : '',
+          `\`${s.name}\`${s.repeatable ? ' (repeatable)' : ''}`,
+          s.clingo ? 'clingo' : 'declarations',
+          s.content,
+        ]),
+      ),
+    ),
+  'reserved-names': () =>
+    table(
+      ['Name', 'Meaning', 'May be defined in'],
+      [
+        ...RESERVED.map((r) => [
+          `\`${r.name}/${r.arity}\``,
+          r.meaning,
+          r.owners.length
+            ? r.owners.map((o) => `\`${o}\``).join(', ')
+            : 'nowhere: the tool generates it',
+        ]),
+        [
+          'every sort name',
+          'One fact per value, injected into every program of the problem',
+          'nowhere: the tool generates it',
+        ],
+        [`\`${RESERVED_PREFIX}*\``, 'Atoms generated by the tool', 'nowhere'],
+        ['`self`', 'The instance name of a composite’s own facts', 'not as an instance name'],
+      ],
+    ),
+  'lint-codes': () =>
+    table(
+      ['Code', 'Rule', 'Severity'],
+      LINT_CODES.map((c) => [
+        `[${c.code}](#${c.code.toLowerCase()})`,
+        c.rule,
+        c.severity === 'error' ? 'Error' : 'Warning',
+      ]),
+    ),
+  limits: () =>
+    table(
+      ['Limit', 'Default', 'When reached'],
+      (Object.keys(LIMIT_DOCS) as (keyof Limits)[]).map((k) => {
+        const d = LIMIT_DOCS[k];
+        const v = DEFAULT_LIMITS[k];
+        const shown = d.unit === 'ms' ? `${fmt(v / 1000)} s` : `${fmt(v)} ${d.unit}`;
+        return [d.label, shown, d.onReach];
+      }),
+    ),
+  statuses: () =>
+    table(
+      ['Status', 'JSON', 'Meaning'],
+      OBJECT_STATUSES.map((s) => [statusLabel(s), `\`${s}\``, STATUS_MEANINGS[s]]),
+    ),
+  'cli-json-schema': () => '```json\n' + JSON.stringify(CLI_JSON_SCHEMA, null, 2) + '\n```',
+};
+
+const STATUS_MEANINGS: Record<ObjectStatus, string> = {
+  verified:
+    'Holds for this finite object, by exhaustive search, relative to the encoding and the solver',
+  'verified-assuming-stubs':
+    'As Verified, but some children are unimplemented stubs whose contracts were taken on trust (milestone 5)',
+  refuted: 'A counterexample was found and is shown',
+  tested: 'No counterexample among the instances tried; evidence, not proof (milestone 6)',
+  stale: 'An input changed since the last run: the fingerprint no longer matches',
+  unknown: 'A timeout or resource limit was reached',
+  ok: 'A gadget’s relation was computed',
+  error: 'Clingo or the evaluator reported an error',
+  blocked: 'Not run, because of errors in the object or in what it depends on',
+  'not-checked': 'The check arrives in a later milestone',
+};
+
+const REGION = /<!-- generated:([a-z0-9-]+) -->\n[\s\S]*?<!-- \/generated -->/g;
+
+/** Rewrites every generated region of a Markdown text. Unknown region ids throw. */
+export function regenerate(markdown: string, ctx: DocContext = {}): string {
+  return markdown.replace(REGION, (_m, id: string) => {
+    const gen = GENERATED[id];
+    if (!gen) throw new Error(`unknown generated section \`${id}\``);
+    return `<!-- generated:${id} -->\n<!-- Generated by \`pnpm gen-help\` from core. Do not edit. -->\n${gen(ctx)}\n<!-- /generated -->`;
+  });
+}
+
+/** The ids of generated regions in a Markdown text. */
+export function generatedRegions(markdown: string): string[] {
+  return [...markdown.matchAll(REGION)].map((m) => m[1]!);
+}

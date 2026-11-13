@@ -20,4 +20,8 @@ export * from './relation';
 export * from './property';
 export * from './contract';
 export * from './check';
+export * from './scheduler';
+export * from './outline';
+export * from './freeze';
+export * from './docgen';
 export * from './export';

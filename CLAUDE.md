@@ -35,6 +35,7 @@ pnpm build            # typecheck + production build into packages/ui/dist
 pnpm e2e              # build + Playwright browser tests
 pnpm serve            # build + serve at http://localhost:4173
 pnpm cli check examples/<name>.gdg
+pnpm gen-help        # rewrite the generated sections of help/*.md from core
 pnpm --filter @gadgetlab/engine bench   # solver overhead in Node
 ```
 
@@ -49,5 +50,9 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
 - clingo-wasm 0.6.0 is patched (`patches/clingo-wasm@0.6.0.patch`) to export `./dist/*`. This
   lets each engine own its worker; see the comment at the top of `packages/engine/src/pool.ts`.
 - `packages/core` receives an `AspEngine` by injection and never imports clingo.
+- `packages/ui/src/wb/` is the workbench. Its store (`store.ts`) drives core's
+  `CheckScheduler` on the engine pool; the UI holds no semantics of its own.
+- `help/` holds the guide and the AI reference. They are bundled into the app and checked by
+  `packages/core/test/docs.test.ts` (see `help/README.md`).
 - Internal packages export their TypeScript sources directly. There is no per-package build:
   Vite, Vitest and tsx consume the `.ts` files.

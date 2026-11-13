@@ -1,12 +1,27 @@
 # Help sources
 
-The Markdown sources of the in-app Help area (spec §8): the user guide and the AI reference.
-The Help area exists from milestone 3 onwards.
+The Markdown sources of the in-app Help area (spec §8). They are bundled into the app and work
+offline.
 
-Drafts so far, as raw material for milestone 3:
+- [`guide/`](guide/): the user guide, one page per file. The sidebar order is set in
+  `packages/ui/src/wb/help.ts`.
+- [`ai-reference.md`](ai-reference.md): the AI reference, one self-contained page.
 
-- [`reference/cli.md`](reference/cli.md): the command-line checker, its exit codes and JSON output
-- [`reference/lint.md`](reference/lint.md): lint codes and reserved names. A core test keeps the
-  lint table in step with `LINT_CODES`.
-- [`reference/properties.md`](reference/properties.md): property formulas, contracts, their
-  evaluation, limits and statuses
+## Rules
+
+- **Generated sections** sit between `<!-- generated:<id> -->` and `<!-- /generated -->`. They
+  are written by `pnpm gen-help` from the definitions in core (`packages/core/src/docgen.ts`):
+  sub-blocks, reserved names, lint codes, limits, statuses, the CLI JSON schema, the assembled
+  program of `or2`, and the worked example. Never edit them by hand.
+- **Code blocks** always carry a language tag. A `gdg` block must parse and pass lint. A block
+  that does not start with `gadgetlab 1` is a fragment: it is checked after the worked example,
+  with example blocks of the same name replaced. A `gdg check` block is a whole project that is
+  also checked, and its last line `% expect: name=status …` gives the expected statuses. A
+  `gdg lint L05` block must produce lint code L05.
+- **Lint codes** have a heading `### L05` in `guide/lint.md` and in the AI reference, which
+  diagnostics link to.
+- **Hover summaries** in the editor are the first paragraph under each heading of the form
+  ``### `keyword` `` in `guide/language.md`.
+- The AI reference stays below 25,000 words.
+
+`packages/core/test/docs.test.ts` enforces all of this in `pnpm test`.

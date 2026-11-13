@@ -1,0 +1,581 @@
+// The results panel (spec §8, "Results panel for a gadget"): it follows the
+// active tab. For a concrete gadget, or a property or contract on one: the
+// relation table with projection, filters and the input/output view; the
+// properties and contracts with status, time, a run button, counterexamples
+// and contract diffs; freeze-as-contract; and the assembled programs.
+import { useMemo, useState } from 'react';
+import {
+  columnKey,
+  exportObject,
+  freezeContract,
+  ioView,
+  relationView,
+  targetGadget,
+  type BindingReport,
+  type ContractDiff,
+  type Counterexample,
+  type ObjectReport,
+  type ObjectState,
+  type RelationTable,
+} from '@gadgetlab/core';
+import { CodeView } from './CodeView';
+import { StatusBadge } from './StatusBadge';
+import {
+  download,
+  getEditorBridge,
+  getScheduler,
+  log,
+  openHelp,
+  openTab,
+  runChecks,
+  useWb,
+} from './store';
+
+export function Results() {
+  const active = useWb((s) => s.active);
+  const project = useWb((s) => s.project);
+  const objects = useWb((s) => s.snap.objects);
+  const byName = useMemo(() => new Map(objects.map((o) => [o.name, o])), [objects]);
+  const b = active ? project.byName.get(active) : undefined;
+  const g = b ? targetGadget(project, b) : undefined;
+
+  let body: React.ReactNode;
+  if (!active) {
+    body = <p className="muted">Select a gadget, property or contract to see its results.</p>;
+  } else if (!b) {
+    body = (
+      <p className="muted">
+        <code>{active}</code> is not in the project as parsed now. Fix the syntax errors, or pick
+        another object.
+      </p>
+    );
+  } else if (g && g.variant === 'concrete') {
+    const claims = project.blocks.filter(
+      (x) => (x.kind === 'property' || x.kind === 'contract') && x.gadget.name === g.name,
+    );
+    body = (
+      <>
+        <GadgetHeader state={byName.get(g.name)} name={g.name} />
+        <RelationPanel state={byName.get(g.name)} gadget={g.name} />
+        <section className="wb-section" aria-label="Properties and contracts">
+          <h3>
+            Properties and contracts <HelpIcon page="guide/properties" />
+          </h3>
+          {claims.length === 0 && (
+            <p className="muted small">
+              None yet. Write a <code>property … on {g.name}</code> block, or freeze the relation as
+              a contract.
+            </p>
+          )}
+          <ul className="wb-claims">
+            {claims.map((c) => (
+              <Claim
+                key={c.name}
+                state={byName.get(c.name)}
+                name={c.name}
+                focused={c.name === active}
+              />
+            ))}
+          </ul>
+        </section>
+      </>
+    );
+  } else {
+    const st = byName.get(b.name);
+    body = (
+      <>
+        <h2 className="wb-results-title">
+          {b.name} <span className="muted small">{st?.kind ?? b.kind}</span>{' '}
+          {st && <StatusBadge state={st} />}
+        </h2>
+        <p className="muted small">
+          {st?.note ??
+            (b.kind === 'problem' || b.kind === 'instance'
+              ? `A ${b.kind} has no check of its own; its gadgets and claims are checked.`
+              : 'Nothing to show for this object yet.')}
+        </p>
+        {b.readOnly && (
+          <CodeView
+            text={b.file.text.slice(b.span.start, b.span.end)}
+            label={`${b.name} (read-only)`}
+          />
+        )}
+      </>
+    );
+  }
+  return (
+    <aside className="wb-results" aria-label="Results" data-testid="results">
+      {body}
+    </aside>
+  );
+}
+
+function HelpIcon({ page }: { page: string }) {
+  return (
+    <button
+      className="wb-help-icon"
+      aria-label="Help on this panel"
+      title="Help"
+      onClick={() => openHelp(page)}
+    >
+      ?
+    </button>
+  );
+}
+
+function GadgetHeader({ state, name }: { state: ObjectState | undefined; name: string }) {
+  return (
+    <h2 className="wb-results-title">
+      {name} <span className="muted small">gadget</span> {state && <StatusBadge state={state} />}
+    </h2>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Relation table
+
+function RelationPanel({ state, gadget }: { state: ObjectState | undefined; gadget: string }) {
+  const report = state?.report;
+  const rel = report?.relation;
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [filters, setFilters] = useState<Map<string, string>>(new Map());
+  const [io, setIo] = useState(false);
+  const [inputs, setInputs] = useState<string[]>([]);
+  const [showProgram, setShowProgram] = useState(false);
+
+  const header = (
+    <h3>
+      Relation <HelpIcon page="guide/workbench" />
+    </h3>
+  );
+  if (!state) return <section className="wb-section">{header}</section>;
+  const stale = !state.current;
+  const running = state.running || state.queued;
+
+  if (!rel) {
+    return (
+      <section className="wb-section" aria-label="Relation">
+        {header}
+        <p className="muted small" data-testid="relation-status">
+          {running
+            ? 'Computing…'
+            : state.status === 'stale'
+              ? `Not computed for the current text${state.note ? ` (${state.note})` : ''}.`
+              : (report?.message ?? state.note ?? `No relation: ${state.status}.`)}
+        </p>
+        {!running &&
+          (state.status === 'stale' || state.status === 'unknown' || state.status === 'error') && (
+            <button onClick={() => runChecks([gadget])}>Compute</button>
+          )}
+        {report?.calls && (
+          <ProgramToggle report={report} open={showProgram} setOpen={setShowProgram} />
+        )}
+      </section>
+    );
+  }
+
+  const table: RelationTable = rel;
+  const view = relationView(table, { hidden, filters });
+  const iov = io ? ioView(table, inputs, { hidden, filters }) : undefined;
+  const toggleHidden = (id: string) => {
+    const h = new Set(hidden);
+    if (h.has(id)) h.delete(id);
+    else h.add(id);
+    setHidden(h);
+  };
+  const addFilter = (id: string, v: string) => setFilters(new Map(filters).set(id, v));
+  const dropFilter = (id: string) => {
+    const f = new Map(filters);
+    f.delete(id);
+    setFilters(f);
+  };
+
+  return (
+    <section className="wb-section" aria-label="Relation">
+      {header}
+      {stale && (
+        <p className="wb-banner small" data-testid="relation-stale">
+          Stale: this is the result for an earlier text.{' '}
+          {running ? 'Recomputing…' : state.note ? `${state.note}.` : ''}{' '}
+          {!running && <button onClick={() => runChecks([gadget])}>Compute</button>}
+        </p>
+      )}
+      <p className="small">
+        <span data-testid="relation-rows">
+          {table.cells.length} row{table.cells.length === 1 ? '' : 's'}
+        </span>
+        {view.rows.length !== table.cells.length && (
+          <span className="muted"> · {view.rows.length} shown</span>
+        )}
+        {report?.timeMs !== undefined && (
+          <span className="muted"> · {report.timeMs.toFixed(0)} ms</span>
+        )}
+        {report?.cached && <span className="muted"> · from the result cache</span>}
+      </p>
+      <div className="wb-columns" aria-label="Columns">
+        {table.columns.map((c) => {
+          const id = columnKey(c);
+          return (
+            <label key={id} className="wb-chip">
+              <input type="checkbox" checked={!hidden.has(id)} onChange={() => toggleHidden(id)} />
+              {c.kind === 'summary' ? `Σ ${c.key}` : c.key}
+            </label>
+          );
+        })}
+        <label className="wb-chip wb-io-toggle">
+          <input type="checkbox" checked={io} onChange={(e) => setIo(e.target.checked)} />{' '}
+          inputs/outputs
+        </label>
+      </div>
+      {filters.size > 0 && (
+        <div className="wb-columns" aria-label="Filters">
+          {[...filters].map(([id, v]) => (
+            <button
+              key={id}
+              className="wb-chip filter"
+              onClick={() => dropFilter(id)}
+              title="Remove filter"
+            >
+              {id.replace(/^state:/, '').replace(/^summary:/, 'Σ ')} = {v || '—'} ×
+            </button>
+          ))}
+        </div>
+      )}
+      {io && (
+        <div className="wb-columns" aria-label="Inputs">
+          <span className="muted small">Inputs:</span>
+          {view.columns.map((c) => (
+            <label key={c.id} className="wb-chip">
+              <input
+                type="checkbox"
+                checked={inputs.includes(c.id)}
+                onChange={(e) =>
+                  setInputs(e.target.checked ? [...inputs, c.id] : inputs.filter((x) => x !== c.id))
+                }
+              />
+              {c.key}
+            </label>
+          ))}
+        </div>
+      )}
+      <div className="wb-table-wrap">
+        {iov && iov.inputs.length > 0 ? (
+          <table className="wb-table" data-testid="io-table">
+            <thead>
+              <tr>
+                {iov.inputs.map((c) => (
+                  <th key={c.id} className="in">
+                    {c.key}
+                  </th>
+                ))}
+                {iov.outputs.map((c) => (
+                  <th key={c.id}>{c.kind === 'summary' ? `Σ ${c.key}` : c.key}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {iov.groups.map((g, k) => (
+                <tr key={k}>
+                  {g.inputs.map((v, j) => (
+                    <td key={j} className="in">
+                      {v || '—'}
+                    </td>
+                  ))}
+                  {g.outputs.map((vs, j) => (
+                    <td key={j}>{`{${vs.map((v) => v || '—').join(', ')}}`}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <table className="wb-table" data-testid="relation-table">
+            <thead>
+              <tr>
+                {view.columns.map((c) => (
+                  <th key={c.id}>{c.kind === 'summary' ? `Σ ${c.key}` : c.key}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {view.rows.map((r, k) => (
+                <tr key={k}>
+                  {r.map((v, j) => (
+                    <td key={j}>
+                      <button
+                        className="wb-cell"
+                        title="Show only rows with this value"
+                        onClick={() => addFilter(view.columns[j]!.id, v)}
+                      >
+                        {v || '—'}
+                      </button>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              {view.rows.length === 0 && (
+                <tr>
+                  <td colSpan={Math.max(1, view.columns.length)} className="muted">
+                    {table.cells.length === 0
+                      ? 'The relation is empty: the gadget has no solution.'
+                      : 'No row matches.'}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        )}
+      </div>
+      <div className="row">
+        <button
+          onClick={() => freeze(gadget, report)}
+          disabled={stale || !report}
+          data-testid="freeze"
+        >
+          Freeze as contract
+        </button>
+        {report?.calls && (
+          <ProgramToggle report={report} open={showProgram} setOpen={setShowProgram} />
+        )}
+      </div>
+      {showProgram && report && <ProgramView report={report} />}
+    </section>
+  );
+}
+
+function freeze(gadget: string, report: ObjectReport | undefined) {
+  const { project, fileName } = useWb.getState();
+  if (!report?.relation) return;
+  const f = freezeContract(project, gadget, report.relation);
+  if (f.file !== fileName) {
+    log(`Cannot freeze ${gadget}: it comes from an included file`, 'error');
+    return;
+  }
+  getEditorBridge()?.insert(f.offset, `\n\n${f.text}`);
+  log(`Froze the relation of ${gadget} as contract ${f.name}`);
+  openTab(f.name, true);
+}
+
+// ---------------------------------------------------------------------------
+// Assembled programs (spec §8: read-only view, copy button, clingo command)
+
+function ProgramToggle({
+  report,
+  open,
+  setOpen,
+}: {
+  report: ObjectReport;
+  open: boolean;
+  setOpen: (o: boolean) => void;
+}) {
+  if (!report.calls?.length) return null;
+  return <button onClick={() => setOpen(!open)}>{open ? 'Hide program' : 'Show program'}</button>;
+}
+
+function ProgramView({ report }: { report: ObjectReport }) {
+  const files = useMemo(() => exportObject(report, getScheduler().engineVersion), [report]);
+  const [k, setK] = useState(0);
+  const f = files[Math.min(k, files.length - 1)];
+  if (!f) return null;
+  return (
+    <div className="wb-program" data-testid="program-view">
+      {files.length > 1 && (
+        <label className="small">
+          Solver call{' '}
+          <select value={k} onChange={(e) => setK(Number(e.target.value))}>
+            {files.map((x, i) => (
+              <option key={x.file} value={i}>
+                {i + 1}. {x.file}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p className="small">
+        <code>{f.command}</code>
+      </p>
+      <div className="row">
+        <button onClick={() => void navigator.clipboard?.writeText(f.text)}>Copy</button>
+        <button onClick={() => files.forEach((x) => download(x.file, x.text))}>
+          Export {files.length > 1 ? `${files.length} .lp files` : '.lp'}
+        </button>
+      </div>
+      <CodeView text={f.text} label={`Assembled program ${f.file}`} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Properties and contracts
+
+function Claim({
+  state,
+  name,
+  focused,
+}: {
+  state: ObjectState | undefined;
+  name: string;
+  focused: boolean;
+}) {
+  const [open, setOpen] = useState<boolean | null>(null);
+  const [showProgram, setShowProgram] = useState(false);
+  if (!state) return null;
+  const r = state.report;
+  const failed =
+    state.current &&
+    (state.status === 'refuted' || state.status === 'error' || state.status === 'unknown');
+  const expanded = open ?? (failed || focused);
+  const busy = state.running || state.queued;
+  return (
+    <li className={`wb-claim${focused ? ' focused' : ''}`} data-testid={`claim-${name}`}>
+      <div className="wb-claim-head">
+        <button className="wb-link" onClick={() => setOpen(!expanded)} aria-expanded={expanded}>
+          {expanded ? '▾' : '▸'} {name}
+        </button>
+        <span className="muted small">{state.kind}</span>
+        <StatusBadge state={state} />
+        {state.current && r?.timeMs !== undefined && (
+          <span className="muted small">{r.timeMs.toFixed(0)} ms</span>
+        )}
+        <span className="wb-spacer" />
+        <button
+          onClick={() => runChecks([name])}
+          disabled={
+            busy || (state.current && (state.status === 'verified' || state.status === 'refuted'))
+          }
+          title="Run this check"
+        >
+          {busy ? 'Running…' : 'Run'}
+        </button>
+      </div>
+      {expanded && (
+        <div className="wb-claim-body">
+          {!state.current && (
+            <p className="muted small">
+              {state.note ? `Stale: ${state.note}.` : 'Stale.'}
+              {r ? ' The details below are for an earlier text.' : ''}
+            </p>
+          )}
+          {r?.message && <p className="small">{r.message}</p>}
+          {r?.bindings && <Bindings bindings={r.bindings} />}
+          {r?.contract && <ContractDetails c={r.contract} />}
+          {r?.calls && r.calls.length > 0 && (
+            <ProgramToggle report={r} open={showProgram} setOpen={setShowProgram} />
+          )}
+          {showProgram && r && <ProgramView report={r} />}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Bindings({ bindings }: { bindings: BindingReport[] }) {
+  const sweep = bindings.length > 1 || Object.keys(bindings[0]?.params ?? {}).length > 0;
+  return (
+    <div>
+      {bindings.map((b, k) => (
+        <div key={k} className="wb-binding">
+          {sweep && (
+            <p className="small">
+              <code>
+                {Object.entries(b.params)
+                  .map(([p, v]) => `${p} = ${v}`)
+                  .join(', ')}
+              </code>
+              : {b.status}
+              {b.message ? ` (${b.message})` : ''}
+            </p>
+          )}
+          <p className="muted small">
+            {b.stats.queries} queries · {b.stats.lookups} table lookups · {b.stats.solverCalls}{' '}
+            solver calls
+            {b.stats.tableRows !== undefined ? ` · ${b.stats.tableRows} rows` : ''}
+          </p>
+          {b.counterexample && <CounterexampleView cx={b.counterexample} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CounterexampleView({ cx }: { cx: Counterexample }) {
+  return (
+    <div className="wb-cx" data-testid="counterexample">
+      <p className="small">
+        <strong>Counterexample</strong>
+        {cx.binding.length > 0 && (
+          <>
+            {' '}
+            at <code>{cx.binding.map((b) => `${b.variable} = ${b.value}`).join(', ')}</code>
+          </>
+        )}
+      </p>
+      <table className="wb-table">
+        <thead>
+          <tr>
+            <th>Query</th>
+            <th>Value</th>
+            <th>Via</th>
+            <th>Witness</th>
+          </tr>
+        </thead>
+        <tbody>
+          {cx.queries.map((q, k) => (
+            <tr key={k}>
+              <td>
+                <code>{q.query}</code>
+              </td>
+              <td className={q.value ? 'v-true' : 'v-false'}>{q.value ? 'true' : 'false'}</td>
+              <td className="muted">{q.via}</td>
+              <td>
+                <code className="small">{q.witness?.join(' ') ?? ''}</code>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ContractDetails({ c }: { c: NonNullable<ObjectReport['contract']> }) {
+  return (
+    <div>
+      <p className="muted small">
+        mode {c.mode}
+        {c.realised !== undefined ? ` · ${c.realised} realisable` : ''}
+        {c.allowed !== undefined ? ` · ${c.allowed} allowed` : ''}
+      </p>
+      {c.diff && <DiffView diff={c.diff} />}
+    </div>
+  );
+}
+
+/** Spec §8, "Contract diff": the two kinds of differing rows, side by side. */
+function DiffView({ diff }: { diff: ContractDiff }) {
+  if (diff.notAllowed.length === 0 && diff.notRealisable.length === 0) return null;
+  const col = (title: string, rows: string[][], testid: string) => (
+    <div className="wb-diff-col" data-testid={testid}>
+      <h4>
+        {title} ({rows.length})
+      </h4>
+      {rows.length === 0 ? (
+        <p className="muted small">none</p>
+      ) : (
+        <ul>
+          {rows.map((r, k) => (
+            <li key={k}>
+              <code>{r.length ? r.join(' ') : 'empty'}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+  return (
+    <div className="wb-diff">
+      {col('Realisable but not allowed', diff.notAllowed, 'diff-not-allowed')}
+      {col('Allowed but not realisable', diff.notRealisable, 'diff-not-realisable')}
+    </div>
+  );
+}

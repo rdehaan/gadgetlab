@@ -239,17 +239,6 @@ problem p { sorts { sign = {pos, neg}. } instance { v(elem). lit(elem, int, elem
   });
 });
 
-describe('documentation', () => {
-  it('help/reference/lint.md lists every lint code exactly as core defines it', async () => {
-    const { readFileSync } = await import('node:fs');
-    const doc = readFileSync(new URL('../../../help/reference/lint.md', import.meta.url), 'utf8');
-    for (const c of LINT_CODES) {
-      const severity = c.severity === 'error' ? 'Error' : 'Warning';
-      expect(doc).toContain(`| ${c.code} | ${c.rule} | ${severity} |`);
-    }
-  });
-});
-
 describe('lint of properties (errors without a code)', () => {
   const msgs = (prop: string) =>
     lint(parseProject(COL3 + GADGET('', '') + '\n' + prop)).map((d) => [d.code, d.message]);

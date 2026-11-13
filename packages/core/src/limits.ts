@@ -26,3 +26,38 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   quantifiedCalls: 20_000,
   aliasFacts: 200_000,
 });
+
+/** What each limit bounds, its unit, and what reaching it does: for Settings and the docs. */
+export const LIMIT_DOCS: Record<keyof Limits, { label: string; unit: string; onReach: string }> = {
+  autoCheckBudgetMs: {
+    label: 'Time budget for automatic checks after an edit, active tab',
+    unit: 'ms',
+    onReach: 'the check stops and stays Stale until it is run explicitly',
+  },
+  explicitTimeoutMs: {
+    label: 'Timeout for an explicitly started check',
+    unit: 'ms',
+    onReach: 'Unknown',
+  },
+  testCallTimeoutMs: {
+    label: 'Timeout per solver call inside a test',
+    unit: 'ms',
+    onReach: 'Unknown for that instance (tests: milestone 6)',
+  },
+  tableRows: {
+    label: 'Rows in a cached relation table',
+    unit: 'rows',
+    onReach: 'a relation is Unknown; property queries fall back to solver calls',
+  },
+  propertyCalls: { label: 'Solver calls per property', unit: 'calls', onReach: 'Unknown' },
+  quantifiedCalls: {
+    label: 'Solver calls per quantified decision',
+    unit: 'calls',
+    onReach: 'Unknown (quantified problems: milestone 7)',
+  },
+  aliasFacts: {
+    label: 'Facts from alias expansion in a backward map',
+    unit: 'facts',
+    onReach: 'only representative names are supplied (witness maps: milestone 6)',
+  },
+};

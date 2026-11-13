@@ -1,0 +1,287 @@
+// The text editor (spec §8, "Text editor"): CodeMirror 6 over the whole
+// project file, with highlighting, inline diagnostics from lint and clingo,
+// completion from core, hover summaries of keywords, and a highlight of the
+// active block. The text is the source of truth: every change goes to the
+// store, which parses, lints and schedules checks.
+import { useEffect, useRef } from 'react';
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap,
+  type CompletionContext,
+  type CompletionResult,
+} from '@codemirror/autocomplete';
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  redo,
+  undo,
+} from '@codemirror/commands';
+import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language';
+import { lintGutter, lintKeymap, setDiagnostics, type Diagnostic } from '@codemirror/lint';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { EditorState, StateEffect, StateField, type Extension } from '@codemirror/state';
+import {
+  Decoration,
+  drawSelection,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  hoverTooltip,
+  keymap,
+  lineNumbers,
+  type DecorationSet,
+} from '@codemirror/view';
+import { blockAt, completions, type ProjectDiagnostic } from '@gadgetlab/core';
+import { gdgHighlight, gdgLanguage } from './gdgLanguage';
+import { KEYWORD_SUMMARIES } from './help';
+import { openHelp, openTab, setEditorBridge, setText, useWb } from './store';
+
+// ---------------------------------------------------------------------------
+// The active block's lines are marked
+
+const setActiveRange = StateEffect.define<{ from: number; to: number } | null>();
+const activeLine = Decoration.line({ class: 'cm-activeBlock' });
+
+const activeBlockField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(setActiveRange)) continue;
+      if (!e.value) return Decoration.none;
+      const doc = tr.state.doc;
+      const from = Math.min(e.value.from, doc.length);
+      const to = Math.min(e.value.to, doc.length);
+      const ranges = [];
+      for (let l = doc.lineAt(from).number; l <= doc.lineAt(to).number; l++)
+        ranges.push(activeLine.range(doc.line(l).from));
+      deco = Decoration.set(ranges);
+    }
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+// ---------------------------------------------------------------------------
+// Completion and hover, from core and the help sources
+
+function complete(ctx: CompletionContext): CompletionResult | null {
+  const word = ctx.matchBefore(/[A-Za-z_][\w']*/);
+  if (!word && !ctx.explicit) return null;
+  const { project, fileName } = useWb.getState();
+  const type: Record<string, string> = {
+    keyword: 'keyword',
+    'sub-block': 'type',
+    predicate: 'function',
+    port: 'variable',
+    gadget: 'class',
+    formula: 'keyword',
+  };
+  const options = completions(project, fileName, ctx.pos).map((c) => ({
+    label: c.label,
+    type: type[c.type] ?? 'text',
+    ...(c.detail ? { detail: c.detail } : {}),
+  }));
+  return { from: word ? word.from : ctx.pos, options, validFor: /^[\w']*$/ };
+}
+
+const keywordHover = hoverTooltip((view, pos) => {
+  const line = view.state.doc.lineAt(pos);
+  const text = line.text;
+  let s = pos - line.from;
+  let e = s;
+  while (s > 0 && /\w/.test(text[s - 1]!)) s--;
+  while (e < text.length && /\w/.test(text[e]!)) e++;
+  if (s === e) return null;
+  let word = text.slice(s, e);
+  // two-word sub-blocks: `forward concrete`, …
+  const two = /^(\w+)\s+(\w+)/.exec(text.slice(s));
+  if (two && KEYWORD_SUMMARIES.has(`${two[1]} ${two[2]}`)) word = `${two[1]} ${two[2]}`;
+  const entry = KEYWORD_SUMMARIES.get(word);
+  if (!entry) return null;
+  return {
+    pos: line.from + s,
+    end: line.from + e,
+    above: true,
+    create() {
+      const dom = document.createElement('div');
+      dom.className = 'cm-keywordHelp';
+      const p = document.createElement('p');
+      p.textContent = entry.summary.replace(/`/g, '');
+      const a = document.createElement('a');
+      a.href = `#help=guide/language`;
+      a.textContent = `More about ${word}`;
+      a.onclick = (ev) => {
+        ev.preventDefault();
+        openHelp('guide/language', entry.anchor);
+      };
+      dom.append(p, a);
+      return { dom };
+    },
+  };
+});
+
+// ---------------------------------------------------------------------------
+// Diagnostics: core's line and column positions become document offsets
+
+function toCm(doc: EditorState['doc'], d: ProjectDiagnostic): Diagnostic | undefined {
+  if (d.line === undefined) return undefined;
+  const line = doc.line(Math.min(Math.max(1, d.line), doc.lines));
+  const from = Math.min(line.from + Math.max(0, (d.col ?? 1) - 1), line.to);
+  let to = from;
+  if (d.endLine !== undefined && d.endLine <= doc.lines) {
+    const el = doc.line(Math.max(1, d.endLine));
+    to = Math.min(el.from + Math.max(0, (d.endCol ?? 1) - 1), el.to);
+  }
+  if (to <= from) to = Math.min(from + 1, line.to);
+  if (to < from) to = from;
+  const code = d.code;
+  return {
+    from,
+    to,
+    severity: d.severity === 'info' ? 'info' : d.severity,
+    source: code ?? d.source,
+    message: d.message,
+    ...(code
+      ? {
+          renderMessage: () => {
+            const span = document.createElement('span');
+            span.textContent = `${d.message} `;
+            const a = document.createElement('a');
+            a.href = `#help=guide/lint`;
+            a.textContent = `${code}: help`;
+            a.className = 'cm-diagHelp';
+            a.onclick = (ev) => {
+              ev.preventDefault();
+              openHelp('guide/lint', code.toLowerCase());
+            };
+            span.append(a);
+            return span;
+          },
+        }
+      : {}),
+  };
+}
+
+export function diagnosticsForEditor(
+  state: EditorState,
+  diags: ProjectDiagnostic[],
+  fileName: string,
+): Diagnostic[] {
+  return diags.filter((d) => d.file === fileName).flatMap((d) => toCm(state.doc, d) ?? []);
+}
+
+// ---------------------------------------------------------------------------
+
+export const baseExtensions: Extension[] = [
+  gdgLanguage,
+  syntaxHighlighting(gdgHighlight),
+  EditorView.lineWrapping,
+];
+
+export function Editor() {
+  const host = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+
+  useEffect(() => {
+    // the cursor moving into a block selects its object, in a preview tab
+    let cursorTimer: ReturnType<typeof setTimeout> | undefined;
+    const followCursor = EditorView.updateListener.of((u) => {
+      if (u.docChanged) setText(u.state.doc.toString());
+      if (u.selectionSet && u.view.hasFocus) {
+        clearTimeout(cursorTimer);
+        const head = u.state.selection.main.head;
+        cursorTimer = setTimeout(() => {
+          const { project, fileName, active } = useWb.getState();
+          const b = blockAt(project, fileName, head);
+          if (b && b.name !== active) openTab(b.name, false);
+        }, 150);
+      }
+    });
+    const extensions: Extension[] = [
+      ...baseExtensions,
+      lineNumbers(),
+      highlightActiveLineGutter(),
+      highlightActiveLine(),
+      history(),
+      drawSelection(),
+      indentOnInput(),
+      bracketMatching(),
+      closeBrackets(),
+      highlightSelectionMatches(),
+      autocompletion({ override: [complete] }),
+      lintGutter(),
+      keywordHover,
+      activeBlockField,
+      followCursor,
+      keymap.of([
+        ...closeBracketsKeymap,
+        ...defaultKeymap,
+        ...searchKeymap,
+        ...historyKeymap,
+        ...completionKeymap,
+        ...lintKeymap,
+        indentWithTab,
+      ]),
+      EditorView.contentAttributes.of({ 'aria-label': 'Project text', 'data-testid': 'editor' }),
+    ];
+    const state = EditorState.create({ doc: useWb.getState().text, extensions });
+    const view = new EditorView({ state, parent: host.current! });
+    viewRef.current = view;
+    setEditorBridge({
+      load(text) {
+        // a fresh state: a newly opened project starts with an empty undo history
+        view.setState(EditorState.create({ doc: text, extensions }));
+      },
+      insert(offset, text) {
+        view.dispatch({
+          changes: { from: Math.min(offset, view.state.doc.length), insert: text },
+          selection: { anchor: Math.min(offset, view.state.doc.length) + text.length },
+          scrollIntoView: true,
+        });
+      },
+      reveal(from, to) {
+        const len = view.state.doc.length;
+        view.dispatch({
+          selection: { anchor: Math.min(from, len), head: Math.min(to ?? from, len) },
+          effects: EditorView.scrollIntoView(Math.min(from, len), { y: 'start', yMargin: 40 }),
+        });
+      },
+      undo: () => undo(view),
+      redo: () => redo(view),
+      focus: () => view.focus(),
+    });
+    return () => {
+      clearTimeout(cursorTimer);
+      setEditorBridge(null);
+      view.destroy();
+      viewRef.current = null;
+    };
+  }, []);
+
+  // diagnostics and the active block follow the store
+  const diagnostics = useWb((s) => s.snap.diagnostics);
+  const fileName = useWb((s) => s.fileName);
+  const active = useWb((s) => s.active);
+  const project = useWb((s) => s.project);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch(
+      setDiagnostics(view.state, diagnosticsForEditor(view.state, diagnostics, fileName)),
+    );
+  }, [diagnostics, fileName]);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const b = active ? project.byName.get(active) : undefined;
+    const range = b && b.file.name === fileName ? { from: b.span.start, to: b.span.end } : null;
+    view.dispatch({ effects: setActiveRange.of(range) });
+  }, [active, project, fileName]);
+
+  return <div className="editor-host" ref={host} />;
+}

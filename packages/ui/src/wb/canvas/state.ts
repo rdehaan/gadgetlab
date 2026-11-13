@@ -6,8 +6,11 @@
 // the pins of explore mode.
 import { create } from 'zustand';
 import {
+  compositeView,
   editBlock,
+  editParts,
   EditError,
+  flattenedFacts,
   explore,
   factsAt,
   factSpans,
@@ -21,12 +24,16 @@ import {
   type ExploreResult,
   type FactBlock,
   type GroundFact,
+  type CompositeViewResult,
+  type FlattenedFacts,
+  type Gadget,
   type GroundResult,
+  type PartsOp,
   type Pin,
   type Point,
   type Problem,
 } from '@gadgetlab/core';
-import { engineFor, getEditorBridge, log, reparseNow, useWb } from '../store';
+import { engineFor, getEditorBridge, log, openTab, reparseNow, useWb } from '../store';
 
 export interface Painted {
   block: string;
@@ -69,6 +76,14 @@ export interface CanvasState {
   snap: boolean;
   clipboard: Clipboard | null;
   message: string | null;
+  /** For a composite: the box view or the flattened view (spec §8). */
+  compMode: 'boxes' | 'flat';
+  /** The box view of the active composite: the last good one while the text is broken. */
+  comp: { block: string; result: CompositeViewResult; stale: string | null } | null;
+  /** The flattened facts of the active composite, when the flattened view is open. */
+  flat: { block: string; result: FlattenedFacts } | null;
+  /** How the active tab was reached by opening boxes: composite and instance, outermost first. */
+  nav: { composite: string; inst: string; gadget: string }[];
 }
 
 export const useCanvas = create<CanvasState>(() => ({
@@ -86,6 +101,10 @@ export const useCanvas = create<CanvasState>(() => ({
   snap: true,
   clipboard: null,
   message: null,
+  compMode: 'boxes',
+  comp: null,
+  flat: null,
+  nav: [],
 }));
 
 const get = useCanvas.getState;
@@ -170,6 +189,10 @@ useWb.subscribe((s) => {
     if (get().exploring) void runExplore();
     markSelection();
   });
+  void refreshComposite();
+  // the navigation path holds while the active tab is its last step
+  const nav = get().nav;
+  if (activeChanged && nav.length && s.active !== navTarget(nav)) set({ nav: [] });
 });
 
 // ---------------------------------------------------------------------------
@@ -405,4 +428,117 @@ export function setClipboard(clipboard: Clipboard): void {
 }
 export function setMessage(message: string | null): void {
   set({ message });
+}
+
+// ---------------------------------------------------------------------------
+// Composites (spec §8, "Canvas for composites")
+
+/** The active block if it is a composite or a stub, with its problem. */
+export function activeComposite(): Gadget | undefined {
+  const { project, active } = useWb.getState();
+  const b = active ? project.byName.get(active) : undefined;
+  return b?.kind === 'gadget' && b.variant !== 'concrete' ? b : undefined;
+}
+
+let compSeq = 0;
+
+async function refreshComposite(): Promise<void> {
+  const seq = ++compSeq;
+  const { project } = useWb.getState();
+  const g = activeComposite();
+  if (!g || g.variant !== 'composite') {
+    set({ comp: null, flat: null });
+    return;
+  }
+  const prev = get().comp?.block === g.name ? get().comp : null;
+  const syntax = project.diagnostics.find(
+    (d) =>
+      d.severity === 'error' &&
+      d.source === 'parser' &&
+      (d.block === g.name || d.block === undefined),
+  );
+  if (syntax && prev) {
+    set({ comp: { ...prev, stale: `The text has a syntax error: ${syntax.message}` } });
+    return;
+  }
+  const result = await compositeView(project, g, engineFor('interactive'));
+  if (seq !== compSeq) return;
+  if (result.status !== 'ok' && prev?.result.status === 'ok') {
+    set({ comp: { ...prev, stale: result.message } });
+  } else set({ comp: { block: g.name, result, stale: null } });
+  if (get().compMode === 'flat') await refreshFlat(seq);
+  else if (get().flat?.block !== g.name) set({ flat: null });
+}
+
+async function refreshFlat(seq = ++compSeq): Promise<void> {
+  const { project } = useWb.getState();
+  const g = activeComposite();
+  if (!g || g.variant !== 'composite') return;
+  const result = await flattenedFacts(project, g, engineFor('interactive'));
+  if (seq !== compSeq) return;
+  set({ flat: { block: g.name, result } });
+}
+
+export function setCompMode(mode: CanvasState['compMode']): void {
+  set({ compMode: mode });
+  if (mode === 'flat') void refreshFlat();
+}
+
+/** Applies composite-canvas operations to the active composite, as one undoable step. */
+export function applyPartsOps(ops: PartsOp[]): boolean {
+  const g = activeComposite();
+  const editor = getEditorBridge();
+  if (!g || g.variant !== 'composite' || !editor || !ops.length) return false;
+  if (get().comp?.stale) {
+    set({ message: 'Fix the text first: the canvas shows its last good state.' });
+    return false;
+  }
+  const { text, fileName } = useWb.getState();
+  try {
+    const r = editParts(text, g.name, ops, { fileName });
+    if (r.change) {
+      editor.apply([r.change]);
+      void reparseNow();
+    }
+    set({ message: null });
+    return true;
+  } catch (e) {
+    if (!(e instanceof EditError)) throw e;
+    set({ message: e.message });
+    return false;
+  }
+}
+
+/** The gadget the navigation path leads to. */
+function navTarget(nav: CanvasState['nav']): string | undefined {
+  return nav[nav.length - 1]?.gadget;
+}
+
+/** The gadget placed as `inst` in a composite, from the box view if it is current. */
+function childGadget(host: Gadget, inst: string): string | undefined {
+  const comp = get().comp;
+  if (comp?.block === host.name && comp.result.status === 'ok')
+    return comp.result.view.boxes.find((b) => b.inst === inst)?.gadget;
+  return undefined;
+}
+
+/** Opens a box: the child's tab, with the nesting path in the breadcrumb. */
+export function openBox(inst: string): void {
+  const g = activeComposite();
+  if (!g) return;
+  const target = childGadget(g, inst);
+  if (!target) return;
+  const nav = [...get().nav, { composite: g.name, inst, gadget: target }];
+  openTab(target);
+  set({ nav });
+}
+
+/** Goes back to step `k` of the navigation path (0 is the outermost composite). */
+export function navigateTo(k: number): void {
+  const nav = get().nav;
+  const step = nav[k];
+  if (!step) return;
+  const rest = nav.slice(0, k);
+  openTab(step.composite);
+  set({ nav: rest });
 }

@@ -13,7 +13,8 @@
 // solver-call budget per property gives Unknown; hitting the table-row limit
 // makes every query fall back to a solver call. A limit never gives Verified.
 import type { AspEngine } from '@gadgetlab/engine/api';
-import { assembleGadget, assembleQuery, mapDiagnostics, type AssembledProgram } from './assemble';
+import { assembleQuery, mapDiagnostics, type AssembledProgram } from './assemble';
+import { gadgetSides, type Side, type SideName } from './compose';
 import {
   compare,
   domainValues,
@@ -29,17 +30,19 @@ import {
 import { DEFAULT_LIMITS, type Limits } from './limits';
 import {
   getBlock,
-  type Gadget,
   type Problem,
   type Project,
   type ProjectDiagnostic,
   type Property,
 } from './model';
+import { assumingMessage, trustedStubs } from './implement';
+import { ComposeError, composeContext, type ComposeContext } from './parts';
 import { canonicalRows, relationCall, RelationCache, type SolverCall } from './relation';
 import { combineStatuses } from './status';
 import { showTerm, type Term } from './term';
 
-export type PropertyStatus = 'verified' | 'refuted' | 'unknown' | 'error' | 'not-checked';
+export type PropertyStatus =
+  'verified' | 'verified-assuming-stubs' | 'refuted' | 'unknown' | 'error' | 'not-checked';
 
 /** One query as evaluated, for reports. */
 export interface QueryRecord {
@@ -66,6 +69,11 @@ export interface Counterexample {
 export interface PropertyBinding {
   /** The swept parameter values of this binding; empty without a `for` clause. */
   params: Record<string, number>;
+  /**
+   * For composites and stubs: the side this result is about (spec §5). A
+   * composite in mode `both` has one result per side.
+   */
+  side?: SideName;
   status: PropertyStatus;
   message?: string;
   counterexample?: Counterexample;
@@ -74,6 +82,10 @@ export interface PropertyBinding {
   calls: SolverCall[];
   diagnostics: ProjectDiagnostic[];
   timeMs: number;
+  /** Internal: the stubs whose contracts the side used (removed before reporting). */
+  stubs?: string[];
+  /** Internal: the error is a query the side cannot answer (removed before reporting). */
+  interfaceOnly?: boolean;
 }
 
 export interface PropertyResult {
@@ -90,10 +102,14 @@ export interface PropertyOptions {
   signal?: AbortSignal;
   /** Shares relations with other checks of the same run. */
   relations?: RelationCache;
+  /** Shares ground parts, flattenings and implement checks with other checks. */
+  compose?: ComposeContext;
 }
 
 class LimitError extends Error {}
 class NotYetError extends Error {}
+/** A query that is not interface-only, on a side that has only a relation table (spec §4). */
+class InterfaceOnlyError extends EvalError {}
 
 /** All parameter bindings of a property's `for` clause, in order. */
 export function sweepBindings(property: Property, problem: Problem): Record<string, number>[] {
@@ -113,7 +129,15 @@ export function sweepBindings(property: Property, problem: Problem): Record<stri
   return out;
 }
 
-/** Checks a property of a concrete gadget, once per parameter binding. */
+/**
+ * Checks a property once per parameter binding. A concrete gadget is checked
+ * on its relation program. A stub is checked on its contract, and a composite
+ * on the sides its mode selects; there only interface-only queries are
+ * allowed, except on the concrete side (spec §4). A composite in mode `both`
+ * is checked on both sides; a query that the abstract side cannot answer
+ * leaves the verdict to the concrete side. A result that used the contracts
+ * of stubs taken on trust is "Verified, assuming stubs" (spec §5).
+ */
 export async function evaluateProperty(
   project: Project,
   property: Property,
@@ -123,19 +147,18 @@ export async function evaluateProperty(
   const started = performance.now();
   const gadget = getBlock(project, property.gadget.name, 'gadget');
   const problem = gadget && getBlock(project, gadget.problem.name, 'problem');
-  const done = (status: PropertyStatus, message: string): PropertyResult => ({
+  const done = (
+    status: PropertyStatus,
+    message: string,
+    diagnostics: ProjectDiagnostic[] = [],
+  ): PropertyResult => ({
     status,
     message,
     bindings: [],
-    diagnostics: [],
+    diagnostics,
     timeMs: performance.now() - started,
   });
   if (!gadget || !problem) return done('error', 'the gadget or its problem is missing');
-  if (gadget.variant !== 'concrete')
-    return done(
-      'not-checked',
-      `properties of ${gadget.variant} gadgets are checked from milestone 5`,
-    );
   const ast = property.formula?.ast;
   if (!ast) return done('error', 'the formula does not parse');
   let bindings: Record<string, number>[];
@@ -148,27 +171,71 @@ export async function evaluateProperty(
   if (bindings.length === 0) return done('error', 'the `for` clause has an empty domain');
   const relations = opts.relations ?? new RelationCache();
   const limits = { ...DEFAULT_LIMITS, ...opts.limits };
-  const results = await Promise.all(
-    bindings.map((params) =>
-      evaluateBinding(
-        project,
-        property,
-        gadget,
-        problem,
-        ast,
-        params,
-        engine,
-        limits,
-        relations,
-        opts.signal,
-      ),
-    ),
-  );
-  const status = combineStatuses(results.map((r) => r.status));
-  const first = results.find((r) => r.status === status);
+  const ctx =
+    opts.compose ??
+    composeContext(project, engine, {
+      limits,
+      relations,
+      ...(opts.signal ? { signal: opts.signal } : {}),
+    });
+  let perBinding: PropertyBinding[][];
+  try {
+    perBinding = await Promise.all(
+      bindings.map(async (params) => {
+        const { sides, unavailable } = await gadgetSides(gadget, params, ctx, {
+          assuming: property,
+        });
+        const results = await Promise.all(
+          sides.map((side) =>
+            evaluateBinding(
+              property,
+              problem,
+              ast,
+              params,
+              side,
+              engine,
+              limits,
+              relations,
+              opts.signal,
+            ),
+          ),
+        );
+        const tag = gadget.variant !== 'concrete';
+        const out = results.map((r, k) => (tag ? { ...r, side: sides[k]!.name } : r));
+        // in mode both, a query the abstract side cannot answer is left to the concrete side
+        if (sides.some((x) => x.name === 'concrete'))
+          for (const r of out)
+            if (r.side === 'abstract' && r.status === 'error' && r.interfaceOnly) {
+              r.status = 'not-checked';
+              r.message = `${r.message}; the concrete side decides`;
+            }
+        for (const r of out) delete r.interfaceOnly;
+        if (unavailable.length && out.length === 0)
+          throw new ComposeError(unavailable.map((u) => u.message).join('; '));
+        return out;
+      }),
+    );
+  } catch (e) {
+    if (!(e instanceof ComposeError)) throw e;
+    return done(e.status, e.message, e.diagnostics);
+  }
+  const results = perBinding.flat();
+  // a side that used the contracts of stubs taken on trust is Verified, assuming stubs (spec §5)
+  for (const r of results) {
+    if (r.status !== 'verified' || !r.stubs?.length) continue;
+    const trusted = await trustedStubs(r.stubs, ctx);
+    if (trusted.length) {
+      r.status = 'verified-assuming-stubs';
+      r.message = assumingMessage(trusted, ctx);
+    }
+  }
+  const counted = results.filter((r) => r.status !== 'not-checked' || r.side !== 'abstract');
+  const status = combineStatuses((counted.length ? counted : results).map((r) => r.status));
+  for (const r of results) delete r.stubs;
+  const message = results.find((r) => r.status === status)?.message;
   return {
     status,
-    ...(first?.message ? { message: first.message } : {}),
+    ...(message ? { message } : {}),
     bindings: results,
     diagnostics: results.flatMap((r) => r.diagnostics),
     timeMs: performance.now() - started,
@@ -176,27 +243,24 @@ export async function evaluateProperty(
 }
 
 async function evaluateBinding(
-  project: Project,
   property: Property,
-  gadget: Gadget,
   problem: Problem,
   ast: Formula,
   params: Record<string, number>,
+  side: Side,
   engine: AspEngine,
   limits: Limits,
   relations: RelationCache,
   signal: AbortSignal | undefined,
 ): Promise<PropertyBinding> {
   const started = performance.now();
-  const assembled = assembleGadget(project, gadget, property);
-  const base: AssembledProgram = { ...assembled, consts: { ...assembled.consts, ...params } };
+  const base: AssembledProgram = side.program;
   const relOpts = {
     rowLimit: limits.tableRows,
     timeoutMs: limits.explicitTimeoutMs,
     ...(signal ? { signal } : {}),
   };
-  const ports = gadget.ports.map((p) => p.key);
-  const rel = await relations.get(base, ports, property.name, engine, relOpts);
+  const rel = await relations.get(base, side.ports, property.name, engine, relOpts);
   const ev = new Evaluator(
     base,
     property.name,
@@ -205,12 +269,14 @@ async function evaluateBinding(
     engine,
     limits,
     signal,
+    side.interfaceOnly ? side.name : undefined,
   );
   ev.calls.push(relationCall('relation', base, rel, relOpts));
   const result = (
     status: PropertyStatus,
     message?: string,
     counterexample?: Counterexample,
+    interfaceOnly?: boolean,
   ): PropertyBinding => ({
     params,
     status,
@@ -225,9 +291,11 @@ async function evaluateBinding(
     calls: ev.calls,
     diagnostics: [...rel.diagnostics, ...ev.diagnostics],
     timeMs: performance.now() - started,
+    ...(side.stubs.length ? { stubs: side.stubs } : {}),
+    ...(interfaceOnly ? { interfaceOnly } : {}),
   });
   if (rel.status === 'error') return result('error', rel.message);
-  if (rel.status === 'unknown' && rel.reason !== 'row-limit')
+  if (rel.status === 'unknown' && (rel.reason !== 'row-limit' || side.interfaceOnly))
     return result('unknown', `relation: ${rel.message}`);
   if (rel.relation) ev.table = rel.relation.rows.map((r) => ({ atoms: r, set: new Set(r) }));
   try {
@@ -237,6 +305,7 @@ async function evaluateBinding(
   } catch (e) {
     if (e instanceof LimitError) return result('unknown', e.message);
     if (e instanceof NotYetError) return result('not-checked', e.message);
+    if (e instanceof InterfaceOnlyError) return result('error', e.message, undefined, true);
     if (e instanceof EvalError) return result('error', e.message);
     throw e;
   }
@@ -280,6 +349,8 @@ class Evaluator {
     private readonly engine: AspEngine,
     private readonly limits: Limits,
     private readonly signal: AbortSignal | undefined,
+    /** Set on sides with only a relation table: `abstract` or `contract`. */
+    private readonly tableOnly?: SideName,
   ) {}
 
   private env(vars: ReadonlyMap<string, Term>): TermEnv {
@@ -373,6 +444,12 @@ class Evaluator {
     if (hit) return hit;
     this.queries++;
     let o: Outcome;
+    if (this.tableOnly && !lits.every((l) => l.atom !== undefined)) {
+      const where = this.tableOnly === 'abstract' ? 'the abstract side of a composite' : 'a stub';
+      throw new InterfaceOnlyError(
+        `only queries over interface atoms can be answered on ${where}; \`${lits.map((l) => l.text).join(', ')}\` mentions other atoms`,
+      );
+    }
     if (this.table && lits.every((l) => l.atom !== undefined)) {
       this.lookups++;
       const holds = (l: GLit, row: Set<string>) => row.has(l.atom!) === (l.positive !== l.negate);

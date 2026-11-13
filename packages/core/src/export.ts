@@ -54,7 +54,9 @@ function expectation(call: SolverCall): string[] {
 export function exportObject(o: ObjectReport, engineVersion: string): ExportedFile[] {
   const calls = o.calls ?? [];
   return calls.map((call, k) => {
-    const file = calls.length === 1 ? `${o.name}.lp` : `${o.name}.${k + 1}.lp`;
+    // `implement` statements are named `<stub> by <gadget>`: no spaces in file names
+    const stem = o.name.replace(/[^A-Za-z0-9_.-]+/g, '_');
+    const file = calls.length === 1 ? `${stem}.lp` : `${stem}.${k + 1}.lp`;
     const command = clingoCommand(file, call);
     const header = [
       `% GadgetLab check export: ${o.kind} ${o.name}, call ${k + 1} of ${calls.length}: ${call.label}`,

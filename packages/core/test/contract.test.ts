@@ -120,9 +120,18 @@ describe('table contracts', () => {
     expect(bad('state(t,tt) % a comment\n state(f,ff).')).toEqual([]);
   });
 
-  it('are not checked on stubs and composites before milestone 5', async () => {
+  it('define a stub: its exact contract is its relation, not a claim about it', async () => {
     const p = project(`${COL3}gadget s : col3 stub { ports { t. } }
 contract c on s exact { table { state(t,tt). } }`);
-    expect((await check(p, 'c')).status).toBe('not-checked');
+    expect((await check(p, 'c')).status).toBe('ok');
+  });
+
+  it('on a stub are checked against its contract, taken on trust', async () => {
+    const p = project(`${COL3}gadget s : col3 stub { ports { t. } }
+contract c on s exact { table { state(t,tt). } }
+contract d on s sound { table { state(t,tt). state(t,ff). } }
+contract e on s complete { table { state(t,ff). } }`);
+    expect((await check(p, 'd')).status).toBe('verified-assuming-stubs');
+    expect((await check(p, 'e')).status).toBe('refuted');
   });
 });

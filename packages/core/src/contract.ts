@@ -8,7 +8,10 @@
 // "allowed but not realisable". Contracts are checked at the gadget's
 // default parameter values (spec §3, "Parameters").
 import type { AspEngine } from '@gadgetlab/engine/api';
-import { assembleContract, assembleGadget } from './assemble';
+import { assembleContract } from './assemble';
+import { gadgetSides } from './compose';
+import { assumingMessage, trustedStubs } from './implement';
+import { ComposeError, composeContext, stubContract, type ComposeContext } from './parts';
 import { DEFAULT_LIMITS, type Limits } from './limits';
 import { getBlock, type Contract, type Project, type ProjectDiagnostic } from './model';
 import {
@@ -19,7 +22,15 @@ import {
   type SolverCall,
 } from './relation';
 
-export type ContractStatus = 'verified' | 'refuted' | 'unknown' | 'error' | 'not-checked';
+export type ContractStatus =
+  | 'verified'
+  | 'verified-assuming-stubs'
+  | 'refuted'
+  | 'unknown'
+  | 'error'
+  | 'not-checked'
+  /** The exact contract that defines a stub: it is the stub's relation, not a claim about it. */
+  | 'ok';
 
 export interface ContractDiff {
   /** Rows of R that S does not allow. They break `exact` and `sound`. */
@@ -46,9 +57,14 @@ export interface ContractOptions {
   limits?: Partial<Limits>;
   signal?: AbortSignal;
   relations?: RelationCache;
+  compose?: ComposeContext;
 }
 
-/** Checks a contract on a concrete gadget. */
+/**
+ * Checks a contract against the relation that stands for its gadget (spec
+ * §4): a concrete gadget's relation, a composite's abstract relation (its
+ * concrete one in mode `concrete`), or a stub's defining contract.
+ */
 export async function checkContract(
   project: Project,
   contract: Contract,
@@ -59,13 +75,8 @@ export async function checkContract(
   const base = { mode: contract.mode, calls: [] as SolverCall[], diagnostics: [] };
   const gadget = getBlock(project, contract.gadget.name, 'gadget');
   if (!gadget) return { ...base, status: 'error', message: 'the gadget is missing', timeMs: 0 };
-  if (gadget.variant !== 'concrete')
-    return {
-      ...base,
-      status: 'not-checked',
-      message: `contracts on ${gadget.variant} gadgets are checked from milestone 5`,
-      timeMs: 0,
-    };
+  if (gadget.variant === 'stub' && stubContract(project, gadget) === contract)
+    return { ...base, status: 'ok', message: `defines stub \`${gadget.name}\``, timeMs: 0 };
   const limits = { ...DEFAULT_LIMITS, ...opts.limits };
   const relations = opts.relations ?? new RelationCache();
   const relOpts = {
@@ -73,8 +84,29 @@ export async function checkContract(
     timeoutMs: limits.explicitTimeoutMs,
     ...(opts.signal ? { signal: opts.signal } : {}),
   };
+  const ctx =
+    opts.compose ??
+    composeContext(project, engine, {
+      limits,
+      relations,
+      ...(opts.signal ? { signal: opts.signal } : {}),
+    });
   const ports = gadget.ports.map((p) => p.key);
-  const rProgram = assembleGadget(project, gadget, contract);
+  let side;
+  try {
+    side = (await gadgetSides(gadget, {}, ctx, { assuming: contract, which: 'representative' }))
+      .sides[0]!;
+  } catch (e) {
+    if (!(e instanceof ComposeError)) throw e;
+    return {
+      ...base,
+      status: e.status,
+      message: e.message,
+      diagnostics: e.diagnostics,
+      timeMs: performance.now() - started,
+    };
+  }
+  const rProgram = side.program;
   const sProgram = assembleContract(project, contract);
   const [r, s] = await Promise.all([
     relations.get(rProgram, ports, contract.name, engine, relOpts),
@@ -114,5 +146,16 @@ export async function checkContract(
       : contract.mode === 'sound'
         ? onlyR.length === 0
         : onlyS.length === 0;
+  if (holds && side.stubs.length) {
+    const trusted = await trustedStubs(side.stubs, ctx);
+    if (trusted.length)
+      return {
+        ...out,
+        status: 'verified-assuming-stubs',
+        message: assumingMessage(trusted, ctx),
+        diff,
+        timeMs: performance.now() - started,
+      };
+  }
   return { ...out, status: holds ? 'verified' : 'refuted', diff, timeMs };
 }

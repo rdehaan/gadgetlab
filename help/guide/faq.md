@@ -3,7 +3,14 @@
 **Does Verified mean the reduction is correct?**
 No. Verified means that the property or contract holds for this finite gadget, by exhaustive
 search, relative to the encoding and the solver. Correctness of a reduction also needs the
-composition argument (milestone 5) and, as evidence, end-to-end tests (milestone 6).
+composition argument (the refinement checks of the composites, see
+[Composing gadgets and using stubs](compose.md)) and, as evidence, end-to-end tests
+(milestone 6).
+
+**Why is my composite "Verified, assuming stubs"?**
+Some of its children are stubs whose contracts were taken on trust: they have no `implement`
+statement, or their `implement` check is not Verified. Implement them, and the status becomes
+Verified once the implementations check out.
 
 **Why is a check Stale?**
 An input changed since its last run, or it has not been run yet, or it needed longer than the

@@ -10,6 +10,7 @@ const bin = fileURLToPath(new URL('../bin/gadgetlab.mjs', import.meta.url));
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const example = 'examples/sat3_to_col3.gdg';
 const fixture = 'packages/core/test/fixtures/or2_functional.gdg';
+const stubs = 'packages/core/test/fixtures/stub_workflow.gdg';
 const run = (...args: string[]) =>
   spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', cwd: root });
 
@@ -44,7 +45,45 @@ describe('gadgetlab CLI', () => {
     expect(r.stdout).toContain(
       'contract or2_spec: Verified (exact; 6 rows realisable, 6 rows allowed)',
     );
-    expect(r.stdout).toContain('composite clause3: not checked');
+    expect(r.stdout).toContain('reduction sat3_to_col3: not checked');
+  });
+
+  it('verifies clause3 and clause3_iff in both modes, 25 rows each (milestone 5 acceptance)', () => {
+    const r = run('check', example, '--only', 'clause3_iff');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('property clause3_iff: Verified\n');
+    expect(r.stdout).toContain('  abstract side: Verified (8 queries');
+    expect(r.stdout).toContain('  concrete side: Verified (8 queries');
+    const c = run('check', example, '--only', 'clause3');
+    expect(c.stdout).toContain(
+      'composite clause3: Verified (abstract and concrete relations agree, 25 rows each)\n  abstract relation: 25 rows\n  concrete relation: 25 rows\n',
+    );
+  });
+
+  it('prints a refinement failure with the rows that differ (milestone 5 acceptance)', () => {
+    const text = readFileSync(join(root, example), 'utf8').replace(
+      '    edge(t,f). edge(f,base). edge(t,base).\n    edge(at(o2,out), f)',
+      '    edge(at(o2,out), f)',
+    );
+    const file = join(tmp, 'no_triangle.gdg');
+    writeFileSync(file, text);
+    const r = run('check', file, '--only', 'clause3');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain(
+      'composite clause3: Refuted (refinement fails: 0 rows only in the abstract relation, 25 only in the concrete relation)',
+    );
+    expect(r.stdout).toContain('  only in the concrete relation: 25 rows');
+  });
+
+  it('runs the stub workflow: stubs, implement, refinement', () => {
+    const r = run('check', stubs);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('stub or2s: relation with 21 rows (its exact contract)');
+    expect(r.stdout).toContain('contract or2s_spec: ok (exact; defines stub `or2s`)');
+    expect(r.stdout).toContain(
+      'implement or2s by or2: Verified (exact; 21 rows realisable, 21 rows allowed)',
+    );
+    expect(r.stdout).toContain('property clause3s_iff: Verified\n');
   });
 
   it('verifies varg_bool and or2_iff (milestone 2 acceptance)', () => {
@@ -108,7 +147,7 @@ describe('gadgetlab CLI', () => {
     expect(readFileSync(join(out, 'or2_spec.2.lp'), 'utf8')).toContain(
       '% expected: SATISFIABLE, 6 models',
     );
-    expect(run('export', example, 'clause3', '--out', out).status).toBe(1);
+    expect(run('export', example, 'small', '--out', out).status).toBe(1); // tests run from milestone 6
     expect(run('export', example).status).toBe(2);
     expect(run('export', example, 'nope').status).toBe(2);
   });
@@ -195,7 +234,7 @@ describe('gadgetlab CLI', () => {
   });
 
   it('writes JSON that matches the documented schema', () => {
-    for (const f of [example, fixture]) {
+    for (const f of [example, fixture, stubs, 'packages/core/test/fixtures/summary.gdg']) {
       const r = run('check', f, '--json');
       const out = JSON.parse(r.stdout) as unknown;
       expect(validateJson(CLI_JSON_SCHEMA, out)).toEqual([]);

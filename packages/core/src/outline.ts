@@ -75,7 +75,7 @@ export function outline(project: Project): OutlineGroup[] {
         break;
       }
       case 'implement':
-        groups.Implementations!.push({ ...item(b), name: `${b.stub.name} by ${b.gadget.name}` });
+        groups.Implementations!.push(item(b));
         break;
       case 'reduction':
         groups.Reductions!.push(item(b));
@@ -95,11 +95,7 @@ export function outline(project: Project): OutlineGroup[] {
 /** The named block whose text contains `offset` in `file`. */
 export function blockAt(project: Project, file: string, offset: number): Block | undefined {
   return project.blocks.find(
-    (b) =>
-      b.kind !== 'implement' &&
-      b.file.name === file &&
-      b.span.start <= offset &&
-      offset <= b.span.end,
+    (b) => b.file.name === file && b.span.start <= offset && offset <= b.span.end,
   );
 }
 

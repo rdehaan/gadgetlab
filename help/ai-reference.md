@@ -18,7 +18,8 @@ The loop for an agent:
 3. Read the JSON result (section 9). Exit code 0 means no error diagnostic and no failing check.
 4. Fix diagnostics first: lint errors block the checks of the block and of what depends on it.
    Then read `status` per object. For a `refuted` property, read `bindings[].counterexample`;
-   for a refuted contract, read `contract.diff`.
+   for a refuted contract or `implement`, read `contract.diff`; for a refuted composite, read
+   `refinement`.
 5. Revise and repeat. Use `--only <name>` to check one object and what it depends on.
 
 Status words are exact: **Verified** means exhaustively checked for this finite object relative
@@ -159,8 +160,8 @@ What each clingo sub-block sees and must derive:
 | `facts` | sort facts, gadget parameters as constants | instance facts | ground facts are linted (L05); rules are legal |
 | `assuming` | interface atoms, `port/1`, sort facts | nothing | integrity constraints only |
 | `spec` | sort facts, `port/1` | `state/2`, `summary/2`, helpers | its projected answer sets are the allowed states |
-| `parts` | sort facts, parameters | `place/2`, `glue/2`, `expose/2`, `param/3` | exactly one answer set; no choice (L06); from milestone 5 |
-| `combine` | `child/2` | `summary/2` | from milestone 5 |
+| `parts` | sort facts, `port/1` of the composite, parameters | `place/2`, `glue/2`, `expose/2`, `param/3` | exactly one answer set (L06, also at ground time); names checked (L07, L08) at ground time; instance name `self` reserved |
+| `combine` | `child/2`, sort facts, `port/1` of the composite | `summary/2` | used only by the abstract relation |
 | `rules` | source instance, sort facts of both problems | `place/2`, `glue/2`, `param/3`, `out/1` | exactly one answer set; no choice (L06); from milestone 6 |
 | `accept` | source instance, `place/2`, `out/1`, `child/2` | nothing | integrity constraints; from milestone 6 |
 | `forward concrete` | source instance and witness, `place/2` | `wit/1`, `nowit/1` | exactly one answer set; from milestone 6 |
@@ -334,12 +335,47 @@ added), or the rows of `table`. `assuming` restricts both R and S. `exact`: R = 
 R ⊆ S. `complete`: R ⊇ S. The diff reports rows in R only ("realisable but not allowed") and
 rows in S only ("allowed but not realisable"). Contracts are checked at default parameter values.
 
-**Composition (from milestone 5).** A composite's concrete relation is computed from its
-flattened facts: children are instantiated with element `e` of instance `I` renamed to
-`at(I, e)`, glued ports are identified by union-find, and each class is named by the composite
-port name if any, else its least member in term order. Its abstract relation joins the children's
-relations on equal state at glued ports; a stub stands in by its exact contract. The refinement
-check compares the two.
+**Composition.** A composite has a concrete and an abstract relation.
+
+- *Concrete (flattening).* Each child is flattened recursively; its ground facts are taken with
+  its parameters (defaults, overridden by `param(I, K, V)`). Element `e` of instance `I` becomes
+  `at(I, e)`; nesting gives `at(I, at(J, e))`. Only `elem` arguments are renamed. `glue` and
+  `expose` join elements into classes (union-find); two child ports exposed under one name are
+  thereby glued. Each class is named by the composite port in it (the least, if several), else by
+  its least member in clingo's term order. In the composite's own `facts`, `at(I, P)` must name a
+  port `P` of a placed instance `I`; a composite port name stands for itself; any other constant
+  is an own element. Facts are rewritten to the class names and deduplicated. The relation is
+  then computed as for a concrete gadget: sort facts, fragment, flattened facts, `port/1` of the
+  composite, the observe rules of the problem and of the composite (or the defaults).
+- *Which relation stands in for a child.* A concrete gadget: its own relation. A composite: its
+  abstract relation, or its concrete one if its mode is `concrete`. A stub: its single exact
+  contract, restricted by that contract's `assuming`. An implemented stub still stands in by its
+  contract; `sound` and `complete` contracts never stand in.
+- *Abstract.* The tool generates one program: `gl_inst(I,T)` per child, `gl_row(T,R)` and
+  `gl_cell(T,R,A)` per row of each child's table, `gl_glue(I1,P1,I2,P2)` for glue (closed
+  transitively) and `gl_expose(I,P,Q)`; then `1 { gl_pick(I,R) : gl_row(T,R) } 1 :- gl_inst(I,T).`,
+  `child(I,A) :- gl_pick(I,R), gl_inst(I,T), gl_cell(T,R,A).`, constraints that glued ports carry
+  the same set of states, `state(Q,V) :- gl_expose(I,P,Q), child(I,state(P,V)).`, and the
+  composite's `combine` rules. Summaries of the composite come only from `combine`.
+- *The `self` child.* The composite's own facts are an implicit concrete child named `self`. Its
+  ports are the `at(I, P)` terms and composite port names its facts mention; it is glued to those
+  ports. It is evaluated with the problem's fragment and observe rules, plus the element-kind
+  facts (unary predicates with an `elem` argument, such as `node/1`) that concrete or composite
+  children hold for those elements. Stubs give no kind facts; write them in `facts` when the own
+  facts mention a stub's port.
+- *Refinement.* In mode `both` (the default) both relations are computed: the composite is
+  Verified if they are equal and Refuted otherwise, with the rows only in the abstract and only
+  in the concrete relation. In mode `abstract` or `concrete` only that side is computed and the
+  status is `ok`. If the concrete side needs an unimplemented stub, it is unavailable: status `ok`,
+  "not refined".
+- *Stubs and `implement`.* A stub's relation is its exact contract (status `ok`; the contract
+  itself reports `ok`, "defines stub"). `implement S by G [with p -> q, …].` is Verified iff G's
+  relation (the one that stands in for it), with each port `q` renamed to `p` (unnamed ports keep
+  their names; the port sets must match), equals S's contract, both restricted by the contract's
+  `assuming`. Flattening uses the implementation. The statement is reported as `S by G`.
+- *Status propagation.* A result that used the contract of a stub that is unimplemented, or
+  whose `implement` is not Verified (transitively), is `verified-assuming-stubs` instead of
+  `verified`, with the message "assuming stubs: …".
 
 **Reductions and tests (from milestone 6).** A reduction maps a source instance to placements,
 glue and `out/1` facts, expanded like a composite. A test checks, for each generated source
@@ -357,12 +393,12 @@ set. Gadgets use the flattened reading (every block existential).
 | Status | JSON | Meaning |
 | --- | --- | --- |
 | Verified | `verified` | Holds for this finite object, by exhaustive search, relative to the encoding and the solver |
-| Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but some children are unimplemented stubs whose contracts were taken on trust (milestone 5) |
+| Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but the contracts of some stubs were taken on trust: they are unimplemented, or their `implement` check is not Verified |
 | Refuted | `refuted` | A counterexample was found and is shown |
 | Tested | `tested` | No counterexample among the instances tried; evidence, not proof (milestone 6) |
 | Stale | `stale` | An input changed since the last run: the fingerprint no longer matches |
 | Unknown | `unknown` | A timeout or resource limit was reached |
-| ok | `ok` | A gadget’s relation was computed |
+| ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
 | not checked | `not-checked` | The check arrives in a later milestone |
@@ -392,12 +428,26 @@ If the relation exceeds the table limit, every query falls back to a solver call
 solver-call limit gives Unknown. A limit never gives Verified.
 
 **Contracts.** Compute R (gadget plus `assuming`) and S (`spec` plus `assuming`, or the table
-rows filtered through `assuming` by clingo), and compare as sets.
+rows filtered through `assuming` by clingo), and compare as sets. For a composite, R is the
+relation that stands in for it (abstract, or concrete in mode `concrete`), with `assuming`
+applied to the generated program; for a stub, its contract with both `assuming` blocks.
+
+**Composites.** Ground `parts` (one clingo call unless it holds only ground facts), then each
+side by its mode: the abstract side needs each child's relation (recursively) and, if the
+composite has own facts, the relation of `self`; the concrete side needs each child's ground
+facts. Properties of a composite in mode `both` are evaluated on each side and report a binding
+per side (`side`: `abstract` or `concrete`); the status combines them. On the abstract side and
+on stubs every query must consist of interface atoms only and is answered from the table;
+otherwise the result is an error, which in mode `both` becomes `not-checked` on the abstract
+side and leaves the verdict to the concrete side. A witness of a composite row is computed on
+the flattened program, over flattened element names.
 
 **Fingerprints and caching.** Every check has a fingerprint: SHA-256 over the assembled programs
 (comments inside clingo bodies included), constants, solve options, formula (whitespace and
 comments normalised), witness signature, limits and engine version. Source positions are not
-included. Only definite results (`ok`, `verified`, `refuted`) are cached. A result whose
+included. Checks on composites and stubs, and `implement` checks, fingerprint instead the text
+of every block they depend on: the problem, the gadgets a composite places (every gadget of the
+problem if a `place` has a variable gadget name), and a stub's contracts and implementation. Only definite results (`ok`, `verified`, `refuted`) are cached. A result whose
 fingerprint differs from the current one is Stale.
 
 **Live checking in the app.** After an edit and a 300 ms pause, the active gadget's relation,
@@ -802,7 +852,167 @@ gadgetlab --version
               "columns",
               "rows",
               "table"
-            ]
+            ],
+            "description": "Gadgets: the relation. Composites: the one that stands for them as a child (abstract, or concrete in mode concrete). Stubs: their exact contract"
+          },
+          "sides": {
+            "type": "object",
+            "properties": {
+              "abstract": {
+                "type": "object",
+                "properties": {
+                  "ports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "state",
+                            "summary"
+                          ]
+                        },
+                        "key": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "key"
+                      ]
+                    }
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "Each interface state as its atoms, in term order"
+                  },
+                  "table": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "description": "The same states, one cell (list of values) per column"
+                  }
+                },
+                "required": [
+                  "ports",
+                  "columns",
+                  "rows",
+                  "table"
+                ]
+              },
+              "concrete": {
+                "type": "object",
+                "properties": {
+                  "ports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "state",
+                            "summary"
+                          ]
+                        },
+                        "key": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "key"
+                      ]
+                    }
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "Each interface state as its atoms, in term order"
+                  },
+                  "table": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "description": "The same states, one cell (list of values) per column"
+                  }
+                },
+                "required": [
+                  "ports",
+                  "columns",
+                  "rows",
+                  "table"
+                ]
+              }
+            },
+            "required": [],
+            "description": "Composites: the relation of each side that was computed"
+          },
+          "refinement": {
+            "type": "object",
+            "properties": {
+              "onlyAbstract": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "onlyConcrete": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "required": [
+              "onlyAbstract",
+              "onlyConcrete"
+            ],
+            "description": "Composites in mode both: the rows that differ between the sides"
           },
           "bindings": {
             "type": "array",
@@ -814,6 +1024,15 @@ gadgetlab --version
                   "additionalProperties": {
                     "type": "number"
                   }
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "abstract",
+                    "concrete",
+                    "contract"
+                  ],
+                  "description": "Composites and stubs: the side this result is about"
                 },
                 "status": {
                   "type": "string",
@@ -927,7 +1146,7 @@ gadgetlab --version
                 "timeMs"
               ]
             },
-            "description": "Properties: one entry per parameter binding"
+            "description": "Properties: one entry per parameter binding (and per side, for composites in mode both)"
           },
           "contract": {
             "type": "object",
@@ -979,7 +1198,7 @@ gadgetlab --version
             "required": [
               "mode"
             ],
-            "description": "Contracts: the mode and the rows that differ"
+            "description": "Contracts and implement statements: the mode and the rows that differ"
           }
         },
         "required": [
@@ -1257,7 +1476,15 @@ variable is true iff its `pos` vertex has the colour of `u0`.
 - **Fragment encodings for global constraints.** A budget, connectivity or capacity constraint
   only makes sense on a whole instance; put the local part of the encoding in `fragment`.
 - **Summaries and combine rules for costs.** Expose a cost as `summary(cost, K)` in `observe`,
-  and add children's costs in the composite's `combine` (milestone 5).
+  and add children's costs in the composite's `combine`:
+  `summary(cost,K) :- K = #sum { C,I : child(I,summary(cost,C)) }.` Elements that become
+  internal when ports are glued may count in the flattened `observe` but in no child's summary;
+  add them in `combine` from the glued ports' states, or the refinement check fails.
+- **Own facts of a composite.** Repeat the palette triangle in the composite's `facts` when they
+  mention palette ports: `self` is checked on its own. When they mention ports of stubs, also
+  write the element kinds, such as `node(at(o2,out)).`
+- **Top-down design.** Declare stubs with exact contracts, compose them, check the composite
+  (Verified, assuming stubs), then implement each stub and add `implement`.
 - **Symmetry breaking in test generators** is ordinary ASP in `instances` (milestone 6).
 - **Rules in `facts`.** `node(v(1..n)).` and `edge(v(I),v(I+1)) :- I = 1..n-1.` are legal and
   good for regular structures. On the canvas such facts are read-only until they are
@@ -1279,8 +1506,11 @@ Common mistakes and their symptoms:
 | A clingo "unsafe variable" error | A rule in `facts` or `observe` with a variable not bound in the body |
 | An unbound-variable error in a property | A formula variable used outside its quantifier |
 | `unknown` with "more than … rows" | The relation exceeds the table limit; restrict with `assuming` |
+| A composite's abstract relation is empty | The own facts mention ports whose states `self` cannot define (a missing palette triangle, or a stub port without its kind fact) |
+| Refinement fails on `summary` rows | `combine` and `observe` compute the summary differently |
+| L06 on `parts` at ground time | The `parts` rules have no or several answer sets |
 
 ## 12. Version stamp
 
 GadgetLab 0.0.0, project format 1, clingo-wasm 0.6.0 bundling clingo 5.8.1. This reference
-describes the build of milestone 4.
+describes the build of milestone 5.

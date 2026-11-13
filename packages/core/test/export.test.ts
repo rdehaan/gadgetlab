@@ -56,6 +56,8 @@ async function exported(p: Project, name: string) {
   return exportCheck(p, name, engine);
 }
 
+const STUBS = readFileSync(new URL('fixtures/stub_workflow.gdg', import.meta.url), 'utf8');
+
 describe('check export', () => {
   it('writes one file per solver call, with the command and expected outcome', async () => {
     const { object, files } = await exported(example('sat3_to_col3'), 'or2_iff');
@@ -99,7 +101,7 @@ describe('check export', () => {
   });
 
   it('refuses objects without solver calls', async () => {
-    await expect(exported(example('sat3_to_col3'), 'clause3')).rejects.toThrow(
+    await expect(exported(example('sat3_to_col3'), 'small')).rejects.toThrow(
       /nothing to export: not checked/,
     );
   });
@@ -115,6 +117,11 @@ describe('check export', () => {
       [example('sat3_to_col3'), 'or2_iff'],
       [example('sat3_to_col3'), 'or2_spec'],
       [parseProject(FIXTURE), 'or2_functional'],
+      // milestone 5: abstract and flattened programs, stubs and implement
+      [example('sat3_to_col3'), 'clause3'],
+      [example('sat3_to_col3'), 'clause3_iff'],
+      [parseProject(STUBS), 'clause3s_iff'],
+      [parseProject(STUBS), 'or2s by or2'],
       [
         parseProject(
           COL3 +
@@ -134,6 +141,6 @@ describe('check export', () => {
         n++;
       }
     }
-    expect(n).toBeGreaterThan(10);
+    expect(n).toBeGreaterThan(20);
   });
 });

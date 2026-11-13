@@ -178,8 +178,9 @@ must compare:
 | `sound` | R ⊆ S | rows realisable but not allowed (in R only) |
 | `complete` | R ⊇ S | rows allowed but not realisable (in S only) |
 
-Contracts are checked at the gadget's default parameter values. Contracts on stubs and
-composites are checked from milestone 5.
+Contracts are checked at the gadget's default parameter values. On a composite, a contract is
+checked against the relation that stands for it as a child; the exact contract of a stub defines
+the stub instead (see [Composites and stubs](#composites-and-stubs)).
 
 ## Statuses
 
@@ -188,12 +189,12 @@ composites are checked from milestone 5.
 | Status | JSON | Meaning |
 | --- | --- | --- |
 | Verified | `verified` | Holds for this finite object, by exhaustive search, relative to the encoding and the solver |
-| Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but some children are unimplemented stubs whose contracts were taken on trust (milestone 5) |
+| Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but the contracts of some stubs were taken on trust: they are unimplemented, or their `implement` check is not Verified |
 | Refuted | `refuted` | A counterexample was found and is shown |
 | Tested | `tested` | No counterexample among the instances tried; evidence, not proof (milestone 6) |
 | Stale | `stale` | An input changed since the last run: the fingerprint no longer matches |
 | Unknown | `unknown` | A timeout or resource limit was reached |
-| ok | `ok` | A gadget’s relation was computed |
+| ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
 | not checked | `not-checked` | The check arrives in a later milestone |
@@ -201,7 +202,20 @@ composites are checked from milestone 5.
 
 Every result carries a fingerprint: a SHA-256 hash of the assembled programs, constants, solve
 options, formula or contract mode, limits and clingo version. An unchanged check is not re-run,
-and a result whose fingerprint no longer matches is Stale.
+and a result whose fingerprint no longer matches is Stale. A check on a composite or a stub
+cannot know its programs before it has ground the parts and the children, so its fingerprint
+covers the text of every block it depends on instead.
+
+## Composites and stubs
+
+A property of a composite in mode `both` is checked on the abstract and on the concrete
+relation, and shows a result per side. On the abstract side, and on a stub, only queries over
+interface atoms can be answered; a query that mentions witness atoms or facts is an error there,
+and in mode `both` it is left to the concrete side. A contract is checked against the relation
+that stands for its gadget: a composite's abstract relation, or its concrete one in `mode
+concrete.`. A result that used the contract of a stub that is not implemented, or whose
+`implement` check is not Verified, is **Verified, assuming stubs**, with the list. See
+[Composing gadgets and using stubs](compose.md).
 
 ## In the workbench
 

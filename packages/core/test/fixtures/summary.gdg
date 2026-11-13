@@ -1,0 +1,55 @@
+gadgetlab 1
+
+% Summaries and combine rules (spec §5, "Observe and combine"): a cost that
+% observe computes on the flattened witness and combine computes from the
+% children. The refinement check confirms that the two agree.
+
+problem vc {
+  instance { node(elem). edge(elem, elem). }
+  witness  { in(elem). }
+  encoding {
+    { in(X) } :- node(X).
+    :- edge(X,Y), not in(X), not in(Y).
+  }
+  observe {
+    state(P,in)  :- port(P), in(P).
+    state(P,out) :- port(P), node(P), not in(P).
+    summary(cost,K) :- K = #count { X : in(X), not port(X) }.
+  }
+}
+
+% a path a - m - b; only m counts
+gadget seg : vc {
+  ports { a. b. }
+  facts { node(a;m;b). edge(a,m). edge(m,b). }
+}
+
+% two segments; the glued middle element is internal here, so it counts
+gadget two : vc composite {
+  ports { a. c. }
+  parts {
+    place(seg, x). place(seg, y).
+    glue((x,b), (y,a)).
+    expose((x,a), a). expose((y,b), c).
+  }
+  combine {
+    summary(cost,K) :- K = #sum { C,I : child(I,summary(cost,C)) ; 1,mid : child(x,state(b,in)) }.
+  }
+}
+
+% the same, forgetting the glued element in the cost
+gadget two_wrong : vc composite {
+  ports { a. c. }
+  parts {
+    place(seg, x). place(seg, y).
+    glue((x,b), (y,a)).
+    expose((x,a), a). expose((y,b), c).
+  }
+  combine {
+    summary(cost,K) :- K = #sum { C,I : child(I,summary(cost,C)) }.
+  }
+}
+
+property two_cost on two {
+  forall K in 0..3: sat(state(a,out), state(c,out), summary(cost,K)) -> K >= 2.
+}

@@ -290,13 +290,20 @@ function TreeItem({
   active: string | null;
 }) {
   const state = byName.get(item.name);
-  const selectable = item.kind !== 'implement';
+  // gadgets are dragged from the tree onto a composite's canvas to place them (spec §8)
+  const draggable = item.kind === 'gadget' || item.kind === 'composite' || item.kind === 'stub';
   return (
     <li>
       <button
         className={`wb-tree-item${active === item.name ? ' active' : ''}`}
         data-testid={`tree-${item.name}`}
-        disabled={!selectable}
+        draggable={draggable}
+        onDragStart={(e) => {
+          if (!draggable) return;
+          e.dataTransfer.setData('application/x-gadgetlab-gadget', item.name);
+          e.dataTransfer.setData('text/plain', item.name);
+          e.dataTransfer.effectAllowed = 'copy';
+        }}
         onClick={() => {
           openTab(item.name, true);
           revealBlock(item.name);

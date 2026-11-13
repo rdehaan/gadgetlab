@@ -13,6 +13,8 @@ interface Golden {
   statuses: Record<string, string>;
   /** Relation rows (atoms joined by spaces) of every gadget whose relation is computed. */
   relations: Record<string, string[]>;
+  /** For composites: the rows of each side that was computed. */
+  sides?: Record<string, Record<string, string[]>>;
 }
 
 const engine = createNodeEngine();
@@ -43,6 +45,17 @@ describe('golden examples', () => {
           .map((o) => [o.name, o.relation!.rows.map((r) => r.join(' '))]),
       );
       expect(relations).toEqual(golden.relations);
+      const sides = Object.fromEntries(
+        report.objects
+          .filter((o) => o.sides)
+          .map((o) => [
+            o.name,
+            Object.fromEntries(
+              Object.entries(o.sides!).map(([k, v]) => [k, v.rows.map((r) => r.join(' '))]),
+            ),
+          ]),
+      );
+      expect(sides).toEqual(golden.sides ?? {});
       expect(report.ok).toBe(true);
     });
   }

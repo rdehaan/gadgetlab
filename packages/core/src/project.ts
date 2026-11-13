@@ -43,7 +43,7 @@ export function buildProject(parsed: ParsedFile[], extra: ProjectDiagnostic[] = 
   const blocks: Block[] = parsed.flatMap((p) => p.blocks);
   const byName = new Map<string, Block>();
   // implement statements are named after their stub, but are not named blocks
-  for (const b of blocks) if (b.kind !== 'implement' && !byName.has(b.name)) byName.set(b.name, b);
+  for (const b of blocks) if (!byName.has(b.name)) byName.set(b.name, b);
   return {
     files: parsed.map((p) => p.file),
     blocks,

@@ -18,6 +18,7 @@ import {
   type Point,
   type PredDecl,
   type Problem,
+  type Provenance,
   type Scene,
   type SceneElement,
   type Shape,
@@ -86,6 +87,14 @@ function shapePath(shape: Shape, r: number): string {
   }
 }
 
+/** A hue per instance name, for the groups of the flattened view. */
+function groupHue(name: string): string {
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) % 9973;
+  // the golden angle spreads similar names (o1, o2, …) far apart
+  return `${Math.round((h * 137.508) % 360)}`;
+}
+
 const snapTo = (v: number, on: boolean) => (on ? Math.round(v / GRID) * GRID : Math.round(v));
 
 /** The colours explore mode shows on an element: what its value may still be. */
@@ -104,11 +113,14 @@ export function GraphCanvas({
   problem,
   facts,
   editable,
+  groups,
 }: {
   block: FactBlock;
   problem: Problem;
   facts: GroundFact[];
   editable: boolean;
+  /** For the flattened view of a composite: each element's instance path, drawn as a group colour. */
+  groups?: Map<string, Provenance>;
 }) {
   const tool = useCanvas((s) => s.tool);
   const selection = useCanvas((s) => s.selection);
@@ -739,10 +751,16 @@ export function GraphCanvas({
       ...(ov?.labels ?? []),
     ];
     const inside = el.id.length <= 4;
+    const prov = groups?.get(el.id);
+    const group = prov?.path[0];
     return (
       <g
         key={el.id}
         data-el={el.id}
+        data-group={group}
+        style={
+          group !== undefined ? ({ '--group': groupHue(group) } as React.CSSProperties) : undefined
+        }
         data-testid={`el-${el.id}`}
         data-port={el.port ? 'true' : undefined}
         data-fill={fill}
@@ -764,6 +782,14 @@ export function GraphCanvas({
           setMenu({ id: el.id, x: e.clientX - box.left, y: e.clientY - box.top });
         }}
       >
+        {prov && (
+          <title>
+            {prov.path.length
+              ? `${prov.path.join(' › ')} › ${prov.local}`
+              : `${el.id} (own element)`}
+          </title>
+        )}
+        {group !== undefined && <path className="cv-group" d={shapePath(el.shape, R + 7)} />}
         {el.port && <path className="cv-port" d={shapePath(el.shape, R + 4)} />}
         <path className="cv-shape" d={shapePath(el.shape, R)} style={fill ? { fill } : undefined} />
         {(ov?.ring || paint?.ring) && <circle className="cv-ring" r={R - 4} />}
@@ -919,14 +945,16 @@ export function GraphCanvas({
             Solve
           </button>
         )}
-        <button
-          className={exploring ? 'on' : ''}
-          onClick={() => setExploring(!exploring)}
-          data-testid="explore"
-          title="Explore: pin values and see what stays possible and what is forced"
-        >
-          Explore
-        </button>
+        {!groups && (
+          <button
+            className={exploring ? 'on' : ''}
+            onClick={() => setExploring(!exploring)}
+            data-testid="explore"
+            title="Explore: pin values and see what stays possible and what is forced"
+          >
+            Explore
+          </button>
+        )}
         <button
           className="link"
           onClick={() => openHelp('guide/canvas')}

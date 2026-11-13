@@ -44,3 +44,20 @@ the arrow keys alone.
 
 On macOS, use Cmd in place of Ctrl. Every panel can be reached with Tab; buttons and table cells
 respond to Enter and Space.
+
+## On the composite canvas
+
+Click the canvas, or reach it with Tab, to give it the keyboard.
+
+| Keys | Action |
+| --- | --- |
+| ] and [ | Select the next or the previous box |
+| Enter | Open the selected box |
+| F2 | Rename the selected instance |
+| Arrow keys | Move the selected box by one grid step |
+| Delete, Backspace | Remove the selected box, glue or exposure |
+| Escape | Clear the selection |
+| Ctrl+Z, Ctrl+Shift+Z | Undo and redo, in the one history that canvas and text share |
+
+Placing an instance and wiring two pins also work from the toolbar: **Place** with a gadget, and
+**Connect** with a pin and a pin or a port.

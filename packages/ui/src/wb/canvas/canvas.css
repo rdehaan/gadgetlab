@@ -334,3 +334,159 @@
 .cv-inspect {
   overflow-x: auto;
 }
+
+/* The canvas for composites (spec §8): boxes, pins, glue and exposures. */
+.cc {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  outline: none;
+}
+.cc:focus-visible .cc-svg {
+  box-shadow: inset 0 0 0 2px var(--accent, #2f5d8a);
+}
+.cc-svg {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: block;
+  touch-action: none;
+  user-select: none;
+}
+.cc-frame {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 4;
+}
+.cc-frame-name {
+  fill: var(--muted, #888);
+  font-size: 12px;
+}
+.cc-box rect {
+  fill: var(--panel);
+  stroke: var(--text);
+  stroke-width: 1.2;
+}
+.cc-box {
+  cursor: move;
+}
+.cc-box.stub rect {
+  stroke-dasharray: 6 4;
+}
+.cc-box.self rect {
+  stroke: var(--muted, #888);
+  stroke-dasharray: 1 3;
+  fill: var(--bg);
+}
+.cc-box.locked {
+  cursor: default;
+}
+.cc-box.selected rect {
+  stroke: var(--accent, #2f5d8a);
+  stroke-width: 2.5;
+}
+.cc-inst {
+  font-weight: 600;
+  font-size: 12px;
+  fill: var(--text);
+}
+.cc-gadget {
+  font-size: 11px;
+  fill: var(--muted, #888);
+}
+.cc-pin {
+  cursor: crosshair;
+}
+.cc-pin circle.hit {
+  fill: transparent;
+  stroke: none;
+}
+.cc-pin circle:not(.hit),
+.cc-pin rect {
+  fill: var(--bg);
+  stroke: var(--text);
+  stroke-width: 1.2;
+}
+.cc-pin.port rect {
+  fill: var(--accent, #2f5d8a);
+  stroke: var(--accent, #2f5d8a);
+}
+.cc-pin.self circle {
+  stroke: var(--muted, #888);
+  cursor: default;
+}
+.cc-pin text {
+  font-size: 10.5px;
+  fill: var(--text);
+  pointer-events: none;
+}
+.cc-pin:hover circle:not(.hit),
+.cc-pin:hover rect {
+  stroke-width: 2.5;
+}
+.cc-wire path {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.6;
+}
+.cc-wire path.hit {
+  stroke: transparent;
+  stroke-width: 10;
+  cursor: pointer;
+}
+.cc-wire.expose path:not(.hit) {
+  stroke: var(--accent, #2f5d8a);
+  stroke-dasharray: 5 3;
+}
+.cc-wire.locked path:not(.hit) {
+  opacity: 0.55;
+}
+.cc-wire.selected path:not(.hit) {
+  stroke-width: 3;
+  stroke: var(--accent, #2f5d8a);
+}
+path.cc-wire.self {
+  fill: none;
+  stroke: var(--muted, #888);
+  stroke-width: 1;
+  stroke-dasharray: 1 3;
+  pointer-events: none;
+}
+path.cc-wire.draft {
+  fill: none;
+  stroke: var(--accent, #2f5d8a);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+.cc-rename {
+  position: absolute;
+  top: 40px;
+  left: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 6px 8px;
+  border-radius: 4px;
+}
+.cc-hint {
+  margin: 0;
+  padding: 2px 8px;
+  border-top: 1px solid var(--border);
+}
+.cp-crumbs {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.cv-group {
+  fill: none;
+  stroke: hsl(var(--group) 55% 55%);
+  stroke-width: 3;
+  opacity: 0.6;
+}
+.wb-sides {
+  margin: 4px 0;
+}

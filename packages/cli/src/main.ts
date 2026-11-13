@@ -71,19 +71,25 @@ function formatProperty(o: ObjectReport): string[] {
   const stats = (b: NonNullable<ObjectReport['bindings']>[number]) =>
     `${plural(b.stats.queries, 'query', 'queries')}: ${b.stats.lookups} from the table, ${plural(b.stats.solverCalls, 'solver call')}`;
   const swept = bindings.length > 1 || Object.keys(bindings[0]?.params ?? {}).length > 0;
+  const label = (b: NonNullable<ObjectReport['bindings']>[number]) =>
+    [
+      b.side ? `${b.side} side` : '',
+      Object.entries(b.params)
+        .map(([k, v]) => `${k} = ${v}`)
+        .join(', '),
+    ]
+      .filter(Boolean)
+      .join(', ');
   const head = `property ${o.name}: ${statusLabel(o.status)}`;
   if (!swept && bindings[0]) {
     const b = bindings[0];
     out.push(`${head} (${b.message ? `${b.message}; ` : ''}${stats(b)})`);
-  } else out.push(`${head}${o.message && !swept ? ` (${o.message})` : ''}`);
+  } else out.push(`${head}${o.message ? ` (${o.message})` : ''}`);
   for (const b of bindings) {
     const indent = swept ? '    ' : '  ';
     if (swept) {
-      const params = Object.entries(b.params)
-        .map(([k, v]) => `${k} = ${v}`)
-        .join(', ');
       out.push(
-        `  ${params}: ${statusLabel(b.status)} (${b.message ? `${b.message}; ` : ''}${stats(b)})`,
+        `  ${label(b)}: ${statusLabel(b.status)} (${b.message ? `${b.message}; ` : ''}${stats(b)})`,
       );
     }
     const cex = b.counterexample;
@@ -102,7 +108,7 @@ function formatProperty(o: ObjectReport): string[] {
   return out;
 }
 
-/** A contract's result, with the rows that differ. */
+/** A contract's or an `implement` statement's result, with the rows that differ. */
 function formatContract(o: ObjectReport, ports: string[]): string[] {
   const c = o.contract!;
   const sizes =
@@ -110,7 +116,7 @@ function formatContract(o: ObjectReport, ports: string[]): string[] {
       ? `; ${plural(c.realised, 'row')} realisable, ${plural(c.allowed, 'row')} allowed`
       : '';
   const out = [
-    `contract ${o.name}: ${statusLabel(o.status)} (${c.mode}${sizes}${o.message ? `; ${o.message}` : ''})`,
+    `${o.kind} ${o.name}: ${statusLabel(o.status)} (${c.mode}${sizes}${o.message ? `; ${o.message}` : ''})`,
   ];
   const show = (title: string, rows: string[][]) => {
     if (!rows.length) return;
@@ -124,24 +130,57 @@ function formatContract(o: ObjectReport, ports: string[]): string[] {
   return out;
 }
 
+/** A composite: its status, the relation of each side, and the rows that differ. */
+function formatComposite(o: ObjectReport): string[] {
+  const out = [
+    `composite ${o.name}: ${statusLabel(o.status)}${o.message ? ` (${o.message})` : ''}`,
+  ];
+  const sides = Object.entries(o.sides ?? {});
+  for (const [side, rel] of sides)
+    out.push(`  ${side} relation: ${plural(rel.rows.length, 'row')}`);
+  const ref = o.refinement;
+  if (ref && (ref.onlyAbstract.length || ref.onlyConcrete.length)) {
+    const ports = o.relation?.ports ?? sides[0]?.[1].ports ?? [];
+    for (const [title, rows] of [
+      ['only in the abstract relation', ref.onlyAbstract],
+      ['only in the concrete relation', ref.onlyConcrete],
+    ] as const) {
+      if (!rows.length) continue;
+      out.push(`  ${title}: ${plural(rows.length, 'row')}`);
+      out.push(...formatTable(relationTable({ ports, rows }), '    '));
+    }
+  } else if (o.relation && o.relation.rows.length) out.push(...formatRelation(o));
+  out.push('');
+  return out;
+}
+
 function formatText(report: CheckReport, file: string, project: Project): string {
   const out: string[] = [];
   for (const d of report.diagnostics) out.push(formatDiagnostic(d));
   if (report.diagnostics.length) out.push('');
-  const portsOf = (contract: string): string[] => {
-    const c = project.byName.get(contract);
-    const g = c && c.kind === 'contract' ? project.byName.get(c.gadget.name) : undefined;
+  const portsOf = (name: string): string[] => {
+    const c = project.byName.get(name);
+    const g =
+      c && c.kind === 'contract'
+        ? project.byName.get(c.gadget.name)
+        : c && c.kind === 'implement'
+          ? project.byName.get(c.stub.name)
+          : undefined;
     return g && g.kind === 'gadget' ? g.ports.map((p) => p.key) : [];
   };
   for (const o of report.objects) {
-    if (o.status === 'ok' && o.relation) {
+    if (o.kind === 'composite' && (o.sides || o.relation)) {
+      out.push(...formatComposite(o));
+    } else if (o.status === 'ok' && o.relation) {
       const n = o.relation.rows.length;
-      out.push(`gadget ${o.name}: relation with ${n} row${n === 1 ? '' : 's'}`);
+      out.push(
+        `${o.kind} ${o.name}: relation with ${n} row${n === 1 ? '' : 's'}${o.kind === 'stub' ? ' (its exact contract)' : ''}`,
+      );
       if (n > 0) out.push(...formatRelation(o));
       out.push('');
     } else if (o.kind === 'property' && o.bindings) {
       out.push(...formatProperty(o));
-    } else if (o.kind === 'contract' && o.contract) {
+    } else if ((o.kind === 'contract' || o.kind === 'implement') && o.contract) {
       out.push(...formatContract(o, portsOf(o.name)));
     } else {
       out.push(
@@ -156,6 +195,10 @@ function formatText(report: CheckReport, file: string, project: Project): string
     `${file}: ${report.ok ? 'ok' : 'FAILED'} (${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'})`,
   );
   return out.join('\n');
+}
+
+function relationJson(r: NonNullable<ObjectReport['relation']>) {
+  return { ports: r.ports, columns: r.columns, rows: r.rows, table: r.cells };
 }
 
 function toJson(report: CheckReport, project: Project) {
@@ -183,16 +226,15 @@ function toJson(report: CheckReport, project: Project) {
           }
         : {}),
       ...(o.contract ? { contract: o.contract } : {}),
-      ...(o.relation
+      ...(o.relation ? { relation: relationJson(o.relation) } : {}),
+      ...(o.sides
         ? {
-            relation: {
-              ports: o.relation.ports,
-              columns: o.relation.columns,
-              rows: o.relation.rows,
-              table: o.relation.cells,
-            },
+            sides: Object.fromEntries(
+              Object.entries(o.sides).map(([k, v]) => [k, relationJson(v)]),
+            ),
           }
         : {}),
+      ...(o.refinement ? { refinement: o.refinement } : {}),
     })),
   };
 }

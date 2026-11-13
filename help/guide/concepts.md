@@ -41,12 +41,12 @@ encoding and the solver.
 | Status | JSON | Meaning |
 | --- | --- | --- |
 | Verified | `verified` | Holds for this finite object, by exhaustive search, relative to the encoding and the solver |
-| Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but some children are unimplemented stubs whose contracts were taken on trust (milestone 5) |
+| Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but the contracts of some stubs were taken on trust: they are unimplemented, or their `implement` check is not Verified |
 | Refuted | `refuted` | A counterexample was found and is shown |
 | Tested | `tested` | No counterexample among the instances tried; evidence, not proof (milestone 6) |
 | Stale | `stale` | An input changed since the last run: the fingerprint no longer matches |
 | Unknown | `unknown` | A timeout or resource limit was reached |
-| ok | `ok` | A gadget’s relation was computed |
+| ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
 | not checked | `not-checked` | The check arrives in a later milestone |
@@ -60,7 +60,14 @@ the clingo version. When you edit the text, each result whose fingerprint change
 **Stale**. Results whose inputs did not change stay valid, and an unchanged check is never run
 twice: results are cached in the browser by fingerprint.
 
+## Composition
+
+A composite gadget is built from instances of other gadgets. It has two semantics: the
+**concrete** one flattens everything into one fact set, and the **abstract** one joins the
+children's relations. The **refinement check** compares them. A **stub** stands in for a gadget
+that is not built yet, by its exact contract. See [Composing gadgets and using stubs](compose.md).
+
 ## Later milestones
 
-Composites, stubs and `implement` (milestone 5), reductions and tests (milestone 6), and
-quantified problems (milestone 7) already parse and lint. Their checks show as "not checked".
+Reductions and tests (milestone 6), and quantified problems (milestone 7) already parse and
+lint. Their checks show as "not checked".

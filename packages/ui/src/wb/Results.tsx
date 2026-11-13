@@ -18,8 +18,9 @@ import {
   type ObjectReport,
   type ObjectState,
   type RelationTable,
+  statusLabel,
 } from '@gadgetlab/core';
-import { paintAtoms, paintRow, stepWitness, useCanvas } from './canvas/state';
+import { paintAtoms, paintRow, setCompMode, stepWitness, useCanvas } from './canvas/state';
 import { CodeView } from './CodeView';
 import { StatusBadge } from './StatusBadge';
 import {
@@ -51,14 +52,28 @@ export function Results() {
         another object.
       </p>
     );
-  } else if (g && g.variant === 'concrete') {
+  } else if (b.kind === 'implement') {
+    body = <ImplementPanel state={byName.get(b.name)} name={b.name} />;
+  } else if (g) {
     const claims = project.blocks.filter(
-      (x) => (x.kind === 'property' || x.kind === 'contract') && x.gadget.name === g.name,
+      (x) =>
+        ((x.kind === 'property' || x.kind === 'contract') && x.gadget.name === g.name) ||
+        (x.kind === 'implement' && x.stub.name === g.name),
     );
+    const st = byName.get(g.name);
     body = (
       <>
-        <GadgetHeader state={byName.get(g.name)} name={g.name} />
-        <RelationPanel state={byName.get(g.name)} gadget={g.name} />
+        <GadgetHeader state={st} name={g.name} kind={st?.kind ?? g.variant} />
+        {g.variant === 'composite' ? (
+          <CompositeRelations state={st} gadget={g.name} />
+        ) : (
+          <RelationPanel
+            state={st}
+            gadget={g.name}
+            paintable={g.variant === 'concrete'}
+            freezable={g.variant === 'concrete'}
+          />
+        )}
         <section className="wb-section" aria-label="Properties and contracts">
           <h3>
             Properties and contracts <HelpIcon page="guide/properties" />
@@ -126,20 +141,211 @@ function HelpIcon({ page }: { page: string }) {
   );
 }
 
-function GadgetHeader({ state, name }: { state: ObjectState | undefined; name: string }) {
+function GadgetHeader({
+  state,
+  name,
+  kind,
+}: {
+  state: ObjectState | undefined;
+  name: string;
+  kind: string;
+}) {
   return (
-    <h2 className="wb-results-title">
-      {name} <span className="muted small">gadget</span> {state && <StatusBadge state={state} />}
-    </h2>
+    <>
+      <h2 className="wb-results-title">
+        {name} <span className="muted small">{kind === 'concrete' ? 'gadget' : kind}</span>{' '}
+        {state && <StatusBadge state={state} />}
+      </h2>
+      {state?.current && state.report?.message && kind !== 'gadget' && (
+        <p className="small" data-testid="gadget-message">
+          {state.report.message}
+        </p>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Composites: the relation of each side, and the refinement check (spec §5)
+
+function CompositeRelations({ state, gadget }: { state: ObjectState | undefined; gadget: string }) {
+  const sides = state?.report?.sides ?? {};
+  const names = (['abstract', 'concrete'] as const).filter((k) => sides[k]);
+  const [side, setSide] = useState<'abstract' | 'concrete' | null>(null);
+  const shown = side && sides[side] ? side : (names[0] ?? null);
+  const ref = state?.report?.refinement;
+  return (
+    <>
+      {names.length > 0 && (
+        <div className="cp-switch wb-sides" role="tablist" aria-label="Side">
+          {names.map((k) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={shown === k}
+              className={shown === k ? 'on' : ''}
+              onClick={() => setSide(k)}
+              data-testid={`side-${k}`}
+            >
+              {k === 'abstract' ? 'Abstract' : 'Concrete'} ({sides[k]!.rows.length})
+            </button>
+          ))}
+        </div>
+      )}
+      <RelationPanel
+        key={shown ?? 'none'}
+        state={state}
+        gadget={gadget}
+        side={shown ?? undefined}
+        paintable={shown === 'concrete'}
+        freezable
+      />
+      {ref && (ref.onlyAbstract.length > 0 || ref.onlyConcrete.length > 0) && (
+        <section className="wb-section" aria-label="Refinement" data-testid="refinement">
+          <h3>
+            Refinement <HelpIcon page="guide/compose" />
+          </h3>
+          <p className="small">
+            The abstract relation (from the children’s relations) and the concrete relation (from
+            the flattened facts) differ. This usually points to an interaction that the interface
+            atoms do not capture.
+          </p>
+          <div className="wb-diff">
+            <RowList
+              title="Only in the abstract relation"
+              rows={ref.onlyAbstract}
+              testid="only-abstract"
+            />
+            <RowList
+              title="Only in the concrete relation"
+              rows={ref.onlyConcrete}
+              testid="only-concrete"
+              paint={gadget}
+            />
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+function RowList({
+  title,
+  rows,
+  testid,
+  paint,
+}: {
+  title: string;
+  rows: string[][];
+  testid: string;
+  /** Rows realised by the flattened facts can be painted on this composite. */
+  paint?: string;
+}) {
+  return (
+    <div className="wb-diff-col" data-testid={testid}>
+      <h4>
+        {title} ({rows.length})
+      </h4>
+      {rows.length === 0 ? (
+        <p className="muted small">none</p>
+      ) : (
+        <ul>
+          {rows.map((r, k) => (
+            <li key={k}>
+              {paint && (
+                <button
+                  className="wb-cell wb-paint"
+                  title="Paint a witness of this state on the flattened view"
+                  aria-label="Paint a witness of this state"
+                  onClick={() => {
+                    openTab(paint);
+                    setCompMode('flat');
+                    void paintRow(paint, r);
+                  }}
+                >
+                  ◉
+                </button>
+              )}{' '}
+              <code>{r.length ? r.join(' ') : 'empty'}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// implement statements (spec §5)
+
+function ImplementPanel({ state, name }: { state: ObjectState | undefined; name: string }) {
+  const r = state?.report;
+  const [showProgram, setShowProgram] = useState(false);
+  return (
+    <>
+      <h2 className="wb-results-title">
+        {name} <span className="muted small">implement</span>{' '}
+        {state && <StatusBadge state={state} />}
+      </h2>
+      <p className="small">
+        The implementation’s relation, with its ports renamed to the stub’s, must equal the stub’s
+        exact contract.
+      </p>
+      {!state?.current && <p className="muted small">{state?.note ?? 'Not run yet.'}</p>}
+      {r?.message && <p className="small">{r.message}</p>}
+      {r?.contract && (
+        <div>
+          <p className="muted small">
+            {r.contract.realised !== undefined ? `${r.contract.realised} realised` : ''}
+            {r.contract.allowed !== undefined ? ` · ${r.contract.allowed} allowed` : ''}
+          </p>
+          {r.contract.diff && (
+            <div className="wb-diff">
+              <RowList
+                title="Realised but not in the contract"
+                rows={r.contract.diff.notAllowed}
+                testid="diff-not-allowed"
+              />
+              <RowList
+                title="In the contract but not realised"
+                rows={r.contract.diff.notRealisable}
+                testid="diff-not-realisable"
+              />
+            </div>
+          )}
+        </div>
+      )}
+      <div className="row">
+        <button onClick={() => runChecks([name])} disabled={state?.running || state?.queued}>
+          Run
+        </button>
+        {r?.calls && <ProgramToggle report={r} open={showProgram} setOpen={setShowProgram} />}
+      </div>
+      {showProgram && r && <ProgramView report={r} />}
+    </>
   );
 }
 
 // ---------------------------------------------------------------------------
 // Relation table
 
-function RelationPanel({ state, gadget }: { state: ObjectState | undefined; gadget: string }) {
+function RelationPanel({
+  state,
+  gadget,
+  side,
+  paintable = true,
+  freezable = true,
+}: {
+  state: ObjectState | undefined;
+  gadget: string;
+  /** For composites: which side's relation to show. */
+  side?: 'abstract' | 'concrete';
+  /** Rows can be painted: a concrete gadget, or the concrete side of a composite. */
+  paintable?: boolean;
+  freezable?: boolean;
+}) {
   const report = state?.report;
-  const rel = report?.relation;
+  const rel = side ? report?.sides?.[side] : report?.relation;
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [filters, setFilters] = useState<Map<string, string>>(new Map());
   const [io, setIo] = useState(false);
@@ -311,11 +517,16 @@ function RelationPanel({ state, gadget }: { state: ObjectState | undefined; gadg
                     <button
                       className="wb-cell wb-paint"
                       data-testid={`paint-row-${k}`}
-                      disabled={stale}
-                      title="Paint a witness of this row on the canvas; the arrow keys step through further witnesses"
+                      disabled={stale || !paintable}
+                      title={
+                        paintable
+                          ? 'Paint a witness of this row on the canvas; the arrow keys step through further witnesses'
+                          : 'Witnesses exist only for concrete facts: open the concrete side'
+                      }
                       aria-label={`Paint a witness of row ${k + 1}`}
                       onClick={() => {
                         openTab(gadget);
+                        if (side === 'concrete') setCompMode('flat');
                         void paintRow(gadget, tableRowAtoms(table, view.sources[k]!));
                       }}
                       onKeyDown={(e) => {
@@ -356,13 +567,18 @@ function RelationPanel({ state, gadget }: { state: ObjectState | undefined; gadg
         )}
       </div>
       <div className="row">
-        <button
-          onClick={() => freeze(gadget, report)}
-          disabled={stale || !report}
-          data-testid="freeze"
-        >
-          Freeze as contract
-        </button>
+        {freezable && (
+          <button
+            onClick={() => freeze(gadget, report)}
+            disabled={stale || !report?.relation}
+            data-testid="freeze"
+            title={
+              side ? 'Freeze the relation that stands for this composite as a contract' : undefined
+            }
+          >
+            Freeze as contract
+          </button>
+        )}
         {report?.calls && (
           <ProgramToggle report={report} open={showProgram} setOpen={setShowProgram} />
         )}
@@ -505,15 +721,17 @@ function Bindings({ bindings, gadget }: { bindings: BindingReport[]; gadget: str
   return (
     <div>
       {bindings.map((b, k) => (
-        <div key={k} className="wb-binding">
+        <div key={k} className="wb-binding" data-testid={b.side ? `binding-${b.side}` : undefined}>
           {sweep && (
             <p className="small">
+              {b.side && <strong>{b.side} side</strong>}
+              {b.side && Object.keys(b.params).length > 0 && ', '}
               <code>
                 {Object.entries(b.params)
                   .map(([p, v]) => `${p} = ${v}`)
                   .join(', ')}
               </code>
-              : {b.status}
+              : {statusLabel(b.status)}
               {b.message ? ` (${b.message})` : ''}
             </p>
           )}
@@ -566,6 +784,8 @@ function CounterexampleView({ cx, gadget }: { cx: Counterexample; gadget?: strin
                     title="Paint this witness on the canvas"
                     onClick={() => {
                       openTab(gadget);
+                      // on a composite, witnesses live in the flattened view
+                      setCompMode('flat');
                       // a table lookup gives an interface state: fetch its witnesses
                       if (q.witness!.every((a) => /^(state|summary)\(/.test(a)))
                         void paintRow(gadget, q.witness!);

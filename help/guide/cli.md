@@ -9,9 +9,10 @@ gadgetlab --version
 From the repository: `pnpm cli check examples/sat3_to_col3.gdg`.
 
 The checker loads the project and its includes, and runs the lint pass. It then computes the
-interface relation of every concrete gadget, and checks every property and contract on a concrete
-gadget. Checks added by later milestones (composites, stubs, `implement`, reductions, tests) are
-listed as "not checked".
+interface relation of every gadget, checks every property and contract, and checks every
+`implement` statement. A composite in mode `both` prints both relations and, if they differ, the
+rows only on one side. Checks added by later milestones (reductions, tests) are listed as "not
+checked".
 
 | Option | Effect |
 | --- | --- |
@@ -119,12 +120,12 @@ An abridged example:
 | Status | JSON | Meaning |
 | --- | --- | --- |
 | Verified | `verified` | Holds for this finite object, by exhaustive search, relative to the encoding and the solver |
-| Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but some children are unimplemented stubs whose contracts were taken on trust (milestone 5) |
+| Verified, assuming stubs | `verified-assuming-stubs` | As Verified, but the contracts of some stubs were taken on trust: they are unimplemented, or their `implement` check is not Verified |
 | Refuted | `refuted` | A counterexample was found and is shown |
 | Tested | `tested` | No counterexample among the instances tried; evidence, not proof (milestone 6) |
 | Stale | `stale` | An input changed since the last run: the fingerprint no longer matches |
 | Unknown | `unknown` | A timeout or resource limit was reached |
-| ok | `ok` | A gadget’s relation was computed |
+| ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
 | not checked | `not-checked` | The check arrives in a later milestone |
@@ -332,7 +333,167 @@ The full schema of the output, as JSON Schema:
               "columns",
               "rows",
               "table"
-            ]
+            ],
+            "description": "Gadgets: the relation. Composites: the one that stands for them as a child (abstract, or concrete in mode concrete). Stubs: their exact contract"
+          },
+          "sides": {
+            "type": "object",
+            "properties": {
+              "abstract": {
+                "type": "object",
+                "properties": {
+                  "ports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "state",
+                            "summary"
+                          ]
+                        },
+                        "key": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "key"
+                      ]
+                    }
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "Each interface state as its atoms, in term order"
+                  },
+                  "table": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "description": "The same states, one cell (list of values) per column"
+                  }
+                },
+                "required": [
+                  "ports",
+                  "columns",
+                  "rows",
+                  "table"
+                ]
+              },
+              "concrete": {
+                "type": "object",
+                "properties": {
+                  "ports": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "columns": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "state",
+                            "summary"
+                          ]
+                        },
+                        "key": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "key"
+                      ]
+                    }
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "description": "Each interface state as its atoms, in term order"
+                  },
+                  "table": {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "description": "The same states, one cell (list of values) per column"
+                  }
+                },
+                "required": [
+                  "ports",
+                  "columns",
+                  "rows",
+                  "table"
+                ]
+              }
+            },
+            "required": [],
+            "description": "Composites: the relation of each side that was computed"
+          },
+          "refinement": {
+            "type": "object",
+            "properties": {
+              "onlyAbstract": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "onlyConcrete": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "required": [
+              "onlyAbstract",
+              "onlyConcrete"
+            ],
+            "description": "Composites in mode both: the rows that differ between the sides"
           },
           "bindings": {
             "type": "array",
@@ -344,6 +505,15 @@ The full schema of the output, as JSON Schema:
                   "additionalProperties": {
                     "type": "number"
                   }
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "abstract",
+                    "concrete",
+                    "contract"
+                  ],
+                  "description": "Composites and stubs: the side this result is about"
                 },
                 "status": {
                   "type": "string",
@@ -457,7 +627,7 @@ The full schema of the output, as JSON Schema:
                 "timeMs"
               ]
             },
-            "description": "Properties: one entry per parameter binding"
+            "description": "Properties: one entry per parameter binding (and per side, for composites in mode both)"
           },
           "contract": {
             "type": "object",
@@ -509,7 +679,7 @@ The full schema of the output, as JSON Schema:
             "required": [
               "mode"
             ],
-            "description": "Contracts: the mode and the rows that differ"
+            "description": "Contracts and implement statements: the mode and the rows that differ"
           }
         },
         "required": [

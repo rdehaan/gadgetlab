@@ -208,14 +208,33 @@ export function assembleQuery(
 }
 
 /**
+ * The lines that turn an explicit list of interface states into a program
+ * whose projected answer sets are exactly those states: a choice of one row,
+ * `1 { gl_pick(R) : gl_row(R) } 1.`, and one rule `A :- gl_pick(k).` per
+ * atom. Constraints added after them (`assuming`) filter the rows.
+ */
+export function tableLines(rows: string[][]): string {
+  return [
+    rows.length ? `gl_row(1..${rows.length}).` : '#defined gl_row/1.',
+    '1 { gl_pick(R) : gl_row(R) } 1.',
+    ...rows.flatMap((row, k) => row.map((a) => `${a} :- gl_pick(${k + 1}).`)),
+  ].join('\n');
+}
+
+/**
  * Assembles the program whose projected answer sets are a contract's
  * allowed interface states (spec §4): sort facts, the gadget's port facts,
  * the `spec` body or the `table` rows, the `assuming` constraints, and the
- * interface projection. A table becomes a choice of exactly one row:
- * `1 { gl_pick(R) : gl_row(R) } 1.` and one rule `A :- gl_pick(k).` per
- * atom, so `assuming` filters tables through clingo as it filters specs.
+ * interface projection. A table becomes a choice of exactly one row (see
+ * `tableLines`), so `assuming` filters tables through clingo as it filters
+ * specs. `extra` adds the `assuming` of a property or contract that uses the
+ * contract as the relation of a stub.
  */
-export function assembleContract(project: Project, contract: Contract): AssembledProgram {
+export function assembleContract(
+  project: Project,
+  contract: Contract,
+  extra?: Assuming,
+): AssembledProgram {
   const gadget = getBlock(project, contract.gadget.name, 'gadget');
   if (!gadget) throw new Error(`contract \`${contract.name}\` refers to an unknown gadget`);
   const problem = getBlock(project, gadget.problem.name, 'problem');
@@ -232,17 +251,12 @@ export function assembleContract(project: Project, contract: Contract): Assemble
   );
   const spec = contract.subs.find((s) => s.name === 'spec');
   if (spec) b.sub(contract, spec);
-  else {
-    const rows = contract.table ?? [];
-    const lines = [
-      rows.length ? `gl_row(1..${rows.length}).` : '#defined gl_row/1.',
-      '1 { gl_pick(R) : gl_row(R) } 1.',
-      ...rows.flatMap((row, k) => row.map((a) => `${a} :- gl_pick(${k + 1}).`)),
-    ];
-    b.generated(`table of ${contract.name}`, lines.join('\n'), contract.name);
-  }
+  else b.generated(`table of ${contract.name}`, tableLines(contract.table ?? []), contract.name);
   const assume = contract.subs.find((s) => s.name === 'assuming');
   if (assume) b.sub(contract, assume);
+  const more =
+    extra && extra !== contract ? extra.subs.find((s) => s.name === 'assuming') : undefined;
+  if (extra && more) b.sub(extra, more);
   b.generated('interface projection', INTERFACE_SHOW);
   return b.build(Object.fromEntries(gadget.params.map((p) => [p.name, p.value])));
 }

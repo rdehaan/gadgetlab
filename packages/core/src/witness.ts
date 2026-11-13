@@ -20,6 +20,8 @@ import {
   type Project,
   type ProjectDiagnostic,
 } from './model';
+import { assembleFlattened, flatten } from './flatten';
+import { ComposeError, composeContext } from './parts';
 import { canonicalRows } from './relation';
 import { parseTerm, showTerm, TermError } from './term';
 
@@ -143,9 +145,10 @@ async function enumerate(
 }
 
 /**
- * Witnesses of one row of a concrete gadget's interface relation: answer
- * sets whose interface atoms are exactly the row's, projected onto the
- * witness signature.
+ * Witnesses of one row of a gadget's interface relation: answer sets whose
+ * interface atoms are exactly the row's, projected onto the witness
+ * signature. For a composite, the witnesses are those of its flattened facts
+ * (spec §5), over the flattened element names.
  */
 export async function rowWitnesses(
   project: Project,
@@ -155,14 +158,29 @@ export async function rowWitnesses(
   opts: WitnessOptions = {},
 ): Promise<WitnessResult> {
   const problem = problemOf(project, gadget);
-  if (!problem || gadget.variant !== 'concrete')
-    return {
-      status: 'error',
-      witnesses: [],
-      complete: false,
-      diagnostics: [],
-      message: 'not a concrete gadget',
-    };
+  const fail = (message: string, diagnostics: ProjectDiagnostic[] = []): WitnessResult => ({
+    status: 'error',
+    witnesses: [],
+    complete: false,
+    diagnostics,
+    message,
+  });
+  if (!problem || gadget.variant === 'stub')
+    return fail('a stub has no witnesses: it has no facts');
+  let base: AssembledProgram;
+  if (gadget.variant === 'composite') {
+    const ctx = composeContext(project, engine, {
+      ...(opts.signal ? { signal: opts.signal } : {}),
+      ...(opts.timeoutMs ? { limits: { explicitTimeoutMs: opts.timeoutMs } } : {}),
+    });
+    try {
+      const params = paramValues(gadget, opts.params);
+      base = assembleFlattened(ctx, gadget, await flatten(gadget, params, ctx), params);
+    } catch (e) {
+      if (!(e instanceof ComposeError)) throw e;
+      return fail(e.message, e.diagnostics);
+    }
+  } else base = assembleGadget(project, gadget);
   const atoms = row.map(groundAtom);
   const lines = [
     '#defined gl_keep/1.',
@@ -171,12 +189,7 @@ export async function rowWitnesses(
     ':- summary(K,V), not gl_keep(summary(K,V)).',
     witnessShow(problem),
   ].filter((l) => l !== '');
-  const program = extendProgram(
-    assembleGadget(project, gadget),
-    lines,
-    'row of the relation',
-    gadget.name,
-  );
+  const program = extendProgram(base, lines, 'row of the relation', gadget.name);
   return enumerate(program, gadget.name, engine, opts, paramValues(gadget, opts.params));
 }
 

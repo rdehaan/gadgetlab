@@ -3,10 +3,12 @@
 // report what later milestones add as not checked yet.
 import type { AspEngine } from '@gadgetlab/engine/api';
 import { assembleContract, assembleGadget } from './assemble';
+import { compositeRelations, representativeRelation } from './compose';
 import { checkContract, type ContractDiff } from './contract';
 import { fingerprint, type ResultCache } from './fingerprint';
 import { stripComments } from './formula';
-import { lint } from './lint';
+import { assumingMessage, checkImplement, trustedStubs } from './implement';
+import { lint, statementsOf } from './lint';
 import type { Limits } from './limits';
 import { DEFAULT_LIMITS } from './limits';
 import {
@@ -18,6 +20,7 @@ import {
   type ProjectDiagnostic,
   type Property,
 } from './model';
+import { ComposeError, composeContext, type ComposeContext } from './parts';
 import { evaluateProperty, sweepBindings, type Counterexample } from './property';
 import {
   RelationCache,
@@ -35,6 +38,8 @@ export type { ObjectStatus } from './status';
 /** The result of one parameter binding of a property. */
 export interface BindingReport {
   params: Record<string, number>;
+  /** For composites and stubs: `abstract`, `concrete` or `contract`. */
+  side?: 'abstract' | 'concrete' | 'contract';
   status: ObjectStatus;
   message?: string;
   counterexample?: Counterexample;
@@ -48,11 +53,19 @@ export interface ObjectReport {
   kind: string;
   status: ObjectStatus;
   message?: string;
-  /** For gadgets: the relation. */
+  /**
+   * For gadgets: the relation. For a composite, the one that stands for it
+   * as a child (spec §4): abstract, or concrete in mode `concrete`. For a
+   * stub, its contract.
+   */
   relation?: Relation & RelationTable;
+  /** For composites: the relation of each side that was computed. */
+  sides?: Partial<Record<'abstract' | 'concrete', Relation & RelationTable>>;
+  /** For composites in mode `both`: the rows that differ between the sides. */
+  refinement?: { onlyAbstract: string[][]; onlyConcrete: string[][] };
   /** For properties: one entry per parameter binding. */
   bindings?: BindingReport[];
-  /** For contracts: the mode and the rows that differ. */
+  /** For contracts and `implement` statements: the mode and the rows that differ. */
   contract?: { mode: Contract['mode']; diff?: ContractDiff; realised?: number; allowed?: number };
   /** The SHA-256 fingerprint of the check's inputs (spec §9). */
   fingerprint?: string;
@@ -81,9 +94,6 @@ export interface CheckOptions {
 
 /** Why an object is not checked yet: the milestone that adds its check. */
 const NOT_YET: Record<string, string> = {
-  composite: 'composites are checked from milestone 5',
-  stub: 'stubs are checked from milestone 5',
-  implement: 'implement statements are checked from milestone 5',
   reduction: 'reductions are expanded from milestone 6',
   test: 'tests run from milestone 6',
 };
@@ -92,7 +102,33 @@ export function kindOf(b: Block): string {
   return b.kind === 'gadget' && b.variant !== 'concrete' ? b.variant : b.kind;
 }
 
-/** The names a block depends on, itself included. */
+/**
+ * The gadgets a composite places. A `place` whose gadget is not a constant
+ * (written by a rule with a variable) could place any gadget of the problem,
+ * so then every gadget of the problem counts.
+ */
+export function placedGadgets(project: Project, g: Gadget): string[] {
+  const sub = g.subs.find((s) => s.name === 'parts');
+  if (!sub) return [];
+  const out = new Set<string>();
+  for (const st of statementsOf(sub)) {
+    for (const h of st.head) {
+      if (h.name !== 'place' || h.arity !== 2) continue;
+      const name = h.firstArg?.trim() ?? '';
+      if (/^[a-z][A-Za-z0-9_]*$/.test(name)) out.add(name);
+      else
+        for (const b of project.blocks)
+          if (b.kind === 'gadget' && b.problem.name === g.problem.name && b.name !== g.name)
+            out.add(b.name);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * The names a block depends on, itself included. A composite depends on the
+ * gadgets it places; a stub on its contracts and its implementation.
+ */
 export function dependencies(project: Project, name: string): Set<string> {
   const out = new Set<string>();
   const visit = (n: string) => {
@@ -102,16 +138,23 @@ export function dependencies(project: Project, name: string): Set<string> {
     if (!b) return;
     switch (b.kind) {
       case 'instance':
+        visit(b.problem.name);
+        break;
       case 'gadget':
         visit(b.problem.name);
+        if (b.variant === 'composite') for (const g of placedGadgets(project, b)) visit(g);
+        if (b.variant === 'stub')
+          for (const x of project.blocks) {
+            if (x.kind === 'contract' && x.gadget.name === b.name) visit(x.name);
+            if (x.kind === 'implement' && x.stub.name === b.name) visitImplement(x);
+          }
         break;
       case 'contract':
       case 'property':
         visit(b.gadget.name);
         break;
       case 'implement':
-        visit(b.stub.name);
-        visit(b.gadget.name);
+        visitImplement(b);
         break;
       case 'reduction':
         visit(b.source.name);
@@ -125,8 +168,31 @@ export function dependencies(project: Project, name: string): Set<string> {
         break;
     }
   };
+  const visitImplement = (b: Extract<Block, { kind: 'implement' }>) => {
+    if (out.has(b.name)) return;
+    out.add(b.name);
+    visit(b.stub.name);
+    visit(b.gadget.name);
+  };
   visit(name);
   return out;
+}
+
+/** True if a check involves composition: a composite, a stub, or `implement`. */
+export function isComposed(project: Project, b: Block): boolean {
+  if (b.kind === 'implement') return true;
+  const g = targetGadget(project, b);
+  return g !== undefined && g.variant !== 'concrete';
+}
+
+/** The text of the blocks a check depends on, by name: the input of composed fingerprints. */
+function dependencyTexts(project: Project, name: string): [string, string][] {
+  const out: [string, string][] = [];
+  const deps = dependencies(project, name);
+  for (const b of project.blocks) {
+    if (deps.has(b.name)) out.push([b.name, b.file.text.slice(b.span.start, b.span.end)]);
+  }
+  return out.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
 }
 
 /** A formula's text as clingo would read it: comments removed, whitespace collapsed. */
@@ -158,6 +224,16 @@ export async function checkFingerprint(
     },
   };
   try {
+    if (isComposed(project, block)) {
+      // the programs of composed checks need solver calls (ground parts, child
+      // relations) before they exist, so the fingerprint covers their inputs:
+      // the text of every block the check depends on
+      return await fingerprint({
+        ...common,
+        check: block.kind === 'gadget' ? block.variant : block.kind,
+        blocks: dependencyTexts(project, block.name),
+      });
+    }
     if (block.kind === 'gadget' && block.variant === 'concrete') {
       return await fingerprint({
         ...common,
@@ -238,7 +314,9 @@ export function staticReport(
   const kind = kindOf(b);
   const target = targetGadget(project, b);
   const checkable =
-    (kind === 'gadget' || b.kind === 'property' || b.kind === 'contract') && target !== undefined;
+    b.kind === 'implement' ||
+    ((b.kind === 'gadget' || b.kind === 'property' || b.kind === 'contract') &&
+      target !== undefined);
   if (!checkable) {
     return {
       name: b.name,
@@ -249,28 +327,20 @@ export function staticReport(
         : (NOT_YET[kind] ?? 'not checked'),
     };
   }
-  if (target.variant !== 'concrete') {
-    return {
-      name: b.name,
-      kind,
-      status: 'not-checked',
-      message: `${kind === 'property' ? 'properties' : `${kind}s`} of ${target.variant} gadgets are checked from milestone 5`,
-    };
-  }
-  if (
-    blocked.has(b.name) ||
-    blocked.has(target.name) ||
-    blocked.has(target.problem.name) ||
-    !getBlock(project, target.problem.name, 'problem')
-  ) {
+  const deps = isComposed(project, b)
+    ? [...dependencies(project, b.name)]
+    : [b.name, target!.name, target!.problem.name];
+  const problemName = b.kind === 'implement' ? undefined : target!.problem.name;
+  const bad = deps.find((d) => blocked.has(d));
+  if (bad !== undefined || (problemName && !getBlock(project, problemName, 'problem'))) {
     return {
       name: b.name,
       kind,
       status: 'blocked',
       message:
         b === target
-          ? 'not computed: fix the errors in this gadget or its problem first'
-          : 'not checked: fix the errors in this block, its gadget or its problem first',
+          ? `not computed: fix the errors in ${bad && bad !== b.name ? `\`${bad}\`` : 'this gadget or its problem'} first`
+          : `not checked: fix the errors in ${bad && bad !== b.name ? `\`${bad}\`` : 'this block, its gadget or its problem'} first`,
     };
   }
   return undefined;
@@ -281,6 +351,8 @@ export interface CheckObjectOptions extends Omit<CheckOptions, 'only'> {
   blocked?: Set<string>;
   /** Relations shared between the checks of one run. */
   relations?: RelationCache;
+  /** Ground parts, flattenings and implement checks shared between the checks of one run. */
+  compose?: ComposeContext;
 }
 
 /** Only definite results are worth keeping in a result cache. */
@@ -304,11 +376,11 @@ export async function checkObject(
   const signal = opts.signal ? { signal: opts.signal } : {};
   const fixed = staticReport(project, b, blocked);
   if (fixed) return { object: fixed, diagnostics: [] };
-  const target = targetGadget(project, b)!;
   const fp = await checkFingerprint(project, b, engine.version, limits);
   const hit = fp !== undefined ? await opts.cache?.get(fp) : undefined;
   if (hit) return { object: { ...hit, name: b.name, cached: true }, diagnostics: [] };
-  const report = await runCheck(project, b, target, engine, limits, relations, signal);
+  const ctx = opts.compose ?? composeContext(project, engine, { limits, relations, ...signal });
+  const report = await runCheck(project, b, engine, limits, relations, signal, ctx);
   const object: ObjectReport = { ...report.object, ...(fp ? { fingerprint: fp } : {}) };
   if (fp && opts.cache && isDefinite(object.status)) await opts.cache.set(fp, object);
   return { object, diagnostics: report.diagnostics };
@@ -322,10 +394,15 @@ export async function checkProject(
 ): Promise<CheckReport> {
   const { diagnostics, blocked } = projectDiagnostics(project, opts.only);
   const relations = new RelationCache();
+  const compose = composeContext(project, engine, {
+    ...(opts.limits ? { limits: opts.limits } : {}),
+    relations,
+    ...(opts.signal ? { signal: opts.signal } : {}),
+  });
   const objects: ObjectReport[] = [];
   for (const b of reportedBlocks(project)) {
     if (opts.only !== undefined && b.name !== opts.only) continue;
-    const r = await checkObject(project, b, engine, { ...opts, blocked, relations });
+    const r = await checkObject(project, b, engine, { ...opts, blocked, relations, compose });
     diagnostics.push(...r.diagnostics);
     objects.push(r.object);
   }
@@ -347,15 +424,20 @@ export function dedupe(diags: ProjectDiagnostic[]): ProjectDiagnostic[] {
 async function runCheck(
   project: Project,
   b: Block,
-  gadget: Gadget,
   engine: AspEngine,
   limits: Limits,
   relations: RelationCache,
   signal: { signal?: AbortSignal },
+  ctx: ComposeContext,
 ): Promise<{ object: ObjectReport; diagnostics: ProjectDiagnostic[] }> {
   const kind = kindOf(b);
   if (b.kind === 'property') {
-    const r = await evaluateProperty(project, b, engine, { limits, relations, ...signal });
+    const r = await evaluateProperty(project, b, engine, {
+      limits,
+      relations,
+      compose: ctx,
+      ...signal,
+    });
     return {
       diagnostics: r.diagnostics,
       object: {
@@ -370,7 +452,12 @@ async function runCheck(
     };
   }
   if (b.kind === 'contract') {
-    const r = await checkContract(project, b, engine, { limits, relations, ...signal });
+    const r = await checkContract(project, b, engine, {
+      limits,
+      relations,
+      compose: ctx,
+      ...signal,
+    });
     return {
       diagnostics: r.diagnostics,
       object: {
@@ -389,9 +476,97 @@ async function runCheck(
       },
     };
   }
+  if (b.kind === 'implement') {
+    const r = await checkImplement(b, ctx);
+    let status: ObjectStatus = r.status;
+    let message = r.message;
+    if (status === 'verified' && r.stubs.length) {
+      const trusted = await trustedStubs(r.stubs, ctx);
+      if (trusted.length) {
+        status = 'verified-assuming-stubs';
+        message = assumingMessage(trusted, ctx);
+      }
+    }
+    return {
+      diagnostics: r.diagnostics,
+      object: {
+        name: b.name,
+        kind,
+        status,
+        ...(message ? { message } : {}),
+        contract: {
+          mode: 'exact',
+          ...(r.diff ? { diff: r.diff } : {}),
+          ...(r.realised ? { realised: r.realised.rows.length } : {}),
+          ...(r.allowed ? { allowed: r.allowed.rows.length } : {}),
+        },
+        calls: r.calls,
+        timeMs: r.timeMs,
+      },
+    };
+  }
+  const gadget = b as Gadget;
+  if (gadget.variant === 'composite') {
+    const r = await compositeRelations(gadget, ctx);
+    const table = (rel: Relation) => ({ ...rel, ...relationTable(rel) });
+    const sides: ObjectReport['sides'] = {};
+    if (r.relations.abstract) sides.abstract = table(r.relations.abstract);
+    if (r.relations.concrete) sides.concrete = table(r.relations.concrete);
+    return {
+      diagnostics: r.diagnostics,
+      object: {
+        name: b.name,
+        kind,
+        status: r.status,
+        ...(r.message ? { message: r.message } : {}),
+        ...(r.relation ? { relation: table(r.relation) } : {}),
+        sides,
+        ...(r.refinement ? { refinement: r.refinement } : {}),
+        calls: r.calls,
+        timeMs: r.timeMs,
+      },
+    };
+  }
+  if (gadget.variant === 'stub') {
+    const started = performance.now();
+    try {
+      const rep = await representativeRelation(gadget, {}, ctx);
+      return {
+        diagnostics: rep.result.diagnostics,
+        object: {
+          name: b.name,
+          kind,
+          status: 'ok',
+          message: 'the relation of its exact contract',
+          relation: { ...rep.relation, ...relationTable(rep.relation) },
+          calls: [
+            relationCall(
+              'contract relation',
+              rep.side.program,
+              rep.result,
+              relOptsOf(limits, signal),
+            ),
+          ],
+          timeMs: performance.now() - started,
+        },
+      };
+    } catch (e) {
+      if (!(e instanceof ComposeError)) throw e;
+      return {
+        diagnostics: e.diagnostics,
+        object: {
+          name: b.name,
+          kind,
+          status: e.status,
+          message: e.message,
+          timeMs: performance.now() - started,
+        },
+      };
+    }
+  }
   // a concrete gadget: its relation
   const program = assembleGadget(project, gadget);
-  const relOpts = { rowLimit: limits.tableRows, timeoutMs: limits.explicitTimeoutMs, ...signal };
+  const relOpts = relOptsOf(limits, signal);
   const ports = gadget.ports.map((p) => p.key);
   const r = await relations.get(program, ports, gadget.name, engine, relOpts);
   return {
@@ -406,4 +581,8 @@ async function runCheck(
       timeMs: r.timeMs,
     },
   };
+}
+
+function relOptsOf(limits: Limits, signal: { signal?: AbortSignal }) {
+  return { rowLimit: limits.tableRows, timeoutMs: limits.explicitTimeoutMs, ...signal };
 }

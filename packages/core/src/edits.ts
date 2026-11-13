@@ -113,6 +113,8 @@ class Draft {
     private readonly fileName: string,
     private readonly blockName: string,
     private readonly givenProblem?: Problem,
+    /** Edit the `parts`, `ports` and `layout` of a composite instead of a fact block. */
+    private readonly composite = false,
   ) {
     this.text = text;
   }
@@ -121,8 +123,15 @@ class Draft {
     if (!this.cached) {
       const project = parseProject(this.text, this.fileName);
       const b = project.byName.get(this.blockName);
-      if (!b || !isFactBlock(b))
-        throw new EditError(`\`${this.blockName}\` is not a concrete gadget or an instance`);
+      const ok = this.composite
+        ? b?.kind === 'gadget' && b.variant === 'composite'
+        : isFactBlock(b);
+      if (!b || !ok || (b.kind !== 'gadget' && b.kind !== 'instance'))
+        throw new EditError(
+          this.composite
+            ? `\`${this.blockName}\` is not a composite`
+            : `\`${this.blockName}\` is not a concrete gadget or an instance`,
+        );
       const own = project.byName.get(b.problem.name);
       this.cached = { block: b, ...(own?.kind === 'problem' ? { own } : {}) };
     }
@@ -614,6 +623,193 @@ export function editBlock(
   const d = new Draft(original, fileName, blockName, opts.problem);
   if (d.block.readOnly) throw new EditError(`\`${blockName}\` comes from an included file`);
   for (const op of ops) run(d, op);
+  const change = diffText(original, d.text);
+  return { text: d.text, ...(change ? { change } : {}) };
+}
+
+// ------------------------------------------------------------------ composites
+
+/** A port of a placed instance, as written: `(I, P)`. */
+export type PartsPort = [inst: string, port: string];
+
+/**
+ * Edit operations of the composite canvas (spec §8, "Canvas for
+ * composites"). They write only to `parts`, `ports` and `layout`, by the same
+ * rules as the edits of fact blocks: ground facts are added and removed one
+ * statement at a time, and atoms produced by rules are never touched.
+ */
+export type PartsOp =
+  /** Place an instance of a gadget; `inst` defaults to a fresh name from the gadget's first letter. */
+  | { op: 'place'; gadget: string; inst?: string; at?: { x: number; y: number } }
+  /** Remove an instance with its glue, exposures, parameters and position. */
+  | { op: 'removeInstance'; inst: string }
+  | { op: 'glue'; a: PartsPort; b: PartsPort }
+  | { op: 'unglue'; a: PartsPort; b: PartsPort }
+  /** Expose a child port as a port of the composite; the port is declared if it is new. */
+  | { op: 'expose'; from: PartsPort; to: string }
+  | { op: 'unexpose'; from: PartsPort; to: string }
+  /** Rename an instance in `parts`, in `at(I, P)` terms of `facts`, and in `layout`. */
+  | { op: 'renameInstance'; from: string; to: string }
+  /** Set box positions in `layout`. */
+  | { op: 'move'; positions: { element: string; x: number; y: number }[] };
+
+const pair = (r: PartsPort) =>
+  `(${showTerm(term(r[0], 'instance name'))},${showTerm(term(r[1], 'port name'))})`;
+
+/** The instance names of the ground `place` facts and rule-free statements of `parts`. */
+function placedNames(d: Draft): Set<string> {
+  const out = new Set<string>();
+  for (const fs of factStatements(d, 'parts')?.list ?? [])
+    for (const k of fs.keys) {
+      const a = parseTerm(k);
+      if (a.t === 'fun' && a.name === 'place' && a.args.length === 2) out.add(showTerm(a.args[1]!));
+    }
+  return out;
+}
+
+/** Does a `parts` atom mention instance `inst` (as placed, glued, exposed or parameterised)? */
+function partsMention(a: Term, inst: string): boolean {
+  if (a.t !== 'fun') return false;
+  const firstOf = (t: Term | undefined) =>
+    t?.t === 'fun' && t.name === '' && t.args.length === 2 ? showTerm(t.args[0]!) : undefined;
+  if (a.name === 'place' && a.args.length === 2) return showTerm(a.args[1]!) === inst;
+  if (a.name === 'glue' && a.args.length === 2) return a.args.some((x) => firstOf(x) === inst);
+  if (a.name === 'expose' && a.args.length === 2) return firstOf(a.args[0]) === inst;
+  if (a.name === 'param' && a.args.length === 3) return showTerm(a.args[0]!) === inst;
+  return false;
+}
+
+/** Replaces instance `from` by `to` wherever a `parts` atom names it. */
+function renamePartsAtom(a: Term, from: string, to: Term): Term {
+  if (a.t !== 'fun' || !partsMention(a, from)) return a;
+  const fix = (t: Term): Term =>
+    t.t === 'fun' && t.name === '' && t.args.length === 2 && showTerm(t.args[0]!) === from
+      ? { ...t, args: [to, t.args[1]!] }
+      : t;
+  if (a.name === 'place') return { ...a, args: [a.args[0]!, to] };
+  if (a.name === 'glue') return { ...a, args: a.args.map(fix) };
+  if (a.name === 'expose') return { ...a, args: [fix(a.args[0]!), a.args[1]!] };
+  return { ...a, args: [to, ...a.args.slice(1)] };
+}
+
+/** Replaces `at(from, P)` by `at(to, P)` anywhere inside a term. */
+function renameAt(t: Term, from: string, to: Term): Term {
+  if (t.t !== 'fun') return t;
+  const args = t.args.map((x) => renameAt(x, from, to));
+  if (t.name === 'at' && args.length === 2 && showTerm(args[0]!) === from) args[0] = to;
+  return args.every((x, k) => x === t.args[k]) ? t : { ...t, args };
+}
+
+const glueKey = (a: string, b: string) => [a, b].sort().join(' ');
+
+function runParts(d: Draft, op: PartsOp) {
+  switch (op.op) {
+    case 'place': {
+      const g = term(op.gadget, 'gadget name');
+      if (g.t !== 'fun' || g.args.length !== 0)
+        throw new EditError(`\`${op.gadget}\` is not a gadget name`);
+      const taken = placedNames(d);
+      const inst = op.inst ?? freshName(kindPrefix(op.gadget), taken);
+      const it = showTerm(term(inst, 'instance name'));
+      if (it === 'self') throw new EditError('`self` is reserved for the composite’s own facts');
+      if (taken.has(it)) throw new EditError(`an instance named \`${it}\` already exists`);
+      d.apply(insertInto(d, 'parts', [`place(${showTerm(g)}, ${it}).`]));
+      if (op.at) runParts(d, { op: 'move', positions: [{ element: it, ...op.at }] });
+      return;
+    }
+    case 'removeInstance': {
+      const inst = showTerm(term(op.inst, 'instance name'));
+      rewrite(d, 'parts', (a) => (partsMention(a, inst) ? undefined : a));
+      rewrite(d, 'layout', (a) =>
+        a.t === 'fun' && a.name === 'pos' && a.args.length === 3 && showTerm(a.args[0]!) === inst
+          ? undefined
+          : a,
+      );
+      return;
+    }
+    case 'glue': {
+      const a = pair(op.a);
+      const b = pair(op.b);
+      if (a === b) throw new EditError('a port cannot be glued to itself');
+      const have = new Set(
+        (factStatements(d, 'parts')?.list ?? []).flatMap((fs) =>
+          fs.keys.flatMap((k) => {
+            const t = parseTerm(k);
+            return t.t === 'fun' && t.name === 'glue' && t.args.length === 2
+              ? [glueKey(showTerm(t.args[0]!), showTerm(t.args[1]!))]
+              : [];
+          }),
+        ),
+      );
+      if (have.has(glueKey(a, b))) return;
+      d.apply(insertInto(d, 'parts', [`glue(${a}, ${b}).`]));
+      return;
+    }
+    case 'unglue': {
+      const want = glueKey(pair(op.a), pair(op.b));
+      rewrite(d, 'parts', (t) =>
+        t.t === 'fun' &&
+        t.name === 'glue' &&
+        t.args.length === 2 &&
+        glueKey(showTerm(t.args[0]!), showTerm(t.args[1]!)) === want
+          ? undefined
+          : t,
+      );
+      return;
+    }
+    case 'expose': {
+      const from = pair(op.from);
+      const q = showTerm(term(op.to, 'port name'));
+      const fact = `expose(${from},${q})`;
+      const have = new Set(factStatements(d, 'parts')?.list.flatMap((f) => f.keys) ?? []);
+      if (!have.has(fact)) d.apply(insertInto(d, 'parts', [`expose(${from}, ${q}).`]));
+      const block = d.block;
+      if (block.kind === 'gadget' && !block.ports.some((p) => p.key === q))
+        d.apply(insertInto(d, 'ports', [`${q}.`]));
+      return;
+    }
+    case 'unexpose': {
+      const fact = `expose(${pair(op.from)},${showTerm(term(op.to, 'port name'))})`;
+      rewrite(d, 'parts', (a, key) => (key === fact ? undefined : a));
+      return;
+    }
+    case 'renameInstance': {
+      const from = showTerm(term(op.from, 'instance name'));
+      const toTerm = term(op.to, 'instance name');
+      const to = showTerm(toTerm);
+      if (from === to) return;
+      if (to === 'self') throw new EditError('`self` is reserved for the composite’s own facts');
+      if (placedNames(d).has(to)) throw new EditError(`an instance named \`${to}\` already exists`);
+      rewrite(d, 'parts', (a) => renamePartsAtom(a, from, toTerm));
+      rewrite(d, 'facts', (a) => renameAt(a, from, toTerm));
+      rewrite(d, 'layout', (a) =>
+        a.t === 'fun' && a.name === 'pos' && a.args.length === 3 && showTerm(a.args[0]!) === from
+          ? { ...a, args: [toTerm, a.args[1]!, a.args[2]!] }
+          : a,
+      );
+      return;
+    }
+    case 'move':
+      run(d, op);
+      return;
+  }
+}
+
+/**
+ * Applies composite-canvas operations to one composite of a project text, in
+ * order, like `editBlock`. Throws `EditError` when an operation does not apply.
+ */
+export function editParts(
+  text: string,
+  blockName: string,
+  ops: PartsOp[],
+  opts: { fileName?: string } = {},
+): EditResult {
+  const fileName = opts.fileName ?? 'project.gdg';
+  const original = new SourceFile(fileName, text).text;
+  const d = new Draft(original, fileName, blockName, undefined, true);
+  if (d.block.readOnly) throw new EditError(`\`${blockName}\` comes from an included file`);
+  for (const op of ops) runParts(d, op);
   const change = diffText(original, d.text);
   return { text: d.text, ...(change ? { change } : {}) };
 }

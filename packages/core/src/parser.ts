@@ -315,6 +315,8 @@ class FileParser {
         const dot = this.expect('p', '.', '`.` at the end of the implement statement');
         this.out.blocks.push({
           ...base,
+          // the statement has no name of its own; reports and tabs call it `<stub> by <gadget>`
+          name: implementName(name.name, gadget.name),
           kind,
           span: this.file.span(kw.start, dot.end),
           stub: name,
@@ -856,4 +858,9 @@ class FileParser {
 
 function describe(t: Tok): string {
   return t.k === 'end' ? 'the end of the input' : `\`${t.v}\``;
+}
+
+/** The name of an `implement` statement in reports and tabs: `<stub> by <gadget>`. */
+export function implementName(stub: string, gadget: string): string {
+  return `${stub} by ${gadget}`;
 }

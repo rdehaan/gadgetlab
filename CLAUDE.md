@@ -56,6 +56,10 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   send core's edit operations (`editBlock` in `packages/core/src/edits.ts`), which turn into one
   text change applied through the editor. So canvas and text share CodeMirror's undo history,
   and the canvas never writes text itself.
+- Composition lives in core: `parts.ts` (ground `parts`, the shared `ComposeContext`),
+  `flatten.ts` (concrete side), `abstract.ts` (abstract program, the `self` child), `compose.ts`
+  (the sides of a gadget of any variant, refinement), `implement.ts` (stubs taken on trust).
+  The composite canvas draws `compositeView` and sends `editParts` operations.
 - `help/` holds the guide and the AI reference. They are bundled into the app and checked by
   `packages/core/test/docs.test.ts` (see `help/README.md`).
 - Internal packages export their TypeScript sources directly. There is no per-package build:

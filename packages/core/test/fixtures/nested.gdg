@@ -1,0 +1,55 @@
+gadgetlab 1
+
+% Nesting and parameters: a composite of composites, and param/3.
+
+problem col3 {
+  sorts    { color = {r, g, b}. }
+  instance { node(elem). edge(elem, elem). }
+  witness  { col(elem, color). }
+  encoding {
+    1 { col(N,C) : color(C) } 1 :- node(N).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  observe {
+    state(P,tt) :- port(P), col(P,C), col(t,C).
+    state(P,ff) :- port(P), col(P,C), col(f,C).
+    state(P,bb) :- port(P), col(P,C), col(base,C).
+  }
+}
+
+% a path s - m(1) - ... - m(n) - e, with the palette
+gadget path : col3 {
+  params { n = 1. }
+  ports { s. e. t. f. base. }
+  facts {
+    node(s;e;t;f;base). node(m(1..n)).
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(s,m(1)). edge(m(I),m(I+1)) :- I = 1..n-1. edge(m(n),e).
+    edge(s,base). edge(e,base).
+  }
+}
+
+% two paths in a row; the second one longer
+gadget twopaths : col3 composite {
+  params { k = 2. }
+  ports { s. e. t. f. base. }
+  parts {
+    place(path, p1). place(path, p2).
+    param(p2, n, k).
+    glue((p1,e), (p2,s)).
+    expose((p1,s), s). expose((p2,e), e).
+    expose((P,K), K) :- P = (p1;p2), K = (t;f;base).
+  }
+}
+
+% a composite of composites
+gadget fourpaths : col3 composite {
+  ports { s. e. t. f. base. }
+  parts {
+    place(twopaths, w1). place(twopaths, w2).
+    param(w2, k, 3).
+    glue((w1,e), (w2,s)).
+    expose((w1,s), s). expose((w2,e), e).
+    expose((W,K), K) :- W = (w1;w2), K = (t;f;base).
+  }
+}

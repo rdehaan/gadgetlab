@@ -23,6 +23,10 @@ A concrete gadget or an instance opens with its canvas above the text; drag the 
 them to resize. The canvas draws the facts and edits the text for you, and **Facts** switches to
 a table of the same facts. See [Drawing a gadget](canvas.md).
 
+A composite opens with its boxes: child instances, their pins, glue and exposures. **Flattened**
+shows the flattened structure instead. A stub shows its ports. See
+[Composing gadgets and using stubs](compose.md).
+
 ## Tabs and the project tree
 
 The project tree lists every block, with properties and contracts nested under their gadget, and

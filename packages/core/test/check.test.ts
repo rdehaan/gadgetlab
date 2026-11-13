@@ -17,17 +17,13 @@ describe('checkProject', () => {
 
   it('marks what later milestones check as not checked, without failing', async () => {
     const p = example('sat3_to_col3');
-    p.blocks = p.blocks.filter((b) => b.kind !== 'property' || b.name === 'clause3_iff');
-    p.blocks = p.blocks.filter((b) => b.kind !== 'contract');
+    p.blocks = p.blocks.filter(
+      (b) => b.kind === 'problem' || b.kind === 'reduction' || b.kind === 'test',
+    );
     const report = await checkProject(p, fakeEngine({ models: [[]] }));
     expect(
       report.objects.filter((o) => o.status === 'not-checked').map((o) => `${o.kind} ${o.name}`),
-    ).toEqual([
-      'composite clause3',
-      'property clause3_iff',
-      'reduction sat3_to_col3',
-      'test small',
-    ]);
+    ).toEqual(['reduction sat3_to_col3', 'test small']);
     expect(report.ok).toBe(true);
   });
 

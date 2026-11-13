@@ -23,6 +23,7 @@ const ORDER = [
   'workbench',
   'canvas',
   'properties',
+  'compose',
   'language',
   'lint',
   'cli',

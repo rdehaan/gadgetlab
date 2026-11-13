@@ -64,13 +64,17 @@ problem's fragment encoding together with its facts, its port facts and the obse
 
 ### `composite`
 
-A gadget built from instances of other gadgets, placed and glued in a `parts` sub-block. It is
-parsed and linted now; its relation is computed from milestone 5.
+A gadget built from instances of other gadgets, placed and glued in a `parts` sub-block, with
+optional own `facts`, `observe` and `combine` rules and a `mode` statement. It has an abstract
+relation (its children's relations, joined) and a concrete one (its flattened facts); in
+`mode both.` they are compared by the refinement check. See
+[Composing gadgets and using stubs](compose.md).
 
 ### `stub`
 
-A gadget with ports and an exact contract but no body, for top-down design. It is parsed and
-linted now, and checked from milestone 5.
+A gadget with ports and exactly one `exact` contract but no body, for top-down design. Its
+relation is its contract's. Results that rely on an unimplemented stub are "Verified, assuming
+stubs".
 
 ### `contract`
 
@@ -86,8 +90,11 @@ A closed formula about a gadget, built from finite quantifiers and the queries `
 
 ### `implement`
 
-`implement <stub> by <gadget>.` states that a gadget implements a stub, with an optional port
-renaming. It is checked from milestone 5.
+`implement <stub> by <gadget> [with <stub port> -> <gadget port>, …].` states that a gadget
+implements a stub. The check: the gadget's relation, with its ports renamed to the stub's, equals
+the stub's exact contract, both under the contract's `assuming`. Ports not named in `with` keep
+their names, and the two port sets must match. In reports and tabs the statement is called
+`<stub> by <gadget>`.
 
 ### `reduction`
 
@@ -256,16 +263,21 @@ The ports of a gadget, as ground terms such as `a. b. in(1).`. They become `port
 ### `facts`
 
 The facts of a gadget or instance. Normally ground facts, with pools (`node(a;b)`) and intervals
-(`node(m(1..3))`); rules are legal, and their meaning is clingo's.
+(`node(m(1..3))`); rules are legal, and their meaning is clingo's. In a composite, `at(I, P)`
+names port `P` of child `I`, a composite port name stands for itself, and any other constant is
+a new element of the composite.
 
 ### `parts`
 
 The structure of a composite: a clingo program with exactly one answer set, deriving
-`place(G, I)`, `glue((I1,P1), (I2,P2))`, `expose((I,P), Q)` and `param(I, K, V)`.
+`place(G, I)`, `glue((I1,P1), (I2,P2))`, `expose((I,P), Q)` and `param(I, K, V)`. The
+composite's parameters are passed to it as constants. The instance name `self` is reserved.
 
 ### `combine`
 
-Rules over `child(I, A)` atoms that combine the summaries of a composite's children.
+Rules over `child(I, A)` atoms that combine the summaries of a composite's children in its
+abstract relation, such as `summary(cost,K) :- K = #sum { C,I : child(I,summary(cost,C)) }.`
+Port states need no rules: they are inherited through `expose`.
 
 ### `layout`
 
@@ -321,6 +333,8 @@ the source instances.
 ### `mode`
 
 `mode both.`, `mode abstract.` or `mode concrete.` in a composite or a test: how it is evaluated.
+For a composite, `both` (the default) computes the abstract and the concrete relation and runs
+the refinement check; `abstract` and `concrete` compute one of them.
 
 ## Reserved names
 

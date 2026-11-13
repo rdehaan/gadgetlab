@@ -68,7 +68,8 @@ describe('CheckScheduler with clingo', () => {
     let snap = s.snapshot();
     expect(status(snap, 'or2').status).toBe('stale');
     expect(status(snap, 'or2').note).toBe('not run yet');
-    expect(status(snap, 'clause3').status).toBe('not-checked');
+    expect(status(snap, 'clause3').status).toBe('stale');
+    expect(status(snap, 'small').status).toBe('not-checked');
 
     await s.run(activeChecks(project(), 'or2'), 'interactive');
     snap = s.snapshot();

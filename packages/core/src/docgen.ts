@@ -91,6 +91,18 @@ const counterexample = obj(
   'The falsifying binding of the outermost forall variables, and every query under it',
 );
 
+const RELATION_SCHEMA: JsonSchema = obj(
+  {
+    ports: arr(str()),
+    columns: arr(
+      obj({ kind: { type: 'string', enum: ['state', 'summary'] }, key: str() }, ['kind', 'key']),
+    ),
+    rows: arr(arr(str()), 'Each interface state as its atoms, in term order'),
+    table: arr(arr(arr(str())), 'The same states, one cell (list of values) per column'),
+  },
+  ['ports', 'columns', 'rows', 'table'],
+);
+
 export const CLI_JSON_SCHEMA: JsonSchema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   title: 'gadgetlab check --json',
@@ -140,27 +152,30 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
             message: str(),
             timeMs: num(),
             fingerprint: str('sha256:<hex> of everything the result depends on'),
-            relation: obj(
-              {
-                ports: arr(str()),
-                columns: arr(
-                  obj({ kind: { type: 'string', enum: ['state', 'summary'] }, key: str() }, [
-                    'kind',
-                    'key',
-                  ]),
-                ),
-                rows: arr(arr(str()), 'Each interface state as its atoms, in term order'),
-                table: arr(
-                  arr(arr(str())),
-                  'The same states, one cell (list of values) per column',
-                ),
-              },
-              ['ports', 'columns', 'rows', 'table'],
+            relation: {
+              ...RELATION_SCHEMA,
+              description:
+                'Gadgets: the relation. Composites: the one that stands for them as a child (abstract, or concrete in mode concrete). Stubs: their exact contract',
+            },
+            sides: obj(
+              { abstract: RELATION_SCHEMA, concrete: RELATION_SCHEMA },
+              [],
+              'Composites: the relation of each side that was computed',
+            ),
+            refinement: obj(
+              { onlyAbstract: arr(arr(str())), onlyConcrete: arr(arr(str())) },
+              ['onlyAbstract', 'onlyConcrete'],
+              'Composites in mode both: the rows that differ between the sides',
             ),
             bindings: arr(
               obj(
                 {
                   params: { type: 'object', additionalProperties: { type: 'number' } },
+                  side: {
+                    type: 'string',
+                    enum: ['abstract', 'concrete', 'contract'],
+                    description: 'Composites and stubs: the side this result is about',
+                  },
                   status: { type: 'string', enum: OBJECT_STATUSES },
                   message: str(),
                   counterexample,
@@ -177,7 +192,7 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                 },
                 ['params', 'status', 'stats', 'timeMs'],
               ),
-              'Properties: one entry per parameter binding',
+              'Properties: one entry per parameter binding (and per side, for composites in mode both)',
             ),
             contract: obj(
               {
@@ -190,7 +205,7 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                 ]),
               },
               ['mode'],
-              'Contracts: the mode and the rows that differ',
+              'Contracts and implement statements: the mode and the rows that differ',
             ),
           },
           ['name', 'kind', 'status'],
@@ -352,12 +367,12 @@ const STATUS_MEANINGS: Record<ObjectStatus, string> = {
   verified:
     'Holds for this finite object, by exhaustive search, relative to the encoding and the solver',
   'verified-assuming-stubs':
-    'As Verified, but some children are unimplemented stubs whose contracts were taken on trust (milestone 5)',
+    'As Verified, but the contracts of some stubs were taken on trust: they are unimplemented, or their `implement` check is not Verified',
   refuted: 'A counterexample was found and is shown',
   tested: 'No counterexample among the instances tried; evidence, not proof (milestone 6)',
   stale: 'An input changed since the last run: the fingerprint no longer matches',
   unknown: 'A timeout or resource limit was reached',
-  ok: 'A gadget’s relation was computed',
+  ok: 'A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub',
   error: 'Clingo or the evaluator reported an error',
   blocked: 'Not run, because of errors in the object or in what it depends on',
   'not-checked': 'The check arrives in a later milestone',

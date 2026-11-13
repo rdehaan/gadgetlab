@@ -112,7 +112,7 @@ interface Stored {
 /**
  * The checks the active tab runs automatically (spec §8): for a gadget, its
  * relation and all its properties and contracts; for a property or contract,
- * the same set for its gadget.
+ * the same set for its gadget; for a stub, also its `implement` statement.
  */
 export function activeChecks(project: Project, name: string): string[] {
   const b = project.byName.get(name);
@@ -120,9 +120,12 @@ export function activeChecks(project: Project, name: string): string[] {
   const g = targetGadget(project, b);
   if (!g) return [name];
   const out = [g.name];
-  for (const x of project.blocks)
+  for (const x of project.blocks) {
     if ((x.kind === 'property' || x.kind === 'contract') && x.gadget.name === g.name)
       out.push(x.name);
+    // a stub's tab also checks its implementation
+    if (x.kind === 'implement' && x.stub.name === g.name) out.push(x.name);
+  }
   return out;
 }
 

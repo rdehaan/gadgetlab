@@ -12,7 +12,10 @@ A golden file holds:
 
 - `statuses`: the status of every checked object, by name.
 - `relations`: the interface relation of every gadget that has one. Each row is one interface
-  state, with its atoms in clingo's term order, joined by spaces.
+  state, with its atoms in clingo's term order, joined by spaces. For a composite this is the
+  relation that stands for it as a child: the abstract one, or the concrete one in mode
+  `concrete`.
+- `sides`: for each composite, the rows of its abstract and concrete relations.
 
 Each milestone that adds a check updates the statuses. For example, properties change from
 `not-checked` to their verified status in milestone 2. Regenerate a golden file only after

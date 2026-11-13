@@ -1,5 +1,4 @@
-// Runs the CLI over every example project. Until milestone 1 there are no
-// examples and no checker, so this only lists what it would check.
+// Runs the CLI over every example project; fails if any check fails.
 import { readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 

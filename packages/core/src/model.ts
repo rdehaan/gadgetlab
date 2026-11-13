@@ -1,4 +1,5 @@
 // The project model: typed blocks as written in a `.gdg` file (spec §3).
+import type { Domain, Formula } from './formula';
 import type { SourceFile, Span } from './source';
 import type { Statement } from './statements';
 import type { Term } from './term';
@@ -100,15 +101,20 @@ export interface Contract extends BlockBase {
   kind: 'contract';
   gadget: Ref;
   mode: 'exact' | 'sound' | 'complete';
+  /**
+   * The rows of a `table` body (spec §3, "Table syntax"): each row lists its
+   * interface atoms, canonical and sorted. Absent when there is no `table`.
+   */
+  table?: string[][];
 }
 
 export interface Property extends BlockBase {
   kind: 'property';
   gadget: Ref;
-  /** The `for` clause: parameter sweeps, with the domain text kept raw until milestone 2. */
-  sweeps: { param: string; domain: string; span: Span }[];
-  /** The formula text without its final full stop; parsed in milestone 2. */
-  formula?: { text: string; span: Span };
+  /** The `for` clause: parameter sweeps. `ast` is absent when the domain does not parse. */
+  sweeps: { param: string; domain: string; span: Span; ast?: Domain }[];
+  /** The formula without its final full stop. `ast` is absent when it does not parse. */
+  formula?: { text: string; span: Span; ast?: Formula };
 }
 
 export interface Implement extends BlockBase {

@@ -2,8 +2,9 @@
 //   R_G = { M|iface : M ∈ AS(Π_frag ∪ F_G ∪ Ports_G ∪ Obs_G) }
 // computed by one clingo call that enumerates all answer sets projected onto
 // state/2 and summary/2.
-import type { AspEngine } from '@gadgetlab/engine/api';
+import type { AspEngine, SolveRequest } from '@gadgetlab/engine/api';
 import { assembleGadget, mapDiagnostics, type AssembledProgram } from './assemble';
+import { canonicalJson } from './fingerprint';
 import { DEFAULT_LIMITS } from './limits';
 import type { Gadget, Project, ProjectDiagnostic } from './model';
 import { compareTermLists, compareTerms, parseTerm, showTerm, type Term } from './term';
@@ -20,6 +21,8 @@ export interface RelationResult {
   relation?: Relation;
   /** Why the status is unknown or error. */
   message?: string;
+  /** For status unknown: what stopped the enumeration. */
+  reason?: 'row-limit' | 'timeout' | 'cancelled' | 'incomplete';
   diagnostics: ProjectDiagnostic[];
   program: AssembledProgram;
   timeMs: number;
@@ -57,37 +60,81 @@ export async function computeRelation(
   opts: RelationOptions = {},
 ): Promise<RelationResult> {
   if (gadget.variant !== 'concrete') throw new Error(`\`${gadget.name}\` is not a concrete gadget`);
+  return enumerateRelation(
+    assembleGadget(project, gadget),
+    gadget.ports.map((p) => p.key),
+    gadget.name,
+    engine,
+    opts,
+  );
+}
+
+/** The solve request that enumerates a relation program (all models, projected). */
+export function relationRequest(
+  program: AssembledProgram,
+  opts: RelationOptions = {},
+): SolveRequest {
+  const rowLimit = opts.rowLimit ?? DEFAULT_LIMITS.tableRows;
+  return {
+    program: program.text,
+    consts: { ...program.consts, ...opts.params },
+    models: rowLimit + 1,
+    project: true,
+    timeoutMs: opts.timeoutMs ?? DEFAULT_LIMITS.explicitTimeoutMs,
+  };
+}
+
+/**
+ * Enumerates the projected answer sets of an assembled program as a relation:
+ * one call with `--project` and all models (up to the row limit).
+ */
+export async function enumerateRelation(
+  program: AssembledProgram,
+  ports: string[],
+  block: string,
+  engine: AspEngine,
+  opts: RelationOptions = {},
+): Promise<RelationResult> {
   const rowLimit = opts.rowLimit ?? DEFAULT_LIMITS.tableRows;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_LIMITS.explicitTimeoutMs;
-  const program = assembleGadget(project, gadget);
   const started = performance.now();
-  const r = await engine.solve(
-    {
-      program: program.text,
-      consts: { ...program.consts, ...opts.params },
-      models: rowLimit + 1,
-      project: true,
-      timeoutMs,
-    },
-    opts.signal,
-  );
+  const r = await engine.solve(relationRequest(program, opts), opts.signal);
   const timeMs = performance.now() - started;
-  const diagnostics = mapDiagnostics(program, r.diagnostics, gadget.name);
+  const diagnostics = mapDiagnostics(program, r.diagnostics, block);
   const base = { diagnostics, program, timeMs, stats: r.stats };
   if (r.status === 'error')
     return { ...base, status: 'error', message: 'clingo reported an error' };
   if (r.status === 'unknown') {
-    const message = opts.signal?.aborted ? 'cancelled' : `no result within ${timeoutMs / 1000} s`;
-    return { ...base, status: 'unknown', message };
+    const cancelled = opts.signal?.aborted === true;
+    const message = cancelled ? 'cancelled' : `no result within ${timeoutMs / 1000} s`;
+    return { ...base, status: 'unknown', message, reason: cancelled ? 'cancelled' : 'timeout' };
   }
   if (r.models.length > rowLimit) {
-    return { ...base, status: 'unknown', message: `more than ${rowLimit} rows (the table limit)` };
+    return {
+      ...base,
+      status: 'unknown',
+      message: `more than ${rowLimit} rows (the table limit)`,
+      reason: 'row-limit',
+    };
   }
-  if (!r.exhausted) return { ...base, status: 'unknown', message: 'enumeration did not complete' };
+  if (!r.exhausted)
+    return {
+      ...base,
+      status: 'unknown',
+      message: 'enumeration did not complete',
+      reason: 'incomplete',
+    };
+  return { ...base, status: 'ok', relation: { ports, rows: canonicalRows(r.models) } };
+}
+
+/** Rows of two relations that differ: only in `r`, and only in `s`. */
+export function diffRelations(r: Relation, s: Relation): { onlyR: string[][]; onlyS: string[][] } {
+  const key = (row: string[]) => row.join(' ');
+  const inR = new Set(r.rows.map(key));
+  const inS = new Set(s.rows.map(key));
   return {
-    ...base,
-    status: 'ok',
-    relation: { ports: gadget.ports.map((p) => p.key), rows: canonicalRows(r.models) },
+    onlyR: r.rows.filter((row) => !inS.has(key(row))),
+    onlyS: s.rows.filter((row) => !inR.has(key(row))),
   };
 }
 
@@ -148,4 +195,63 @@ export function relationTable(rel: Relation): RelationTable {
     return 0;
   });
   return { columns, cells: rows.map((r) => r.map((c) => c.map(showTerm))) };
+}
+
+/**
+ * One solver call made by a check, with its outcome: what a check export
+ * writes out, so that the call can be re-run with native clingo.
+ */
+export interface SolverCall {
+  /** Short description, such as `relation` or `sat(state(a,tt))`. */
+  label: string;
+  program: AssembledProgram;
+  request: SolveRequest;
+  outcome:
+    | { kind: 'relation'; rows: string[][] }
+    | { kind: 'query'; satisfiable: boolean }
+    | { kind: 'none'; status: 'unknown' | 'error' };
+}
+
+/** The solver call behind a relation result. */
+export function relationCall(
+  label: string,
+  program: AssembledProgram,
+  r: RelationResult,
+  opts: RelationOptions = {},
+): SolverCall {
+  return {
+    label,
+    program,
+    request: relationRequest(program, opts),
+    outcome:
+      r.status === 'ok'
+        ? { kind: 'relation', rows: r.relation!.rows }
+        : { kind: 'none', status: r.status },
+  };
+}
+
+/**
+ * Relations computed during one check run, by program text, constants and
+ * limits: every property and contract of a gadget shares the gadget's table
+ * (spec §4, step 1: "compute the interface relation once").
+ */
+export class RelationCache {
+  private readonly map = new Map<string, Promise<RelationResult>>();
+
+  get(
+    program: AssembledProgram,
+    ports: string[],
+    block: string,
+    engine: AspEngine,
+    opts: RelationOptions = {},
+  ): Promise<RelationResult> {
+    const { program: text, ...rest } = relationRequest(program, opts);
+    const key = canonicalJson({ text, rest, ports });
+    let r = this.map.get(key);
+    if (!r) {
+      r = enumerateRelation(program, ports, block, engine, opts);
+      this.map.set(key, r);
+    }
+    return r;
+  }
 }

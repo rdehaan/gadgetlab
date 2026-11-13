@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 const bin = fileURLToPath(new URL('../bin/gadgetlab.mjs', import.meta.url));
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const example = 'examples/sat3_to_col3.gdg';
+const fixture = 'packages/core/test/fixtures/or2_functional.gdg';
 const run = (...args: string[]) =>
   spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', cwd: root });
 
@@ -40,9 +41,75 @@ describe('gadgetlab CLI', () => {
     expect(r.stdout).toContain('gadget palette: relation with 1 row\n');
     expect(r.stdout).toContain('gadget varg: relation with 2 rows\n');
     expect(r.stdout).toContain(
-      'property or2_iff: not checked (properties are checked from milestone 2)',
+      'contract or2_spec: Verified (exact; 6 rows realisable, 6 rows allowed)',
     );
     expect(r.stdout).toContain('composite clause3: not checked');
+  });
+
+  it('verifies varg_bool and or2_iff (milestone 2 acceptance)', () => {
+    const v = run('check', example, '--only', 'varg_bool');
+    expect(v.status).toBe(0);
+    expect(v.stdout).toContain(
+      'property varg_bool: Verified (9 queries: 9 from the table, 0 solver calls)',
+    );
+    const o = run('check', example, '--only', 'or2_iff');
+    expect(o.status).toBe(0);
+    expect(o.stdout).toContain(
+      'property or2_iff: Verified (4 queries: 4 from the table, 0 solver calls)',
+    );
+  });
+
+  it('refutes the functional-OR contract with a two-row diff (milestone 2 acceptance)', () => {
+    const r = run('check', fixture, '--only', 'or2_functional');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain(
+      [
+        'contract or2_functional: Refuted (exact; 6 rows realisable, 4 rows allowed)',
+        '  realisable but not allowed: 2 rows',
+        '    a   b   out  t   f   base',
+        '    ff  tt  ff   tt  ff  bb',
+        '    tt  ff  ff   tt  ff  bb',
+      ].join('\n'),
+    );
+    expect(r.stdout).toContain('FAILED (0 errors, 0 warnings)');
+  });
+
+  it('prints a refuted property with its falsifying binding', () => {
+    const file = join(tmp, 'refuted.gdg');
+    writeFileSync(
+      file,
+      readFileSync(join(root, example), 'utf8').replace(
+        '<-> (A = tt | B = tt).',
+        '<-> (A = tt & B = tt).',
+      ),
+    );
+    const r = run('check', file, '--only', 'or2_iff');
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain(
+      [
+        'property or2_iff: Refuted (2 queries: 2 from the table, 0 solver calls)',
+        '  falsified at A = tt, B = ff:',
+        '    sat(state(a,tt), state(b,ff), state(out,tt)) is true',
+        '      witness: state(a,tt) state(b,ff) state(base,bb) state(f,ff) state(out,tt) state(t,tt)',
+      ].join('\n'),
+    );
+  });
+
+  it('exports a check as .lp files with their clingo commands', () => {
+    const out = join(tmp, 'export');
+    const r = run('export', example, 'or2_spec', '--out', out);
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain(
+      `${join(out, 'or2_spec.1.lp')}\n  clingo or2_spec.1.lp -n 0 --project`,
+    );
+    expect(r.stdout).toContain('contract or2_spec: Verified; 2 files written');
+    expect(readFileSync(join(out, 'or2_spec.2.lp'), 'utf8')).toContain(
+      '% expected: SATISFIABLE, 6 models',
+    );
+    expect(run('export', example, 'clause3', '--out', out).status).toBe(1);
+    expect(run('export', example).status).toBe(2);
+    expect(run('export', example, 'nope').status).toBe(2);
   });
 
   it('reports a clingo error inside a block at the project line (milestone 1 acceptance)', () => {
@@ -71,6 +138,30 @@ describe('gadgetlab CLI', () => {
     expect(r.status).toBe(1);
     expect(r.stdout).toMatch(/lint\.gdg:63:5: error\[L05\]: `edge\(a,x,y\)` has 3 argument\(s\)/);
     expect(r.stdout).toContain('gadget or2: blocked');
+  });
+
+  it('prints property and contract results in JSON', () => {
+    const r = run('check', fixture, '--json');
+    const j = JSON.parse(r.stdout) as {
+      ok: boolean;
+      objects: { name: string; status: string; fingerprint: string; contract: unknown }[];
+    };
+    expect(j.ok).toBe(false);
+    const c = j.objects.find((o) => o.name === 'or2_functional')!;
+    expect(c.status).toBe('refuted');
+    expect(c.fingerprint).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(c.contract).toMatchObject({ mode: 'exact', realised: 6, allowed: 4 });
+    expect(JSON.stringify(c)).not.toContain('calls');
+    const p = JSON.parse(run('check', example, '--json', '--only', 'or2_iff').stdout) as {
+      objects: { bindings: { params: object; status: string; stats: object }[] }[];
+    };
+    expect(p.objects[0]!.bindings).toMatchObject([
+      {
+        params: {},
+        status: 'verified',
+        stats: { queries: 4, lookups: 4, solverCalls: 0, tableRows: 21 },
+      },
+    ]);
   });
 
   it('prints JSON with --json', () => {

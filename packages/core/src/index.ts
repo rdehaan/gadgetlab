@@ -2,12 +2,7 @@
 // DOM-free; it receives an AspEngine by injection and never imports clingo
 // (spec §9).
 
-/** The project file format version this build reads (spec §3). */
-export const FORMAT_VERSION = 1;
-
-/** The app version; kept in step with the release tag. */
-export const VERSION = '0.0.0';
-
+export * from './version';
 export * from './source';
 export * from './term';
 export * from './statements';
@@ -18,5 +13,11 @@ export * from './project';
 export * from './lint';
 export * from './assemble';
 export * from './limits';
+export * from './formula';
+export * from './fingerprint';
+export * from './status';
 export * from './relation';
+export * from './property';
+export * from './contract';
 export * from './check';
+export * from './export';

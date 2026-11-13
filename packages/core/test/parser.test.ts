@@ -17,6 +17,7 @@ describe('block parser', () => {
       'property varg_bool',
       'gadget or2',
       'property or2_iff',
+      'contract or2_spec',
       'gadget clause3',
       'property clause3_iff',
       'reduction sat3_to_col3',

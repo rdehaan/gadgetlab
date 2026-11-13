@@ -1,0 +1,42 @@
+gadgetlab 1
+
+% Milestone 2 acceptance: a functional-OR exact contract on or2 is Refuted,
+% under the assumption of spec section 4, with two rows realisable but not
+% allowed: one true input and a false output.
+
+problem col3 {
+  sorts    { color = {r, g, b}. }
+  instance { node(elem). edge(elem, elem). }
+  witness  { col(elem, color). }
+  encoding {
+    1 { col(N,C) : color(C) } 1 :- node(N).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  observe {
+    state(P,tt) :- port(P), col(P,C), col(t,C).
+    state(P,ff) :- port(P), col(P,C), col(f,C).
+    state(P,bb) :- port(P), col(P,C), col(base,C).
+  }
+}
+
+gadget or2 : col3 {
+  ports { a. b. out. t. f. base. }
+  facts {
+    node(a;b;out;x;y;t;f;base).
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(a,x). edge(b,y). edge(x,y). edge(x,out). edge(y,out).
+  }
+}
+
+contract or2_functional on or2 exact {
+  assuming { :- state(P,bb), port(P), P != base. }
+  spec {
+    val(tt; ff).
+    1 { state(a,V) : val(V) } 1.
+    1 { state(b,V) : val(V) } 1.
+    state(out,tt) :- state(a,tt).
+    state(out,tt) :- state(b,tt).
+    state(out,ff) :- not state(out,tt).
+    state(t,tt). state(f,ff). state(base,bb).
+  }
+}

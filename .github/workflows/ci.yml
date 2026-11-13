@@ -24,6 +24,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Install native clingo (the exported checks are re-run with it)
+        run: pipx install clingo==5.8.1
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

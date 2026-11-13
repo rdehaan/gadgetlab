@@ -17,10 +17,19 @@ import {
   type SubBlock,
   type TestOption,
 } from './model';
+import { FormulaError, parseDomain, parseFormula, type Domain } from './formula';
 import { BUILTIN_SORTS, SUPPORTED_VERSIONS } from './schema';
 import { matchBrace, splitTopLevel, type SourceFile } from './source';
 import { splitStatements } from './statements';
-import { containsString, parseTerm, parseTermPool, showTerm, TermError, type Term } from './term';
+import {
+  compareTerms,
+  containsString,
+  parseTerm,
+  parseTermPool,
+  showTerm,
+  TermError,
+  type Term,
+} from './term';
 
 export interface ParsedFile {
   file: SourceFile;
@@ -349,16 +358,18 @@ class FileParser {
     this.out.blocks.push(block);
   }
 
-  /** `for P in D, …` on a property; domains are kept as text until milestone 2. */
+  /** `for P in D, …` on a property. */
   private sweeps(): {
     param: string;
     domain: string;
     span: { file: string; start: number; end: number };
+    ast?: Domain;
   }[] {
     const out: {
       param: string;
       domain: string;
       span: { file: string; start: number; end: number };
+      ast?: Domain;
     }[] = [];
     if (!is(this.lx.peek(), 'id', 'for')) return out;
     this.lx.next();
@@ -382,10 +393,18 @@ class FileParser {
         if (end === first.start)
           throw new ParseError(first.start, first.end, 'expected a domain after `in`');
       }
+      let ast: Domain | undefined;
+      try {
+        ast = parseDomain(this.file, first.start, end);
+      } catch (e) {
+        if (!(e instanceof FormulaError)) throw e;
+        this.error(e.start, e.end, e.message);
+      }
       out.push({
         param: p.name,
         domain: this.file.text.slice(first.start, end),
         span: this.file.span(p.span.start, end),
+        ...(ast ? { ast } : {}),
       });
       if (!is(this.lx.peek(), 'p', ',')) return out;
       this.lx.next();
@@ -538,6 +557,12 @@ class FileParser {
       text: this.file.text.slice(start, textEnd),
       span: this.file.span(start, textEnd),
     };
+    try {
+      block.formula.ast = parseFormula(this.file, start, textEnd);
+    } catch (e) {
+      if (!(e instanceof FormulaError)) throw e;
+      this.error(e.start, e.end, e.message, block.name);
+    }
   }
 
   private layerStatement(block: Block, stmt: LayerStatement, toks: Tok[]) {
@@ -617,9 +642,13 @@ class FileParser {
     block.options.push(option);
   }
 
-  /** Parses the declaration sub-blocks: sorts, signatures, params and ports. */
+  /** Parses the declaration sub-blocks: sorts, signatures, params, ports and tables. */
   private declarations(block: Block) {
     if (block.kind === 'problem') this.problemDecls(block);
+    if (block.kind === 'contract') {
+      const table = block.subs.find((s) => s.name === 'table');
+      if (table) block.table = this.table(block, table);
+    }
     if (block.kind === 'gadget') {
       const params = block.subs.find((s) => s.name === 'params');
       if (params) {
@@ -741,6 +770,69 @@ class FileParser {
         target.push(decl);
       }
     }
+  }
+
+  /**
+   * A `table` body (spec §3): one interface state per statement, as a
+   * whitespace-separated list of ground `state/2` and `summary/2` atoms;
+   * `empty.` is the state with no atoms.
+   */
+  private table(block: Block, sub: SubBlock): string[][] {
+    const rows: string[][] = [];
+    const seen = new Set<string>();
+    for (const st of this.statements(block, sub)) {
+      if (st.masked === 'empty') {
+        if (seen.has('')) st.error('the state `empty` is listed twice');
+        seen.add('');
+        rows.push([]);
+        continue;
+      }
+      // split at top-level whitespace
+      const atoms: Term[] = [];
+      let ok = true;
+      for (const [a, b] of splitTopLevel(st.masked.replace(/\s/g, ' '), ' ')) {
+        const text = st.text.slice(a, b).trim();
+        if (text === '') continue;
+        let t: Term;
+        try {
+          t = parseTerm(text);
+        } catch (e) {
+          if (!(e instanceof TermError)) throw e;
+          st.error(`expected ground interface atoms such as \`state(a,tt)\`: ${e.message}`);
+          ok = false;
+          break;
+        }
+        if (
+          t.t !== 'fun' ||
+          t.neg ||
+          t.args.length !== 2 ||
+          (t.name !== 'state' && t.name !== 'summary')
+        ) {
+          st.error(
+            `\`${showTerm(t)}\` is not an interface atom; a table row lists \`state/2\` and \`summary/2\` atoms, or is \`empty.\``,
+          );
+          ok = false;
+          break;
+        }
+        if (containsString(t)) {
+          st.error('interface atoms in a table cannot contain strings');
+          ok = false;
+          break;
+        }
+        atoms.push(t);
+      }
+      if (!ok) continue;
+      atoms.sort(compareTerms);
+      const row = atoms.map(showTerm).filter((x, k, all) => k === 0 || all[k - 1] !== x);
+      const key = row.join(' ');
+      if (seen.has(key)) {
+        st.error(`this state is listed twice`);
+        continue;
+      }
+      seen.add(key);
+      rows.push(row);
+    }
+    return rows;
   }
 
   /** The statements of a declaration sub-block, with an error reporter each. */

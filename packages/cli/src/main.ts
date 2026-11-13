@@ -1,12 +1,17 @@
 // The GadgetLab command-line checker (spec §9):
 //   gadgetlab check <project.gdg> [--only <name>] [--json]
+//   gadgetlab export <project.gdg> <name> [--out <dir>]
 // Exit codes: 0 when every check passes, 1 on any error, Unknown or Refuted
 // result, 2 on a usage error or an unreadable project file.
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
   checkProject,
+  exportCheck,
   FORMAT_VERSION,
   loadProject,
+  relationTable,
+  statusLabel,
   VERSION,
   type CheckReport,
   type ObjectReport,
@@ -17,6 +22,7 @@ import { CLINGO_VERSION, CLINGO_WASM_VERSION } from '@gadgetlab/engine';
 import { createNodeEngine } from '@gadgetlab/engine/node';
 
 const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json]
+       gadgetlab export <project.gdg> <name> [--out <dir>]
        gadgetlab --version`;
 
 /** Reads local files from disk and https URLs over the network. */
@@ -40,12 +46,15 @@ export function formatDiagnostic(d: ProjectDiagnostic): string {
 
 /** Formats a relation as an aligned table with one column per port and summary. */
 export function formatRelation(o: ObjectReport): string[] {
-  const rel = o.relation!;
+  return formatTable(o.relation!);
+}
+
+function formatTable(rel: ReturnType<typeof relationTable>, indent = '  '): string[] {
   const header = rel.columns.map((c) => (c.kind === 'summary' ? `summary ${c.key}` : c.key));
   const body = rel.cells.map((row) => row.map((cell) => (cell.length ? cell.join(',') : '-')));
   const widths = header.map((h, k) => Math.max(h.length, ...body.map((r) => r[k]!.length)));
   const line = (cells: string[]) =>
-    '  ' +
+    indent +
     cells
       .map((c, k) => c.padEnd(widths[k]!))
       .join('  ')
@@ -53,19 +62,90 @@ export function formatRelation(o: ObjectReport): string[] {
   return [line(header), ...body.map(line)];
 }
 
-function formatText(report: CheckReport, file: string): string {
+const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+
+/** A property's result: one line, plus per binding of a sweep, plus counterexamples. */
+function formatProperty(o: ObjectReport): string[] {
+  const out: string[] = [];
+  const bindings = o.bindings ?? [];
+  const stats = (b: NonNullable<ObjectReport['bindings']>[number]) =>
+    `${plural(b.stats.queries, 'query', 'queries')}: ${b.stats.lookups} from the table, ${plural(b.stats.solverCalls, 'solver call')}`;
+  const swept = bindings.length > 1 || Object.keys(bindings[0]?.params ?? {}).length > 0;
+  const head = `property ${o.name}: ${statusLabel(o.status)}`;
+  if (!swept && bindings[0]) {
+    const b = bindings[0];
+    out.push(`${head} (${b.message ? `${b.message}; ` : ''}${stats(b)})`);
+  } else out.push(`${head}${o.message && !swept ? ` (${o.message})` : ''}`);
+  for (const b of bindings) {
+    const indent = swept ? '    ' : '  ';
+    if (swept) {
+      const params = Object.entries(b.params)
+        .map(([k, v]) => `${k} = ${v}`)
+        .join(', ');
+      out.push(
+        `  ${params}: ${statusLabel(b.status)} (${b.message ? `${b.message}; ` : ''}${stats(b)})`,
+      );
+    }
+    const cex = b.counterexample;
+    if (!cex) continue;
+    out.push(
+      cex.binding.length
+        ? `${indent}falsified at ${cex.binding.map((x) => `${x.variable} = ${x.value}`).join(', ')}:`
+        : `${indent}false:`,
+    );
+    for (const q of cex.queries) {
+      out.push(`${indent}  ${q.query} is ${q.value}${q.via === 'table' ? '' : ' (solver)'}`);
+      if (q.witness) out.push(`${indent}    witness: ${q.witness.join(' ') || '(no atoms)'}`);
+    }
+  }
+  if (bindings.length === 0 && o.message) out[0] = `${head} (${o.message})`;
+  return out;
+}
+
+/** A contract's result, with the rows that differ. */
+function formatContract(o: ObjectReport, ports: string[]): string[] {
+  const c = o.contract!;
+  const sizes =
+    c.realised !== undefined && c.allowed !== undefined
+      ? `; ${plural(c.realised, 'row')} realisable, ${plural(c.allowed, 'row')} allowed`
+      : '';
+  const out = [
+    `contract ${o.name}: ${statusLabel(o.status)} (${c.mode}${sizes}${o.message ? `; ${o.message}` : ''})`,
+  ];
+  const show = (title: string, rows: string[][]) => {
+    if (!rows.length) return;
+    out.push(`  ${title}: ${plural(rows.length, 'row')}`);
+    out.push(...formatTable(relationTable({ ports, rows }), '    '));
+  };
+  if (c.diff && o.status === 'refuted') {
+    if (c.mode !== 'complete') show('realisable but not allowed', c.diff.notAllowed);
+    if (c.mode !== 'sound') show('allowed but not realisable', c.diff.notRealisable);
+  }
+  return out;
+}
+
+function formatText(report: CheckReport, file: string, project: Project): string {
   const out: string[] = [];
   for (const d of report.diagnostics) out.push(formatDiagnostic(d));
   if (report.diagnostics.length) out.push('');
+  const portsOf = (contract: string): string[] => {
+    const c = project.byName.get(contract);
+    const g = c && c.kind === 'contract' ? project.byName.get(c.gadget.name) : undefined;
+    return g && g.kind === 'gadget' ? g.ports.map((p) => p.key) : [];
+  };
   for (const o of report.objects) {
     if (o.status === 'ok' && o.relation) {
       const n = o.relation.rows.length;
       out.push(`gadget ${o.name}: relation with ${n} row${n === 1 ? '' : 's'}`);
       if (n > 0) out.push(...formatRelation(o));
       out.push('');
+    } else if (o.kind === 'property' && o.bindings) {
+      out.push(...formatProperty(o));
+    } else if (o.kind === 'contract' && o.contract) {
+      out.push(...formatContract(o, portsOf(o.name)));
     } else {
       out.push(
-        `${o.kind} ${o.name}: ${o.status === 'not-checked' ? 'not checked' : o.status}${o.message ? ` (${o.message})` : ''}`,
+        `${o.kind} ${o.name}: ${statusLabel(o.status)}${o.message ? ` (${o.message})` : ''}`,
       );
     }
   }
@@ -93,6 +173,16 @@ function toJson(report: CheckReport, project: Project) {
       status: o.status,
       ...(o.message ? { message: o.message } : {}),
       ...(o.timeMs !== undefined ? { timeMs: Math.round(o.timeMs * 10) / 10 } : {}),
+      ...(o.fingerprint ? { fingerprint: o.fingerprint } : {}),
+      ...(o.bindings
+        ? {
+            bindings: o.bindings.map((b) => ({
+              ...b,
+              timeMs: Math.round(b.timeMs * 10) / 10,
+            })),
+          }
+        : {}),
+      ...(o.contract ? { contract: o.contract } : {}),
       ...(o.relation
         ? {
             relation: {
@@ -147,8 +237,63 @@ async function check(args: string[]): Promise<number> {
   const engine = createNodeEngine();
   try {
     const report = await checkProject(project, engine, only !== undefined ? { only } : {});
-    console.log(json ? JSON.stringify(toJson(report, project), null, 2) : formatText(report, file));
+    console.log(
+      json ? JSON.stringify(toJson(report, project), null, 2) : formatText(report, file, project),
+    );
     return report.ok ? 0 : 1;
+  } finally {
+    await engine.dispose();
+  }
+}
+
+async function exportCommand(args: string[]): Promise<number> {
+  const positional: string[] = [];
+  let out = '.';
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k]!;
+    if (a === '--out') {
+      const v = args[++k];
+      if (v === undefined) {
+        console.error('gadgetlab export: --out needs a directory');
+        return 2;
+      }
+      out = v;
+    } else if (a.startsWith('-')) {
+      console.error(`gadgetlab export: unknown option ${a}\n${USAGE}`);
+      return 2;
+    } else positional.push(a);
+  }
+  if (positional.length !== 2) {
+    console.error(USAGE);
+    return 2;
+  }
+  const [file, name] = positional as [string, string];
+  let project: Project;
+  try {
+    project = await loadProject(file, load);
+  } catch (e) {
+    console.error(`gadgetlab export: cannot read ${file}: ${(e as Error).message}`);
+    return 2;
+  }
+  if (!project.byName.has(name)) {
+    console.error(`gadgetlab export: no block named \`${name}\` in ${file}`);
+    return 2;
+  }
+  const engine = createNodeEngine();
+  try {
+    const { object, files } = await exportCheck(project, name, engine);
+    await mkdir(out, { recursive: true });
+    for (const f of files) {
+      await writeFile(join(out, f.file), f.text, 'utf8');
+      console.log(`${join(out, f.file)}\n  ${f.command}`);
+    }
+    console.log(
+      `${object.kind} ${name}: ${statusLabel(object.status)}; ${files.length} file${files.length === 1 ? '' : 's'} written`,
+    );
+    return 0;
+  } catch (e) {
+    console.error(`gadgetlab export: ${(e as Error).message}`);
+    return 1;
   } finally {
     await engine.dispose();
   }
@@ -163,6 +308,7 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (command === 'check') return check(rest);
+  if (command === 'export') return exportCommand(rest);
   console.error(USAGE);
   return command === undefined || command === '--help' || command === '-h' ? 0 : 2;
 }

@@ -2,6 +2,7 @@
 // solver call, and uses only the parsers of core. The conditions that need
 // grounding (rule-derived facts in `parts`, `rules`, witness maps) are checked
 // when those blocks are grounded, from milestones 5 and 6 on.
+import { domainValues, domainVars, EvalError, termVars, type Formula } from './formula';
 import {
   diagAt,
   getBlock,
@@ -9,6 +10,7 @@ import {
   type Block,
   type Gadget,
   type Problem,
+  type Property,
   type Project,
   type ProjectDiagnostic,
   type SubBlock,
@@ -178,6 +180,7 @@ class Linter {
     }
     this.placement();
     this.stubs();
+    for (const b of this.project.blocks) if (b.kind === 'property') this.property(b);
     this.quantified();
     for (const b of this.project.blocks) {
       if (b.kind === 'problem') this.problemWarnings(b);
@@ -645,6 +648,98 @@ class Linter {
         this.at(b, ...span(r.span), 'L07', `gadget \`${gadget.name}\` has no port \`${r.to}\``);
       }
     }
+  }
+
+  /**
+   * Static checks of a property (no lint code, like unresolved references):
+   * the `for` clause names declared parameters over integer domains, every
+   * variable is bound by a quantifier before use and bound only once, and
+   * sort domains name sorts of the gadget's problem.
+   */
+  private property(b: Property) {
+    const gadget = getBlock(this.project, b.gadget.name, 'gadget');
+    const problem = gadget && getBlock(this.project, gadget.problem.name, 'problem');
+    const err = (start: number, end: number, msg: string) => this.at(b, start, end, undefined, msg);
+    const swept = new Set<string>();
+    for (const s of b.sweeps) {
+      if (swept.has(s.param))
+        err(s.span.start, s.span.end, `parameter \`${s.param}\` is swept twice`);
+      swept.add(s.param);
+      if (gadget && !gadget.params.some((p) => p.name === s.param)) {
+        err(
+          s.span.start,
+          s.span.end,
+          `gadget \`${gadget.name}\` has no parameter \`${s.param}\`${gadget.params.length ? `; its parameters are ${gadget.params.map((p) => p.name).join(', ')}` : ''}`,
+        );
+      }
+      if (!s.ast) continue;
+      const vars = domainVars(s.ast);
+      if (vars.length) {
+        err(vars[0]!.start, vars[0]!.end, 'a parameter domain cannot contain variables');
+        continue;
+      }
+      if (!problem) continue;
+      try {
+        const values = domainValues(s.ast, { vars: new Map(), params: new Map() }, problem.sorts);
+        const bad = values.find((v) => v.t !== 'num');
+        if (bad)
+          err(
+            s.ast.start,
+            s.ast.end,
+            `parameter \`${s.param}\` takes integers; its domain contains \`${showTerm(bad)}\``,
+          );
+      } catch (e) {
+        if (!(e instanceof EvalError)) throw e;
+        err(s.ast.start, s.ast.end, e.message);
+      }
+    }
+    const ast = b.formula?.ast;
+    if (!ast) return;
+    const unbound = (v: { name: string; start: number; end: number }) =>
+      err(
+        v.start,
+        v.end,
+        v.name === '_'
+          ? 'the anonymous variable `_` is only allowed inside the literals of a query'
+          : `variable \`${v.name}\` is not bound by a quantifier`,
+      );
+    const walk = (f: Formula, bound: ReadonlySet<string>) => {
+      switch (f.f) {
+        case 'quant': {
+          for (const v of domainVars(f.domain)) if (!bound.has(v.name)) unbound(v);
+          if (f.domain.kind === 'sort' && problem && !problem.sorts.has(f.domain.name)) {
+            err(
+              f.domain.start,
+              f.domain.end,
+              `unknown sort \`${f.domain.name}\`; problem \`${problem.name}\` declares ${problem.sorts.size ? [...problem.sorts.keys()].join(', ') : 'no sorts'}`,
+            );
+          }
+          const next = new Set(bound);
+          for (const v of f.vars) {
+            if (next.has(v.name)) err(v.start, v.end, `variable \`${v.name}\` is already bound`);
+            next.add(v.name);
+          }
+          walk(f.body, next);
+          break;
+        }
+        case 'bin':
+          walk(f.l, bound);
+          walk(f.r, bound);
+          break;
+        case 'not':
+          walk(f.x, bound);
+          break;
+        case 'cmp':
+          for (const v of [...termVars(f.l), ...termVars(f.r)]) if (!bound.has(v.name)) unbound(v);
+          break;
+        case 'query':
+          for (const l of f.literals)
+            for (const v of l.vars)
+              if (v.name !== '_' && !v.inBraces && !bound.has(v.name)) unbound(v);
+          break;
+      }
+    };
+    walk(ast, new Set());
   }
 
   /** L10: each stub has exactly one exact contract. */

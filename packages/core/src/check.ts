@@ -1,14 +1,46 @@
 // The project check driver, shared by the CLI and (from milestone 3) the UI:
-// lint the project, compute what this milestone can compute, and report the
-// rest as not checked yet.
+// lint the project, compute relations, check properties and contracts, and
+// report what later milestones add as not checked yet.
 import type { AspEngine } from '@gadgetlab/engine/api';
+import { assembleContract, assembleGadget } from './assemble';
+import { checkContract, type ContractDiff } from './contract';
+import { fingerprint, type ResultCache } from './fingerprint';
+import { stripComments } from './formula';
 import { lint } from './lint';
 import type { Limits } from './limits';
 import { DEFAULT_LIMITS } from './limits';
-import { getBlock, type Block, type Project, type ProjectDiagnostic } from './model';
-import { computeRelation, relationTable, type Relation, type RelationTable } from './relation';
+import {
+  getBlock,
+  type Block,
+  type Contract,
+  type Gadget,
+  type Project,
+  type ProjectDiagnostic,
+  type Property,
+} from './model';
+import { evaluateProperty, sweepBindings, type Counterexample } from './property';
+import {
+  RelationCache,
+  relationCall,
+  relationRequest,
+  relationTable,
+  type Relation,
+  type RelationTable,
+  type SolverCall,
+} from './relation';
+import { isFailure, type ObjectStatus } from './status';
 
-export type ObjectStatus = 'ok' | 'unknown' | 'error' | 'blocked' | 'not-checked';
+export type { ObjectStatus } from './status';
+
+/** The result of one parameter binding of a property. */
+export interface BindingReport {
+  params: Record<string, number>;
+  status: ObjectStatus;
+  message?: string;
+  counterexample?: Counterexample;
+  stats: { queries: number; lookups: number; solverCalls: number; tableRows?: number };
+  timeMs: number;
+}
 
 export interface ObjectReport {
   name: string;
@@ -16,14 +48,25 @@ export interface ObjectReport {
   kind: string;
   status: ObjectStatus;
   message?: string;
+  /** For gadgets: the relation. */
   relation?: Relation & RelationTable;
+  /** For properties: one entry per parameter binding. */
+  bindings?: BindingReport[];
+  /** For contracts: the mode and the rows that differ. */
+  contract?: { mode: Contract['mode']; diff?: ContractDiff; realised?: number; allowed?: number };
+  /** The SHA-256 fingerprint of the check's inputs (spec §9). */
+  fingerprint?: string;
+  /** True if the result came from the result cache. */
+  cached?: boolean;
+  /** The solver calls made, for check export. Not part of the JSON output. */
+  calls?: SolverCall[];
   timeMs?: number;
 }
 
 export interface CheckReport {
   diagnostics: ProjectDiagnostic[];
   objects: ObjectReport[];
-  /** No error diagnostics and no object that is unknown, an error or blocked. */
+  /** No error diagnostic, and no object that is refuted, unknown, an error or blocked. */
   ok: boolean;
 }
 
@@ -32,14 +75,14 @@ export interface CheckOptions {
   only?: string;
   limits?: Partial<Limits>;
   signal?: AbortSignal;
+  /** Results by fingerprint: an unchanged check is never re-run. */
+  cache?: ResultCache<ObjectReport>;
 }
 
 /** Why an object is not checked yet: the milestone that adds its check. */
 const NOT_YET: Record<string, string> = {
   composite: 'composites are checked from milestone 5',
   stub: 'stubs are checked from milestone 5',
-  contract: 'contracts are checked from milestone 2',
-  property: 'properties are checked from milestone 2',
   implement: 'implement statements are checked from milestone 5',
   reduction: 'reductions are expanded from milestone 6',
   test: 'tests run from milestone 6',
@@ -86,7 +129,76 @@ export function dependencies(project: Project, name: string): Set<string> {
   return out;
 }
 
-/** Lints a project and computes the relations of its concrete gadgets. */
+/** A formula's text as clingo would read it: comments removed, whitespace collapsed. */
+function formulaText(p: Property): string {
+  if (!p.formula) return '';
+  return stripComments(p.file, p.formula.span.start, p.formula.span.end)
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * The fingerprint of a check: its assembled programs, constants, solve
+ * options, formula or contract mode, the limits that bound it, and the engine
+ * version. Undefined when the check cannot be assembled.
+ */
+export async function checkFingerprint(
+  project: Project,
+  block: Block,
+  engineVersion: string,
+  limits: Limits,
+): Promise<string | undefined> {
+  const relOpts = { rowLimit: limits.tableRows, timeoutMs: limits.explicitTimeoutMs };
+  const common = {
+    engine: engineVersion,
+    limits: {
+      tableRows: limits.tableRows,
+      propertyCalls: limits.propertyCalls,
+      timeoutMs: limits.explicitTimeoutMs,
+    },
+  };
+  try {
+    if (block.kind === 'gadget' && block.variant === 'concrete') {
+      return await fingerprint({
+        ...common,
+        check: 'relation',
+        request: relationRequest(assembleGadget(project, block), relOpts),
+      });
+    }
+    if (block.kind === 'property') {
+      const g = getBlock(project, block.gadget.name, 'gadget');
+      const problem = g && getBlock(project, g.problem.name, 'problem');
+      if (!g || !problem) return undefined;
+      const program = assembleGadget(project, g, block);
+      return await fingerprint({
+        ...common,
+        check: 'property',
+        formula: formulaText(block),
+        // query programs show the witness predicates, so witnesses depend on them
+        witness: problem.witnessSig.map((w) => `${w.name}/${w.args.length}`),
+        requests: sweepBindings(block, problem).map((params) =>
+          relationRequest(program, { ...relOpts, params }),
+        ),
+      });
+    }
+    if (block.kind === 'contract') {
+      const g = getBlock(project, block.gadget.name, 'gadget');
+      if (!g) return undefined;
+      return await fingerprint({
+        ...common,
+        check: 'contract',
+        mode: block.mode,
+        realised: relationRequest(assembleGadget(project, g, block), relOpts),
+        allowed: relationRequest(assembleContract(project, block), relOpts),
+      });
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+/** Lints a project, computes the relations of its concrete gadgets, and checks properties and contracts. */
 export async function checkProject(
   project: Project,
   engine: AspEngine,
@@ -99,46 +211,152 @@ export async function checkProject(
   const blocked = new Set(
     diagnostics.filter((d) => d.severity === 'error' && d.block).map((d) => d.block!),
   );
+  const relations = new RelationCache();
+  const signal = opts.signal ? { signal: opts.signal } : {};
 
   const objects: ObjectReport[] = [];
   for (const b of project.blocks) {
     if (b.kind === 'problem' || b.kind === 'instance') continue;
     if (opts.only !== undefined && b.name !== opts.only) continue;
     const kind = kindOf(b);
-    if (kind !== 'gadget' || b.kind !== 'gadget') {
-      objects.push({ name: b.name, kind, status: 'not-checked', message: NOT_YET[kind] });
+    const target: Gadget | undefined =
+      b.kind === 'gadget'
+        ? b
+        : b.kind === 'property' || b.kind === 'contract'
+          ? getBlock(project, b.gadget.name, 'gadget')
+          : undefined;
+    const checkable =
+      (kind === 'gadget' || b.kind === 'property' || b.kind === 'contract') && target !== undefined;
+    if (!checkable) {
+      objects.push({
+        name: b.name,
+        kind,
+        status: blocked.has(b.name) ? 'blocked' : 'not-checked',
+        message: blocked.has(b.name)
+          ? 'not checked: fix the errors in this block first'
+          : (NOT_YET[kind] ?? 'not checked'),
+      });
+      continue;
+    }
+    if (target.variant !== 'concrete') {
+      objects.push({
+        name: b.name,
+        kind,
+        status: 'not-checked',
+        message: `${kind === 'property' ? 'properties' : `${kind}s`} of ${target.variant} gadgets are checked from milestone 5`,
+      });
       continue;
     }
     if (
       blocked.has(b.name) ||
-      blocked.has(b.problem.name) ||
-      !getBlock(project, b.problem.name, 'problem')
+      blocked.has(target.name) ||
+      blocked.has(target.problem.name) ||
+      !getBlock(project, target.problem.name, 'problem')
     ) {
       objects.push({
         name: b.name,
         kind,
         status: 'blocked',
-        message: 'not computed: fix the errors in this gadget or its problem first',
+        message:
+          b === target
+            ? 'not computed: fix the errors in this gadget or its problem first'
+            : 'not checked: fix the errors in this block, its gadget or its problem first',
       });
       continue;
     }
-    const r = await computeRelation(project, b, engine, {
-      rowLimit: limits.tableRows,
-      timeoutMs: limits.explicitTimeoutMs,
-      ...(opts.signal ? { signal: opts.signal } : {}),
-    });
-    diagnostics.push(...r.diagnostics);
-    objects.push({
+    const fp = await checkFingerprint(project, b, engine.version, limits);
+    const hit = fp !== undefined ? await opts.cache?.get(fp) : undefined;
+    if (hit) {
+      objects.push({ ...hit, name: b.name, cached: true });
+      continue;
+    }
+    const report = await runCheck(project, b, target, engine, limits, relations, signal);
+    diagnostics.push(...report.diagnostics);
+    const obj: ObjectReport = { ...report.object, ...(fp ? { fingerprint: fp } : {}) };
+    objects.push(obj);
+    // only definite results are worth keeping
+    if (
+      fp &&
+      opts.cache &&
+      (obj.status === 'ok' || obj.status === 'verified' || obj.status === 'refuted')
+    )
+      await opts.cache.set(fp, obj);
+  }
+  const ok =
+    !diagnostics.some((d) => d.severity === 'error') && !objects.some((o) => isFailure(o.status));
+  return { diagnostics: dedupe(diagnostics), objects, ok };
+}
+
+function dedupe(diags: ProjectDiagnostic[]): ProjectDiagnostic[] {
+  const seen = new Set<string>();
+  return diags.filter((d) => {
+    const k = JSON.stringify(d);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+async function runCheck(
+  project: Project,
+  b: Block,
+  gadget: Gadget,
+  engine: AspEngine,
+  limits: Limits,
+  relations: RelationCache,
+  signal: { signal?: AbortSignal },
+): Promise<{ object: ObjectReport; diagnostics: ProjectDiagnostic[] }> {
+  const kind = kindOf(b);
+  if (b.kind === 'property') {
+    const r = await evaluateProperty(project, b, engine, { limits, relations, ...signal });
+    return {
+      diagnostics: r.diagnostics,
+      object: {
+        name: b.name,
+        kind,
+        status: r.status,
+        ...(r.message ? { message: r.message } : {}),
+        bindings: r.bindings.map(({ calls: _c, diagnostics: _d, ...rest }): BindingReport => rest),
+        calls: r.bindings.flatMap((x) => x.calls),
+        timeMs: r.timeMs,
+      },
+    };
+  }
+  if (b.kind === 'contract') {
+    const r = await checkContract(project, b, engine, { limits, relations, ...signal });
+    return {
+      diagnostics: r.diagnostics,
+      object: {
+        name: b.name,
+        kind,
+        status: r.status,
+        ...(r.message ? { message: r.message } : {}),
+        contract: {
+          mode: r.mode,
+          ...(r.diff ? { diff: r.diff } : {}),
+          ...(r.realised ? { realised: r.realised.rows.length } : {}),
+          ...(r.allowed ? { allowed: r.allowed.rows.length } : {}),
+        },
+        calls: r.calls,
+        timeMs: r.timeMs,
+      },
+    };
+  }
+  // a concrete gadget: its relation
+  const program = assembleGadget(project, gadget);
+  const relOpts = { rowLimit: limits.tableRows, timeoutMs: limits.explicitTimeoutMs, ...signal };
+  const ports = gadget.ports.map((p) => p.key);
+  const r = await relations.get(program, ports, gadget.name, engine, relOpts);
+  return {
+    diagnostics: r.diagnostics,
+    object: {
       name: b.name,
       kind,
       status: r.status,
       ...(r.message ? { message: r.message } : {}),
       ...(r.relation ? { relation: { ...r.relation, ...relationTable(r.relation) } } : {}),
+      calls: [relationCall('relation', program, r, relOpts)],
       timeMs: r.timeMs,
-    });
-  }
-  const ok =
-    !diagnostics.some((d) => d.severity === 'error') &&
-    !objects.some((o) => o.status === 'unknown' || o.status === 'error' || o.status === 'blocked');
-  return { diagnostics, objects, ok };
+    },
+  };
 }

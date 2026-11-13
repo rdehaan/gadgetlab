@@ -1,7 +1,7 @@
 gadgetlab 1
 
 % 3-SAT to 3-colouring: the worked example of the specification (section 11),
-% with the four witness-map blocks of section 6.
+% with the four witness-map blocks of section 6 and the contract of section 4.
 
 problem sat3 {
   sorts    { sign = {pos, neg}. }
@@ -67,6 +67,21 @@ gadget or2 : col3 {
 property or2_iff on or2 {
   forall A, B in {tt, ff}:
     sat(state(a,A), state(b,B), state(out,tt)) <-> (A = tt | B = tt).
+}
+
+% the contract of section 4: under the assumption that only base carries the
+% base colour, or2 is an OR whose output may also be true with one true input
+contract or2_spec on or2 exact {
+  assuming { :- state(P,bb), port(P), P != base. }
+  spec {
+    val(tt; ff).
+    1 { state(a,V)   : val(V) } 1.
+    1 { state(b,V)   : val(V) } 1.
+    1 { state(out,V) : val(V) } 1.
+    :- state(out,tt), state(a,ff), state(b,ff).
+    :- state(out,ff), state(a,tt), state(b,tt).   % this gadget forces out when both inputs are true
+    state(t,tt). state(f,ff). state(base,bb).
+  }
 }
 
 gadget clause3 : col3 composite {

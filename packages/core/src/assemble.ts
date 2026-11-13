@@ -7,6 +7,7 @@ import {
   getBlock,
   isQuantified,
   type Block,
+  type Contract,
   type Gadget,
   type Problem,
   type Project,
@@ -117,12 +118,20 @@ export function fragmentSubs(problem: Problem): SubBlock[] {
 export const INTERFACE_SHOW =
   '#defined state/2. #defined summary/2.\n#show state/2. #show summary/2.';
 
+/** A block whose `assuming` sub-block restricts the solutions considered (spec §4). */
+export type Assuming = Contract | Extract<Block, { kind: 'property' }>;
+
 /**
  * Assembles the interface-relation program of a concrete gadget (spec §2):
- * sort facts, fragment encoding, facts, port facts, observe rules, and the
+ * sort facts, fragment encoding, facts, port facts, observe rules, the
+ * `assuming` constraints of a property or contract if given, and the
  * projection onto `state/2` and `summary/2`.
  */
-export function assembleGadget(project: Project, gadget: Gadget): AssembledProgram {
+export function assembleGadget(
+  project: Project,
+  gadget: Gadget,
+  assuming?: Assuming,
+): AssembledProgram {
   const problem = getBlock(project, gadget.problem.name, 'problem');
   if (!problem)
     throw new Error(
@@ -148,6 +157,92 @@ export function assembleGadget(project: Project, gadget: Gadget): AssembledProgr
       defaultObserveRules(problem),
       problem.name,
     );
+  const assume = assuming?.subs.find((s) => s.name === 'assuming');
+  if (assuming && assume) b.sub(assuming, assume);
+  b.generated('interface projection', INTERFACE_SHOW);
+  return b.build(Object.fromEntries(gadget.params.map((p) => [p.name, p.value])));
+}
+
+/** A literal of a query, ground, as clingo body text. */
+export interface QueryLiteral {
+  text: string;
+  /** Asks for the literal to be false: emitted as `gl_n(k) :- text.` and `not gl_n(k)`. */
+  negate?: boolean;
+}
+
+/**
+ * A satisfiability query on a relation program (spec §4, step 2): the base
+ * program plus `gl_q :- L1, …, Ln.` and `:- not gl_q.`, which keeps exactly
+ * the answer sets in which every literal holds. The witness predicates are
+ * shown beside the interface atoms, so a model is a witness.
+ */
+export function assembleQuery(
+  base: AssembledProgram,
+  literals: QueryLiteral[],
+  witnessSig: { name: string; args: unknown[] }[],
+  label: string,
+  block: string,
+): AssembledProgram {
+  const lines: string[] = [];
+  const body: string[] = [];
+  literals.forEach((l, k) => {
+    if (l.negate) {
+      lines.push(`gl_n(${k + 1}) :- ${l.text}.`);
+      body.push(`not gl_n(${k + 1})`);
+    } else body.push(l.text);
+  });
+  lines.push(body.length ? `gl_q :- ${body.join(', ')}.` : 'gl_q.');
+  lines.push(':- not gl_q.');
+  const shows = witnessSig.map((w) => `#show ${w.name}/${w.args.length}.`).join(' ');
+  if (shows) lines.push(shows);
+  // the base text ends with a newline; drop the empty last line before appending
+  const baseLines = base.text.split('\n').slice(0, -1);
+  return {
+    text: [...baseLines, ...lines].join('\n') + '\n',
+    origins: [
+      ...base.origins.slice(0, baseLines.length),
+      ...lines.map(() => ({ kind: 'generated' as const, label, block })),
+    ],
+    consts: base.consts,
+  };
+}
+
+/**
+ * Assembles the program whose projected answer sets are a contract's
+ * allowed interface states (spec §4): sort facts, the gadget's port facts,
+ * the `spec` body or the `table` rows, the `assuming` constraints, and the
+ * interface projection. A table becomes a choice of exactly one row:
+ * `1 { gl_pick(R) : gl_row(R) } 1.` and one rule `A :- gl_pick(k).` per
+ * atom, so `assuming` filters tables through clingo as it filters specs.
+ */
+export function assembleContract(project: Project, contract: Contract): AssembledProgram {
+  const gadget = getBlock(project, contract.gadget.name, 'gadget');
+  if (!gadget) throw new Error(`contract \`${contract.name}\` refers to an unknown gadget`);
+  const problem = getBlock(project, gadget.problem.name, 'problem');
+  if (!problem)
+    throw new Error(
+      `gadget \`${gadget.name}\` refers to unknown problem \`${gadget.problem.name}\``,
+    );
+  const b = new ProgramBuilder();
+  b.generated(`sort facts of ${problem.name}`, sortFacts(problem), problem.name);
+  b.generated(
+    `port facts of ${gadget.name}`,
+    gadget.ports.map((p) => `port(${p.key}).`).join(' '),
+    gadget.name,
+  );
+  const spec = contract.subs.find((s) => s.name === 'spec');
+  if (spec) b.sub(contract, spec);
+  else {
+    const rows = contract.table ?? [];
+    const lines = [
+      rows.length ? `gl_row(1..${rows.length}).` : '#defined gl_row/1.',
+      '1 { gl_pick(R) : gl_row(R) } 1.',
+      ...rows.flatMap((row, k) => row.map((a) => `${a} :- gl_pick(${k + 1}).`)),
+    ];
+    b.generated(`table of ${contract.name}`, lines.join('\n'), contract.name);
+  }
+  const assume = contract.subs.find((s) => s.name === 'assuming');
+  if (assume) b.sub(contract, assume);
   b.generated('interface projection', INTERFACE_SHOW);
   return b.build(Object.fromEntries(gadget.params.map((p) => [p.name, p.value])));
 }

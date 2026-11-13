@@ -249,3 +249,59 @@ describe('documentation', () => {
     }
   });
 });
+
+describe('lint of properties (errors without a code)', () => {
+  const msgs = (prop: string) =>
+    lint(parseProject(COL3 + GADGET('', '') + '\n' + prop)).map((d) => [d.code, d.message]);
+
+  it('accepts bound variables, sort domains and local variables in braces', () => {
+    expect(
+      msgs(
+        'property p on g { forall A in {tt}: forall C in color: sat(state(t,A), col(t,C), #count { X : node(X) } > 0, not col(f,_)) & A = tt. }',
+      ),
+    ).toEqual([]);
+  });
+
+  it('reports unbound and rebound variables', () => {
+    expect(msgs('property p on g { sat(state(t,A)). }')).toEqual([
+      [undefined, 'variable `A` is not bound by a quantifier'],
+    ]);
+    expect(msgs('property p on g { forall A in {tt}: A = B. }')).toEqual([
+      [undefined, 'variable `B` is not bound by a quantifier'],
+    ]);
+    expect(msgs('property p on g { forall A in {tt}: forall A in {ff}: A = A. }')).toEqual([
+      [undefined, 'variable `A` is already bound'],
+    ]);
+    expect(msgs('property p on g { forall A in {B}: A = A. }')[0]![1]).toMatch(/`B` is not bound/);
+    expect(msgs('property p on g { _ = a. }')[0]![1]).toMatch(/anonymous variable/);
+  });
+
+  it('reports unknown sorts in domains', () => {
+    expect(msgs('property p on g { forall A in shape: A = A. }')).toEqual([
+      [undefined, 'unknown sort `shape`; problem `col3` declares color'],
+    ]);
+  });
+
+  it('checks the for clause against the parameters of the gadget', () => {
+    const P = COL3 + 'gadget h : col3 { params { w = 1. } ports { t. } facts { node(t). } }\n';
+    const m = (prop: string) => lint(parseProject(P + prop)).map((d) => d.message);
+    expect(m('property p on h for w in 1..3 { w > 0. }')).toEqual([]);
+    expect(m('property p on h for k in 1..3 { k > 0. }')).toEqual([
+      'gadget `h` has no parameter `k`; its parameters are w',
+    ]);
+    expect(m('property p on h for w in color { w > 0. }')).toEqual([
+      'parameter `w` takes integers; its domain contains `r`',
+    ]);
+    expect(m('property p on h for w in {1}, w in {2} { w > 0. }')).toEqual([
+      'parameter `w` is swept twice',
+    ]);
+  });
+
+  it('reports formula syntax errors at the formula position', () => {
+    const text = COL3 + 'property p on g { forall A in {tt}: sat(state(t,A)) <-> . }';
+    const d = parseProject(text).diagnostics;
+    expect(d).toHaveLength(1);
+    expect(d[0]).toMatchObject({ severity: 'error', block: 'p', line: text.split('\n').length });
+    expect(d[0]!.message).toMatch(/expected a formula/);
+  });
+});

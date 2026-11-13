@@ -4,9 +4,9 @@
 // writes are dropped, and the app keeps working without persistence.
 
 const DB_NAME = 'gadgetlab';
-const DB_VERSION = 1;
-export type StoreName = 'projects' | 'results' | 'meta' | 'handles';
-const STORES: StoreName[] = ['projects', 'results', 'meta', 'handles'];
+const DB_VERSION = 2;
+export type StoreName = 'projects' | 'results' | 'meta' | 'handles' | 'includes';
+const STORES: StoreName[] = ['projects', 'results', 'meta', 'handles', 'includes'];
 
 let dbp: Promise<IDBDatabase | undefined> | undefined;
 

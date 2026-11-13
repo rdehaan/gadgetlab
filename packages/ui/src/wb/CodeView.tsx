@@ -16,7 +16,8 @@ export function CodeView({ text, label }: { text: string; label: string }) {
           lineNumbers(),
           EditorState.readOnly.of(true),
           EditorView.editable.of(false),
-          EditorView.contentAttributes.of({ 'aria-label': label }),
+          // read-only, but still reachable and scrollable by keyboard
+          EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0' }),
         ],
       }),
     });

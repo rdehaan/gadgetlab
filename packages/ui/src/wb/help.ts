@@ -3,6 +3,7 @@
 // offline. Guide pages are `help/guide/<slug>.md`; the AI reference is
 // `help/ai-reference.md`.
 import { Marked, type Tokens } from 'marked';
+import { markdownTitle, orderGuide } from '@gadgetlab/core';
 
 const guideFiles = import.meta.glob('../../../../help/guide/*.md', {
   query: '?raw',
@@ -15,25 +16,6 @@ const aiFiles = import.meta.glob('../../../../help/ai-reference.md', {
   eager: true,
 }) as Record<string, string>;
 
-/** Sidebar order of the guide; pages not listed follow alphabetically. */
-const ORDER = [
-  'getting-started',
-  'tutorial',
-  'concepts',
-  'workbench',
-  'canvas',
-  'properties',
-  'compose',
-  'reductions',
-  'witness-maps',
-  'quantified',
-  'language',
-  'lint',
-  'cli',
-  'keyboard',
-  'faq',
-];
-
 export interface HelpPage {
   /** `guide/<slug>` or `ai`. */
   id: string;
@@ -41,20 +23,15 @@ export interface HelpPage {
   markdown: string;
 }
 
-function title(md: string, fallback: string): string {
-  return /^#\s+(.+)$/m.exec(md)?.[1]?.trim() ?? fallback;
-}
+const title = markdownTitle;
 
-export const GUIDE: HelpPage[] = Object.entries(guideFiles)
-  .map(([path, md]) => {
+export const GUIDE: HelpPage[] = orderGuide(
+  Object.entries(guideFiles).map(([path, md]) => {
     const slug = path.replace(/^.*\//, '').replace(/\.md$/, '');
     return { id: `guide/${slug}`, title: title(md, slug), markdown: md };
-  })
-  .sort((a, b) => {
-    const ka = ORDER.indexOf(a.id.slice(6));
-    const kb = ORDER.indexOf(b.id.slice(6));
-    return (ka < 0 ? 99 : ka) - (kb < 0 ? 99 : kb) || a.id.localeCompare(b.id);
-  });
+  }),
+  (p) => p.id.slice(6),
+);
 
 export const AI_REFERENCE: HelpPage = {
   id: 'ai',

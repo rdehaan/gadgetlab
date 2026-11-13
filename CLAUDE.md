@@ -5,8 +5,8 @@ whole before starting a milestone.
 
 ## How work proceeds
 
-- The build runs in the nine milestones of spec §12. **Each session does one milestone**,
-  then stops and reports.
+- The build ran in the nine milestones of spec §12, one per session. All nine are done; the
+  notes in `docs/milestones/` say what each built, deferred and deviated from.
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -37,6 +37,8 @@ pnpm serve            # build + serve at http://localhost:4173
 pnpm cli check examples/<name>.gdg          # add --no-tests to leave the tests out
 pnpm cli decide <file>.gdg                  # is each instance block a yes-instance?
 pnpm gen-help        # rewrite the generated sections of help/*.md from core
+pnpm gen-golden <name>    # write examples/<name>.expected.json (new examples only)
+pnpm release-archive      # build + release/gadgetlab-<version>.zip
 pnpm --filter @gadgetlab/engine bench   # solver overhead in Node
 ```
 
@@ -71,6 +73,16 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   `decideInstance` (`witness.ts`), the test pipeline and `qsat` in `property.ts` all go through
   it. Gadgets over a quantified problem use the flattened reading (`fragmentSubs`).
 - `examples/lib/` holds library files that examples include; they are not examples themselves.
+- `examples/gallery.json` is the gallery with a guided tour per example. Core's `gallery.ts`
+  validates it and decides when a tour step is done; `gallery.test.ts` replays every tour.
+- Sharing lives in core too: `share.ts` (the `#p=` codec and its limits) and `fragmentFile.ts`
+  (fragment export and import with name clashes). The app's part is `packages/ui/src/wb/`:
+  `includes.ts` (URL cache, folder, bundled library), `Share.tsx`, `Transfer.tsx`, `Tour.tsx`,
+  and `Dialog.tsx` (the focus-trapping dialog every modal uses).
+- `packages/ui/build/staticFiles.ts` is a Vite plugin: it publishes the raw help Markdown,
+  `llms.txt` (text from core's `llms.ts`), the examples, and the service worker `sw.js` with
+  the list of files to cache. Browser tests run on the production build, also as the unzipped
+  release archive served by `python3 -m http.server` (Playwright project `archive`).
 - A test fans out over the engine pool and streams rows through the scheduler
   (`ObjectState.progress`). Tests never run automatically. The example's test takes about a
   minute: pass `{ tests: false }` to `checkProject` (CLI: `--no-tests`) in checks that are not

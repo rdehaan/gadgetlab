@@ -153,24 +153,24 @@ exactly one of `spec` and `table`. A property has exactly one formula. A reducti
 
 What each clingo sub-block sees and must derive:
 
-| Sub-block | Sees | Derives | Constraint |
-| --- | --- | --- | --- |
-| `encoding`, `fragment` | sort facts, instance facts, `port/1` (gadgets) | witness atoms | no `#show`, `#minimize`, `#maximize`, weak constraints |
-| `exists`, `forall`, `check` | sort facts, instance facts, earlier blocks' atoms | witness atoms | as above; decided by the quantified solver (section 6) |
-| `observe` | witness atoms, instance facts, `port/1`, sort facts | `state/2`, `summary/2` | the only place besides `spec` and `combine` to derive them |
-| `facts` | sort facts, gadget parameters as constants | instance facts | ground facts are linted (L05); rules are legal |
-| `assuming` | interface atoms, `port/1`, sort facts | nothing | integrity constraints only |
-| `spec` | sort facts, `port/1` | `state/2`, `summary/2`, helpers | its projected answer sets are the allowed states |
-| `parts` | sort facts, `port/1` of the composite, parameters | `place/2`, `glue/2`, `expose/2`, `param/3` | exactly one answer set (L06, also at ground time); names checked (L07, L08) at ground time; instance name `self` reserved |
-| `combine` | `child/2`, sort facts, `port/1` of the composite | `summary/2` | used only by the abstract relation |
-| `rules` | source instance, sort facts of both problems | `place/2`, `glue/2`, `param/3`, `out/1` | exactly one answer set per source instance (L06, also at ground time); names checked (L07, L08) and `out` facts checked against the target signature (L05) at ground time; instance name `self` reserved |
-| `accept` | source instance, `place/2`, `out/1`, `child/2` | nothing | integrity constraints; used only in abstract mode |
-| `forward concrete` | source instance and witness, `place/2` | `wit/1`, `nowit/1` | exactly one answer set per witness (L06, also at ground time); no choice |
-| `forward abstract` | source instance and witness, `place/2` | `st/2`, `nost/2` | as above |
-| `backward concrete` | source instance, `place/2`, `wit/1`, `rep/2` | source witness atoms | as above |
-| `backward abstract` | source instance, `place/2`, `st/2` | source witness atoms | as above |
-| `instances` | sort facts of the source problem | source instance facts | one source instance per answer set, projected onto the source instance signature; `#const` is allowed |
-| `layout` | nothing | `pos/3` | never affects semantics |
+| Sub-block                   | Sees                                                | Derives                                    | Constraint                                                                                                                                                                                               |
+| --------------------------- | --------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `encoding`, `fragment`      | sort facts, instance facts, `port/1` (gadgets)      | witness atoms                              | no `#show`, `#minimize`, `#maximize`, weak constraints                                                                                                                                                   |
+| `exists`, `forall`, `check` | sort facts, instance facts, earlier blocks' atoms   | witness atoms                              | as above; decided by the quantified solver (section 6)                                                                                                                                                   |
+| `observe`                   | witness atoms, instance facts, `port/1`, sort facts | `state/2`, `summary/2`                     | the only place besides `spec` and `combine` to derive them                                                                                                                                               |
+| `facts`                     | sort facts, gadget parameters as constants          | instance facts                             | ground facts are linted (L05); rules are legal                                                                                                                                                           |
+| `assuming`                  | interface atoms, `port/1`, sort facts               | nothing                                    | integrity constraints only                                                                                                                                                                               |
+| `spec`                      | sort facts, `port/1`                                | `state/2`, `summary/2`, helpers            | its projected answer sets are the allowed states                                                                                                                                                         |
+| `parts`                     | sort facts, `port/1` of the composite, parameters   | `place/2`, `glue/2`, `expose/2`, `param/3` | exactly one answer set (L06, also at ground time); names checked (L07, L08) at ground time; instance name `self` reserved                                                                                |
+| `combine`                   | `child/2`, sort facts, `port/1` of the composite    | `summary/2`                                | used only by the abstract relation                                                                                                                                                                       |
+| `rules`                     | source instance, sort facts of both problems        | `place/2`, `glue/2`, `param/3`, `out/1`    | exactly one answer set per source instance (L06, also at ground time); names checked (L07, L08) and `out` facts checked against the target signature (L05) at ground time; instance name `self` reserved |
+| `accept`                    | source instance, `place/2`, `out/1`, `child/2`      | nothing                                    | integrity constraints; used only in abstract mode                                                                                                                                                        |
+| `forward concrete`          | source instance and witness, `place/2`              | `wit/1`, `nowit/1`                         | exactly one answer set per witness (L06, also at ground time); no choice                                                                                                                                 |
+| `forward abstract`          | source instance and witness, `place/2`              | `st/2`, `nost/2`                           | as above                                                                                                                                                                                                 |
+| `backward concrete`         | source instance, `place/2`, `wit/1`, `rep/2`        | source witness atoms                       | as above                                                                                                                                                                                                 |
+| `backward abstract`         | source instance, `place/2`, `st/2`                  | source witness atoms                       | as above                                                                                                                                                                                                 |
+| `instances`                 | sort facts of the source problem                    | source instance facts                      | one source instance per answer set, projected onto the source instance signature; `#const` is allowed                                                                                                    |
+| `layout`                    | nothing                                             | `pos/3`                                    | never affects semantics                                                                                                                                                                                  |
 
 ### Drawing: `view` and `layout`
 
@@ -223,10 +223,22 @@ instance triangle : col3 {
   `elem` constants can be glued. Element names, port names and sort values are ground terms and
   never strings.
 - **Injected facts.** Every program of a problem gets one fact per sort value (`color(r).
-  color(g). color(b).`). Gadget programs get `port(P).` for each port. Parameters are passed as
+color(g). color(b).`). Gadget programs get `port(P).` for each port. Parameters are passed as
   `-c name=value`.
 - **Block names** are unique across the project and its includes. `implement` statements are not
   named blocks.
+- **Parameters in facts.** In the `facts` of a gadget, the name of one of its parameters may
+  stand where the signature expects an `int`: `params { d = 1. }` with `dur(j, d).` Any other
+  constant there is L05. Arithmetic such as `dur(j, 2*d).` is legal too; it is then a rule
+  for clingo, checked when the block is grounded.
+- **Includes.** `include "<target>".` statements come directly after the version line. The
+  target is an `https` URL or a path relative to the including file; other schemes and absolute
+  paths are errors. Includes nest; each file is loaded once, so cycles are harmless. Blocks of
+  included files are read-only in the app and share the one namespace (a clash is L04).
+  Fingerprints cover included text. The CLI reads relative includes from disk and fetches URLs
+  on every run. The app resolves a relative include against the URL the project was opened
+  from (`?src=`), else against a folder the user chose, else among the library files of its
+  bundled examples; it keeps fetched files in the browser until the user refreshes them.
 
 <!-- generated:reserved-names -->
 <!-- Generated by `pnpm gen-help` from core. Do not edit. -->
@@ -326,6 +338,14 @@ that mention witness atoms or instance facts).
 - Comparisons compare ground terms in clingo's order: integers < constants < strings < function
   terms (by arity, then name, then arguments).
 - Every formula variable must be bound by an enclosing quantifier and may be bound only once.
+  Inside query literals, `_` and variables inside `{ … }` are clingo's own.
+- A quantifier domain `{v1, …}` lists any ground terms; they need not belong to a declared sort.
+- A gadget parameter name in a term stands for its value. Terms allow integer `+ - *`.
+- `assuming` constraints restrict the answer sets considered by every query.
+- Comparisons bind tighter than `!`: `A = B`, `A != B` and `K >= 2` need no parentheses.
+- Layer keywords (`in`, `on`, `for`, `exact`, `empty`, `sat`, …) are not reserved in clingo
+  bodies or in terms: `in(X)` is a legal witness atom and `in` a legal state value, also inside
+  `sat(…)`.
 
 **Instances.** An instance is a yes-instance iff the problem's `encoding` together with its
 facts has an answer set. The app decides an instance with its Solve button and paints the
@@ -336,18 +356,25 @@ solutions. The checker has no report for an instance of its own; tests decide in
 `state/2` and `summary/2` atoms are exactly that state, shown on its witness atoms. Explore
 mode adds pinned ground atoms as constraints and shows the brave consequences (true in some
 answer set: possible) and the cautious consequences (true in every answer set: forced).
-  Inside query literals, `_` and variables inside `{ … }` are clingo's own.
-- A gadget parameter name in a term stands for its value. Terms allow integer `+ - *`.
-- `assuming` constraints restrict the answer sets considered by every query.
 
 **Contracts.** S is the set of projected answer sets of `spec` (with sort facts and `port/1`
 added), or the rows of `table`. `assuming` restricts both R and S. `exact`: R = S. `sound`:
 R ⊆ S. `complete`: R ⊇ S. The diff reports rows in R only ("realisable but not allowed") and
 rows in S only ("allowed but not realisable"). Contracts are checked at default parameter values.
+A `table` row is its atoms separated by spaces, with a full stop at the end:
+
+```gdg
+contract varg_table on varg exact {
+  table {
+    state(base,bb) state(f,ff) state(neg,ff) state(pos,tt) state(t,tt).
+    state(base,bb) state(f,ff) state(neg,tt) state(pos,ff) state(t,tt).
+  }
+}
+```
 
 **Composition.** A composite has a concrete and an abstract relation.
 
-- *Concrete (flattening).* Each child is flattened recursively; its ground facts are taken with
+- _Concrete (flattening)._ Each child is flattened recursively; its ground facts are taken with
   its parameters (defaults, overridden by `param(I, K, V)`). Element `e` of instance `I` becomes
   `at(I, e)`; nesting gives `at(I, at(J, e))`. Only `elem` arguments are renamed. `glue` and
   `expose` join elements into classes (union-find); two child ports exposed under one name are
@@ -357,39 +384,39 @@ rows in S only ("allowed but not realisable"). Contracts are checked at default 
   is an own element. Facts are rewritten to the class names and deduplicated. The relation is
   then computed as for a concrete gadget: sort facts, fragment, flattened facts, `port/1` of the
   composite, the observe rules of the problem and of the composite (or the defaults).
-- *Which relation stands in for a child.* A concrete gadget: its own relation. A composite: its
+- _Which relation stands in for a child._ A concrete gadget: its own relation. A composite: its
   abstract relation, or its concrete one if its mode is `concrete`. A stub: its single exact
   contract, restricted by that contract's `assuming`. An implemented stub still stands in by its
   contract; `sound` and `complete` contracts never stand in.
-- *Abstract.* The tool generates one program: `gl_inst(I,T)` per child, `gl_row(T,R)` and
+- _Abstract._ The tool generates one program: `gl_inst(I,T)` per child, `gl_row(T,R)` and
   `gl_cell(T,R,A)` per row of each child's table, `gl_glue(I1,P1,I2,P2)` for glue (closed
   transitively) and `gl_expose(I,P,Q)`; then `1 { gl_pick(I,R) : gl_row(T,R) } 1 :- gl_inst(I,T).`,
   `child(I,A) :- gl_pick(I,R), gl_inst(I,T), gl_cell(T,R,A).`, constraints that glued ports carry
   the same set of states, `state(Q,V) :- gl_expose(I,P,Q), child(I,state(P,V)).`, and the
   composite's `combine` rules. Summaries of the composite come only from `combine`.
-- *The `self` child.* The composite's own facts are an implicit concrete child named `self`. Its
+- _The `self` child._ The composite's own facts are an implicit concrete child named `self`. Its
   ports are the `at(I, P)` terms and composite port names its facts mention; it is glued to those
   ports. It is evaluated with the problem's fragment and observe rules, plus the element-kind
   facts (unary predicates with an `elem` argument, such as `node/1`) that concrete or composite
   children hold for those elements. Stubs give no kind facts; write them in `facts` when the own
   facts mention a stub's port.
-- *Refinement.* In mode `both` (the default) both relations are computed: the composite is
+- _Refinement._ In mode `both` (the default) both relations are computed: the composite is
   Verified if they are equal and Refuted otherwise, with the rows only in the abstract and only
   in the concrete relation. In mode `abstract` or `concrete` only that side is computed and the
   status is `ok`. If the concrete side needs an unimplemented stub, it is unavailable: status `ok`,
   "not refined".
-- *Stubs and `implement`.* A stub's relation is its exact contract (status `ok`; the contract
+- _Stubs and `implement`._ A stub's relation is its exact contract (status `ok`; the contract
   itself reports `ok`, "defines stub"). `implement S by G [with p -> q, …].` is Verified iff G's
   relation (the one that stands in for it), with each port `q` renamed to `p` (unnamed ports keep
   their names; the port sets must match), equals S's contract, both restricted by the contract's
   `assuming`. Flattening uses the implementation. The statement is reported as `S by G`.
-- *Status propagation.* A result that used the contract of a stub that is unimplemented, or
+- _Status propagation._ A result that used the contract of a stub that is unimplemented, or
   whose `implement` is not Verified (transitively), is `verified-assuming-stubs` instead of
   `verified`, with the message "assuming stubs: …".
 
 **Reductions.** `rules` is grounded on one source instance (its facts, plus the sort facts of
 both problems) and must have exactly one answer set. It yields `place(G,I)`,
-`glue((I1,P1),(I2,P2))`, `param(I,K,V)` and `out(F)`. *Expansion* flattens exactly as for a
+`glue((I1,P1),(I2,P2))`, `param(I,K,V)` and `out(F)`. _Expansion_ flattens exactly as for a
 composite without ports: element `e` of instance `I` becomes `at(I,e)` (nested: `at(I,at(J,e))`),
 glued ports form classes, the representative of a class is its least member in term order, the
 `out` facts are added (`at(I,P)` inside `F` must name a port `P` of a placed `I`; any other
@@ -403,8 +430,8 @@ takes N with `--rand-freq=1 --sign-def=rnd --seed=S`, which is not a uniform sam
 
 1. Decide the source instance with the source `encoding`.
 2. Expand the reduction.
-3. Decide the target. *Concrete*: the flattened target with the target's full `encoding` (the
-   ground truth). *Abstract*: the program of abstract composition over the placed gadgets (each
+3. Decide the target. _Concrete_: the flattened target with the target's full `encoding` (the
+   ground truth). _Abstract_: the program of abstract composition over the placed gadgets (each
    replaced by the relation that stands in for it; the `out` facts are an implicit child `self`
    evaluated with the target's fragment encoding and observe rules, with the element kinds of the
    ports they mention), plus the `accept` block, which sees the source instance, `place/2`,
@@ -768,19 +795,19 @@ gadgetlab --version
 
 - `decide` answers, for every `instance` block or for the named ones, whether it is a
   yes-instance of its problem: one line per instance (`yes-instance`, `no-instance`, `Unknown:
-  …`). Instances of quantified problems go through the quantified solver, and the line gives
+…`). Instances of quantified problems go through the quantified solver, and the line gives
   the number of solver calls and whether the shortcut applied; `--calls <n>` sets the call
   limit. Where the outermost block decides the answer, its answer set is printed: a winning
   choice of a leading `exists` block on a yes-instance, or a choice of a leading `forall` block
   that the rest cannot answer on a no-instance. `--json` prints
   `{ instances: [{ name, problem, quantified, answer, message?, move?, witness?, solverCalls?,
-  shortcut? }] }`. Exit code 0 iff every instance is decided.
+shortcut? }] }`. Exit code 0 iff every instance is decided.
 
-| Exit code | Meaning |
-| --- | --- |
-| 0 | No error diagnostic, and every check that ran is `ok` or `verified` |
-| 1 | An error diagnostic, or a `refuted`, `unknown`, `error` or `blocked` object |
-| 2 | Usage error, unknown block name, or unreadable project file |
+| Exit code | Meaning                                                                     |
+| --------- | --------------------------------------------------------------------------- |
+| 0         | No error diagnostic, and every check that ran is `ok` or `verified`         |
+| 1         | An error diagnostic, or a `refuted`, `unknown`, `error` or `blocked` object |
+| 2         | Usage error, unknown block name, or unreadable project file                 |
 
 `not-checked` objects do not affect the exit code. The JSON output of `check --json`:
 
@@ -1684,6 +1711,25 @@ gadgetlab --version
 ```
 <!-- /generated -->
 
+### Files and links
+
+- **Fragment files.** A fragment is an ordinary `.gdg` file with one problem, instance or
+  gadget; a gadget takes its properties and contracts along. The app exports and imports them
+  (toolbar, Export). A fragment does not contain what its block depends on. On import, a name
+  that is taken is renamed or the block is left out; renaming a gadget rewrites the headers of
+  the fragment's properties and contracts on it, and nothing inside bodies.
+- **Share links.** `<app>/#p=<data>` carries a project: its UTF-8 text, compressed with deflate
+  (zlib format, as `CompressionStream('deflate')` writes it) and encoded as base64url without
+  padding. The app warns above 8,000 characters of data and refuses above 100,000. Included
+  files are not part of the link.
+- **Hosted files.** `<app>/?src=<url>` opens the file at an `https` URL, or at a path relative
+  to the app such as `examples/sat3_to_vc.gdg`. Adding `#tour` starts a gallery example's tour.
+- **Deep links.** The fragment holds `key=value` pairs separated by `&`: `p`, `help` (a help
+  page, such as `help=guide/compose` or `help=ai`), `tour`, and `playground`.
+- **Published files.** Beside the app: this page as `ai-reference.md`, the guide pages as
+  `guide/<page>.md`, the examples as `examples/<name>.gdg`, and `llms.txt`, which links to all
+  of them.
+
 ## 10. Complete examples
 
 ### The worked example: 3-SAT to 3-colouring
@@ -1944,6 +1990,75 @@ variable is true iff its `pos` vertex has the colour of `u0`. Without `u0` the e
 player chooses which colour means true, and the test reports no-instances mapped to
 yes-instances.
 
+### Further gallery examples
+
+Four more complete projects ship in `examples/` and are published beside this file (see
+section 9, "Files and links"). They are golden tests: each has its relations, statuses and test
+summaries checked in.
+
+| File                               | Shows                                                                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `examples/sat3_to_vc.gdg`          | 3-SAT to Vertex Cover: budget, `fragment`, cost `summary`, `combine`, `accept`, all four witness maps                           |
+| `examples/partition_to_sched2.gdg` | Partition to two-machine scheduling: `params`, `param/3`, a `for` sweep, per-machine load summaries, `instances from`           |
+| `examples/sat3_to_hamcycle.gdg`    | 3-SAT to directed Hamiltonian Cycle: a non-local target, hand-written `observe`, properties over witness atoms, `mode concrete` |
+| `examples/qcnf2_to_colext2.gdg`    | The quantified example above, with its library file `examples/lib/col3_gadgets_colext2.gdg`                                     |
+
+The budget of the Vertex Cover example, at both levels:
+
+```gdg excerpt sat3_to_vc.gdg
+reduction sat3_to_vc : sat3 -> vc {
+  rules {
+    place(vg, v(X))     :- var(X).
+    place(clause, c(C)) :- clause(C).
+    glue((v(X),S), (c(C),in(I))) :- lit(C,I,X,S).
+    out(budget(N + 2*M)) :- N = #count { X : var(X) }, M = #count { C : clause(C) }.
+  }
+  % the contract-level budget: the inner costs, plus the literal nodes chosen
+  accept {
+    :- out(budget(K)), #sum { C,I   : child(I, summary(cost,C)) ;
+                              1,X,S : child(v(X), state(S,in)) } > K.
+  }
+```
+
+The numeric reduction of the scheduling example:
+
+```gdg excerpt partition_to_sched2.gdg
+reduction partition_to_sched2 : partition -> sched2 {
+  rules {
+    place(jobg, j(X))  :- item(X).
+    param(j(X), d, W)  :- weight(X,W).
+    % half the total weight, rounded down: an odd total leaves no schedule
+    out(deadline(S/2)) :- S = #sum { W,X : weight(X,W) }.
+  }
+  accept {
+    :- out(deadline(D)), M = (m1;m2), #sum { L,I : child(I, summary(load(M),L)) } > D.
+  }
+```
+
+The fragment encoding and the observe rules of the Hamiltonian Cycle example:
+
+```gdg excerpt sat3_to_hamcycle.gdg
+  fragment {
+    { next(X,Y) } :- arc(X,Y).
+    :- node(X), 2 { next(X,Y) }.
+    :- node(Y), 2 { next(X,Y) }.
+    leaves(X)  :- next(X,_).
+    entered(X) :- next(_,X).
+    :- node(X), not port(X), not leaves(X).
+    :- node(X), not port(X), not entered(X).
+    % no closed cycle inside the gadget
+    ends(X) :- node(X), not leaves(X).
+    ends(X) :- next(X,Y), ends(Y).
+    :- node(X), not ends(X).
+  }
+  % next/2 has two element arguments, so there are no default observe rules
+  observe {
+    state(P,leaves)  :- port(P), next(P,_).
+    state(P,entered) :- port(P), next(_,P).
+    state(P,idle)    :- port(P), not next(P,_), not next(_,P).
+  }
+```
+
 ## 11. Patterns and pitfalls
 
 - **The palette pattern.** Give every gadget the ports `t`, `f`, `base` and the triangle
@@ -1986,6 +2101,28 @@ yes-instances.
   gadgets cannot complete; compare the derived atoms with the relation tables. "backward map not
   a solution": the target has solutions the map reads wrongly, often because a gadget is too
   permissive. "`rules` … has several answer sets": negation through recursion in `rules`.
+- **Costs on shared elements.** Count in each gadget only what is its own:
+  `summary(cost,K) :- K = #count { X : in(X), not port(X) }.` A port is shared, so nobody's
+  summary counts it. Count glued ports where they become inner elements: in the composite's
+  `combine` (`1,J : child(t, state(k(J),in))`), and in the reduction's `accept` for the ports
+  that stay shared (`1,X,S : child(v(X), state(S,in))`). The refinement check and a test in mode
+  `both` catch a count that is off.
+- **Numeric reductions.** Give the gadget an integer parameter and use its name in a fact
+  (`params { d = 1. }`, `dur(j, d).`); set it per placed instance with
+  `param(j(X), d, W) :- weight(X,W).` Relations are computed per parameter tuple. A summary key
+  may be a term, one per resource: `summary(load(M), L)`, bounded in `accept` by
+  `:- out(deadline(D)), M = (m1;m2), #sum { L,I : child(I, summary(load(M),L)) } > D.`
+- **Non-local targets** (Hamiltonian cycle, connectivity, reachability). No port state captures
+  the global condition, and two gadgets sharing a port see different witness atoms at it, so
+  abstract composition is unsound. Write a `fragment` that states what a solution looks like
+  inside a piece (paths that enter and leave at ports and cover the inner nodes), write
+  `observe` by hand (the witness has two `elem` arguments, L12), state the local lemmas of the
+  proof as properties over witness atoms (`sat(next(in,a), not next(a,b), next(b,out))`), and
+  give composites and tests `mode concrete.` The reduction then has no `accept` and only the
+  concrete witness maps.
+- **Exhaustive tiny families.** A generator whose answer sets are few (below `limit`) is run
+  completely, and the status says "all the instances there are". One variable and three clauses
+  give 512 formulas, 42 of them unsatisfiable: both answers, no sampling bias.
 - **Rules in `facts`.** `node(v(1..n)).` and `edge(v(I),v(I+1)) :- I = 1..n-1.` are legal and
   good for regular structures. On the canvas such facts are read-only until they are
   materialised into ground facts.
@@ -1997,23 +2134,22 @@ yes-instances.
 
 Common mistakes and their symptoms:
 
-| Symptom | Likely cause |
-| --- | --- |
-| The relation is empty | The gadget's facts are unsatisfiable, or `assuming` excludes everything |
-| A port has no `state` atom in some rows | The observe rules do not cover every value of that port |
-| L05 on a fact you meant | A typo in the predicate, or the predicate is in the witness signature |
-| L01 on `state/2` | Interface atoms derived in `facts` instead of `observe` |
-| A clingo "unsafe variable" error | A rule in `facts` or `observe` with a variable not bound in the body |
-| An unbound-variable error in a property | A formula variable used outside its quantifier |
-| `unknown` with "more than … rows" | The relation exceeds the table limit; restrict with `assuming` |
-| A composite's abstract relation is empty | The own facts mention ports whose states `self` cannot define (a missing palette triangle, or a stub port without its kind fact) |
-| Refinement fails on `summary` rows | `combine` and `observe` compute the summary differently |
-| L06 on `parts` at ground time | The `parts` rules have no or several answer sets |
-| `unknown` with "more than … solver calls (the limit for a quantified decision)" | Too many answer sets in the quantified blocks; shrink the instance or make the check deterministic |
-| `qsat` gives an error on a composite or stub | `qsat` needs facts: use mode `concrete` or `both`, or state the lemma on the concrete gadget |
-| A test on a quantified target fails L11 | It says `mode both` or `mode abstract`; remove the option |
+| Symptom                                                                         | Likely cause                                                                                                                     |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| The relation is empty                                                           | The gadget's facts are unsatisfiable, or `assuming` excludes everything                                                          |
+| A port has no `state` atom in some rows                                         | The observe rules do not cover every value of that port                                                                          |
+| L05 on a fact you meant                                                         | A typo in the predicate, or the predicate is in the witness signature                                                            |
+| L01 on `state/2`                                                                | Interface atoms derived in `facts` instead of `observe`                                                                          |
+| A clingo "unsafe variable" error                                                | A rule in `facts` or `observe` with a variable not bound in the body                                                             |
+| An unbound-variable error in a property                                         | A formula variable used outside its quantifier                                                                                   |
+| `unknown` with "more than … rows"                                               | The relation exceeds the table limit; restrict with `assuming`                                                                   |
+| A composite's abstract relation is empty                                        | The own facts mention ports whose states `self` cannot define (a missing palette triangle, or a stub port without its kind fact) |
+| Refinement fails on `summary` rows                                              | `combine` and `observe` compute the summary differently                                                                          |
+| L06 on `parts` at ground time                                                   | The `parts` rules have no or several answer sets                                                                                 |
+| `unknown` with "more than … solver calls (the limit for a quantified decision)" | Too many answer sets in the quantified blocks; shrink the instance or make the check deterministic                               |
+| `qsat` gives an error on a composite or stub                                    | `qsat` needs facts: use mode `concrete` or `both`, or state the lemma on the concrete gadget                                     |
+| A test on a quantified target fails L11                                         | It says `mode both` or `mode abstract`; remove the option                                                                        |
 
 ## 12. Version stamp
 
-GadgetLab 0.0.0, project format 1, clingo-wasm 0.6.0 bundling clingo 5.8.1. This reference
-describes the build of milestone 7.
+GadgetLab 0.1.0, project format 1, clingo-wasm 0.6.0 bundling clingo 5.8.1.

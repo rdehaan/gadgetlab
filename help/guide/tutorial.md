@@ -113,4 +113,23 @@ Press **Freeze as contract** under the relation table. GadgetLab inserts a `tabl
 holding the current 21 rows, named `or2_frozen`. From now on, any edit that changes the relation
 of `or2` refutes this contract. It works as a regression test while you rework a gadget.
 
-Next: [Properties and contracts](properties.md).
+## 6. Run the end-to-end test
+
+The gadgets are pieces; the reduction puts them together. Click **sat3_to_col3** in the project
+tree. Its `rules` block places one `varg` per variable and one `clause3` per clause, and glues
+them along the literals.
+
+Now click the test **small**, and press **Run test**. Tests never run by themselves, and this
+one takes about a minute: it runs the reduction on 2,000 sampled formulas, decides the formula
+and the graph, and compares the answers. Its status then reads **Tested (2000 instances)**. That
+wording is deliberate: a test is evidence, not proof.
+
+To see a test fail, delete `edge(x,y).` from `or2` again and run the test once more. It is
+Refuted, with the instances that went wrong listed first; each opens in the reduction viewer
+and can be saved as an `instance` block. Undo to repair the gadget.
+
+The same steps are a guided tour: on the start screen, press **Take the tour** on the first
+example.
+
+Next: [Properties and contracts](properties.md), or
+[Writing a reduction and a test](reductions.md).

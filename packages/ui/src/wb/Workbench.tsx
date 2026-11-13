@@ -1,10 +1,11 @@
 // The workbench (spec §8): toolbar, project tree, editor with tabs, results
 // panel and console, plus the start screen, the settings dialog and Help.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_LIMITS,
   LIMIT_DOCS,
   outline,
+  VERSION,
   type Limits,
   type ObjectState,
   type OutlineItem,
@@ -13,40 +14,57 @@ import { readFragment } from '../fragment';
 import { CanvasPane, useHasCanvas } from './canvas/CanvasPane';
 import { Console } from './Console';
 import { Editor } from './Editor';
-import { Help } from './Help';
+import { Dialog } from './Dialog';
+import { ShareDialog } from './Share';
+import { Tour } from './Tour';
+import { TransferDialog } from './Transfer';
 import { recentProjects, deleteStoredProject, type StoredProject } from './persist';
 import { Results } from './Results';
 import { StatusBadge } from './StatusBadge';
 import {
   BLANK_PROJECT,
+  canChooseFolder,
+  chooseIncludeFolder,
   closeHelp,
   closeTab,
+  exampleLink,
   getEditorBridge,
+  log,
   openFile,
   openFileObject,
+  openFromAddress,
   openHelp,
   openProject,
+  openStored,
   openTab,
+  refreshIncludedFile,
   restoreSession,
   revealBlock,
   runAll,
   saveFile,
+  setDialog,
   setLimits,
   setSettingsOpen,
   showStart,
+  startTour,
   useWb,
 } from './store';
-import { EXAMPLES } from './examples';
+import { EXAMPLES, GALLERY } from './examples';
 
 export { EXAMPLES };
+
+// Help brings the Markdown renderer and every help page: a chunk of its own
+const Help = lazy(() => import('./Help').then((m) => ({ default: m.Help })));
 
 export function Workbench() {
   const screen = useWb((s) => s.screen);
   const help = useWb((s) => s.help);
   const settingsOpen = useWb((s) => s.settingsOpen);
+  const dialog = useWb((s) => s.dialog);
 
   useEffect(() => {
-    void restoreSession();
+    // a link to a project wins over the project that was open last
+    void openFromAddress().then((opened) => (opened ? undefined : restoreSession()));
     const fromHash = () => {
       const page = readFragment().get('help');
       if (page) {
@@ -61,8 +79,6 @@ export function Workbench() {
         e.preventDefault();
         if (useWb.getState().help) closeHelp();
         else openHelp(contextPage());
-      } else if (e.key === 'Escape' && useWb.getState().help) {
-        closeHelp();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         if (useWb.getState().screen === 'workbench') void saveFile();
@@ -84,8 +100,15 @@ export function Workbench() {
       {screen === 'loading' && <p className="wb-loading muted">Loading…</p>}
       {screen === 'start' && <StartScreen />}
       {screen === 'workbench' && <Main />}
+      {screen === 'workbench' && <Tour />}
       {settingsOpen && <Settings />}
-      {help && <Help />}
+      {dialog === 'share' && <ShareDialog />}
+      {dialog === 'transfer' && <TransferDialog />}
+      {help && (
+        <Suspense fallback={null}>
+          <Help />
+        </Suspense>
+      )}
     </div>
   );
 }
@@ -141,16 +164,26 @@ function Toolbar() {
       <span className="wb-sep" />
       <button
         className="primary"
+        data-tour="run-all"
         onClick={runAll}
         disabled={!inWb}
         title="Run every check that is not up to date"
       >
         Run all checks
       </button>
-      <button disabled title="Export a project fragment: milestone 8">
+      <button
+        onClick={() => setDialog('transfer')}
+        disabled={!inWb}
+        title="Export the project or a fragment; import a fragment"
+      >
         Export
       </button>
-      <button disabled title="Share link: milestone 8">
+      <button
+        data-tour="share"
+        onClick={() => setDialog('share')}
+        disabled={!inWb}
+        title="A link that carries this project"
+      >
         Share
       </button>
       <span className="wb-spacer" />
@@ -162,7 +195,7 @@ function Toolbar() {
         </span>
       )}
       <button onClick={() => setSettingsOpen(true)}>Settings</button>
-      <button onClick={() => openHelp(contextPage())} title="Help (F1)">
+      <button data-tour="help" onClick={() => openHelp(contextPage())} title="Help (F1)">
         Help
       </button>
     </header>
@@ -268,7 +301,71 @@ function ProjectTree() {
           </ul>
         </div>
       ))}
+      <IncludedFiles />
     </nav>
+  );
+}
+
+/**
+ * The included files (spec §3, "Includes"): where each came from, that it is
+ * read-only, when it was fetched, and a button to fetch it again.
+ */
+function IncludedFiles() {
+  const includes = useWb((s) => s.includes);
+  const folderName = useWb((s) => s.folderName);
+  const origin = useWb((s) => s.origin);
+  const unresolved = useWb((s) =>
+    s.snap.diagnostics.some((d) => d.message.startsWith('cannot load include')),
+  );
+  if (includes.length === 0 && !unresolved) return null;
+  return (
+    <div className="wb-tree-group wb-includes" data-testid="includes">
+      <h3>Included files</h3>
+      <ul>
+        {includes.map((i) => (
+          <li key={i.path} className="wb-include" data-testid={`include-${i.path}`}>
+            <span className="wb-include-name" title={i.url ?? i.path}>
+              <span role="img" aria-label="read-only">
+                🔒
+              </span>{' '}
+              {i.path.replace(/^.*\//, '')}
+            </span>
+            <span className="muted small">
+              {i.source === 'bundled'
+                ? 'bundled with the app'
+                : i.source === 'folder'
+                  ? `from the folder ${folderName ?? ''}`
+                  : `fetched ${new Date(i.fetchedAt ?? 0).toLocaleString()}`}
+            </span>
+            {i.url && (
+              <button
+                className="wb-link"
+                aria-label={`Refresh ${i.path}`}
+                title={`Fetch ${i.url} again`}
+                onClick={() => void refreshIncludedFile(i.url!)}
+              >
+                refresh
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {!origin && canChooseFolder() && (
+        <button
+          className="wb-link small"
+          data-testid="choose-folder"
+          title="Relative includes are read from this folder"
+          onClick={() => void chooseIncludeFolder()}
+        >
+          {folderName ? `Folder: ${folderName} (change…)` : 'Choose the project folder…'}
+        </button>
+      )}
+      {unresolved && !canChooseFolder() && !origin && (
+        <p className="muted small">
+          This browser cannot open a folder. Include the file by its https URL instead.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -346,7 +443,24 @@ function Tabs() {
       </div>
     );
   return (
-    <div className="wb-tabs" role="tablist" aria-label="Open objects">
+    <div
+      className="wb-tabs"
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const k = tabs.findIndex((t) => t.name === active);
+        const next = tabs[(k + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+        if (!next) return;
+        openTab(next.name, true);
+        const buttons = e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]');
+        buttons[tabs.indexOf(next)]?.focus();
+      }}
+    >
+      {/* the tab list owns the tabs only: each tab's close button stands beside it */}
+      <div
+        role="tablist"
+        aria-label="Open objects"
+        aria-owns={tabs.map((t) => `objtab-${t.name}`).join(' ')}
+      />
       {tabs.map((t) => (
         <div
           key={t.name}
@@ -354,7 +468,9 @@ function Tabs() {
         >
           <button
             role="tab"
+            id={`objtab-${t.name}`}
             aria-selected={t.name === active}
+            tabIndex={t.name === active ? 0 : -1}
             onClick={() => {
               openTab(t.name, true);
               revealBlock(t.name);
@@ -394,29 +510,73 @@ function IncludedNotice() {
 
 function StartScreen() {
   const [recent, setRecent] = useState<StoredProject[] | null>(null);
+  const message = useWb((s) => s.startMessage);
   useEffect(() => {
     void recentProjects().then(setRecent);
   }, []);
+  const open = async (file: string, text: string, tour: boolean) => {
+    await openProject(text, file);
+    if (tour) startTour(file);
+  };
   return (
     <main className="wb-start">
       <section>
         <h2>Start</h2>
+        {message && (
+          <p className="wb-alert" role="alert" data-testid="start-message">
+            {message}
+          </p>
+        )}
         <p className="muted">
-          GadgetLab checks reduction gadgets exhaustively with clingo, in your browser. Open an
-          example, start from a blank project, or open a <code>.gdg</code> file.
+          GadgetLab checks reduction gadgets exhaustively with clingo, in your browser. Take the
+          tour of an example, start from a blank project, or open a <code>.gdg</code> file.
         </p>
-        <div className="wb-cards">
-          {EXAMPLES.map((ex) => (
-            <button
-              key={ex.file}
-              className="wb-card"
-              data-testid={`example-${ex.file}`}
-              onClick={() => void openProject(ex.text, ex.file)}
-            >
-              <strong>{ex.file}</strong>
-              <span className="muted small">{ex.title}</span>
-            </button>
+        <h3>Example gallery</h3>
+        <ul className="wb-gallery">
+          {GALLERY.map((g) => (
+            <li key={g.file} className="wb-gallery-card" data-testid={`gallery-${g.file}`}>
+              <h4>{g.title}</h4>
+              <p className="small">{g.blurb}</p>
+              <p className="wb-tags">
+                {g.features.map((f) => (
+                  <span key={f} className="wb-tag">
+                    {f}
+                  </span>
+                ))}
+              </p>
+              <div className="row">
+                <button
+                  className="primary"
+                  data-testid={`tour-${g.file}`}
+                  onClick={() => void open(g.file, g.text, true)}
+                >
+                  Take the tour
+                </button>
+                <button
+                  data-testid={`example-${g.file}`}
+                  aria-label={`Open ${g.title}`}
+                  onClick={() => void open(g.file, g.text, false)}
+                >
+                  Open
+                </button>
+                <button
+                  className="wb-link small"
+                  aria-label={`copy link to ${g.title}`}
+                  onClick={() =>
+                    void navigator.clipboard
+                      ?.writeText(exampleLink(g.file))
+                      .then(() => log(`Copied the link to ${g.file}`))
+                      .catch(() => log('The browser did not allow copying', 'error'))
+                  }
+                >
+                  copy link
+                </button>
+              </div>
+            </li>
           ))}
+        </ul>
+        <h3>Your own project</h3>
+        <div className="wb-cards">
           <button
             className="wb-card"
             data-testid="blank-project"
@@ -432,8 +592,10 @@ function StartScreen() {
         </div>
         <p className="small">
           New here? Read <a href="#help=guide/getting-started">Getting started</a> and the{' '}
-          <a href="#help=guide/tutorial">tutorial</a>. The milestone-0 ASP playground is at{' '}
-          <a href="#playground">#playground</a>.
+          <a href="#help=guide/tutorial">tutorial</a>. For language models there is the{' '}
+          <a href="#help=ai">AI reference</a>, also at{' '}
+          <a href="./ai-reference.md">ai-reference.md</a> and <a href="./llms.txt">llms.txt</a>. A
+          plain ASP playground is at <a href="#playground">#playground</a>.
         </p>
       </section>
       <section>
@@ -446,9 +608,7 @@ function StartScreen() {
           <ul className="wb-recent">
             {recent.map((p) => (
               <li key={p.id}>
-                <button onClick={() => void openProject(p.text, p.name, { id: p.id })}>
-                  {p.name}
-                </button>
+                <button onClick={() => void openStored(p)}>{p.name}</button>
                 <span className="muted small"> {new Date(p.updatedAt).toLocaleString()} </span>
                 <button
                   className="wb-link"
@@ -463,6 +623,7 @@ function StartScreen() {
             ))}
           </ul>
         )}
+        <p className="muted small">GadgetLab {VERSION}</p>
       </section>
     </main>
   );
@@ -476,9 +637,8 @@ function Settings() {
   const [draft, setDraft] = useState<Limits>(limits);
   const keys = Object.keys(LIMIT_DOCS) as (keyof Limits)[];
   return (
-    <div className="wb-modal" role="dialog" aria-modal="true" aria-label="Settings">
+    <Dialog label="Settings" onClose={() => setSettingsOpen(false)}>
       <form
-        className="wb-dialog"
         onSubmit={(e) => {
           e.preventDefault();
           void setLimits(draft);
@@ -517,7 +677,8 @@ function Settings() {
             Cancel
           </button>
         </div>
+        <p className="muted small">GadgetLab {VERSION}</p>
       </form>
-    </div>
+    </Dialog>
   );
 }

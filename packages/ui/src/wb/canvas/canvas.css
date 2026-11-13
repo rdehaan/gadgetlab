@@ -25,7 +25,7 @@
 .cv-menu button.on {
   background: var(--accent, #2f5d8a);
   border-color: var(--accent, #2f5d8a);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 .cp-none {
   padding: 16px;

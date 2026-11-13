@@ -19,7 +19,9 @@
     "format": "prettier --write .",
     "cli": "node packages/cli/bin/gadgetlab.mjs",
     "check-examples": "node scripts/check-examples.mjs",
-    "gen-help": "tsx scripts/gen-help.ts"
+    "gen-help": "tsx scripts/gen-help.ts",
+    "gen-golden": "tsx scripts/gen-golden.ts",
+    "release-archive": "pnpm build && node scripts/release-archive.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

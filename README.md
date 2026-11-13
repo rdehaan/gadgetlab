@@ -5,21 +5,34 @@ correctness exhaustively with [clingo](https://potassco.org/clingo/), and compos
 nested designs and full reductions. Everything runs client-side: clingo runs as WebAssembly in
 web workers, and there is no server.
 
-**Status:** milestone 7 of 8, quantified problems. The browser app edits `.gdg`
-projects as text and by drawing: a graph canvas and a fact table show the facts of a gadget or
-an instance, and every edit on them becomes a small edit of the text, in one undo history. It
-computes relations and checks properties and contracts live, paints witnesses on the canvas,
-and has an explore mode. It composes gadgets into composites, with stubs for top-down design,
-and compares their abstract and concrete readings. It expands reductions, runs bounded
-end-to-end tests of them with witness maps, and shows a source instance beside its image in a
-reduction viewer. Problems above NP can be written with quantified blocks, and their instances
-are decided by a quantified solver. It saves projects in the browser, opens and saves files, and has a
-Help area with a user guide and an AI reference. The command-line checker runs the same checks:
+**Status:** version 0.1.0, the last of the nine milestones of the specification. The browser
+app edits `.gdg` projects as text and by drawing, in one undo history. It computes interface
+relations and checks properties and contracts live, composes gadgets into composites with stubs
+for top-down design, expands reductions, runs bounded end-to-end tests with witness maps, and
+decides quantified problems with a nested solver. Projects are shared by link, include library
+files, and work offline. A gallery of five reductions opens with guided tours, and a Help area
+holds a user guide and an AI reference. The command-line checker runs the same checks:
 `pnpm cli check examples/sat3_to_col3.gdg`. The specification is in
 [`docs/SPEC.md`](docs/SPEC.md), and each milestone note is in
 [`docs/milestones/`](docs/milestones/).
 
 **Live app:** _not deployed yet — see [Hosting your own copy](#hosting-your-own-copy)._
+
+## The gallery
+
+Every example opens by link, `<app>/?src=examples/<name>.gdg`; add `#tour` for its guided tour.
+
+| Example                   | Shows                                                                                                |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `sat3_to_col3.gdg`        | 3-SAT to 3-colouring: the worked example, with a contract, a composite and witness maps              |
+| `sat3_to_vc.gdg`          | 3-SAT to Vertex Cover: a budget, a cost summary, a fragment encoding, combine rules, an accept block |
+| `partition_to_sched2.gdg` | Partition to two-machine scheduling: numeric parameters, `param/3`, the fact table                   |
+| `sat3_to_hamcycle.gdg`    | 3-SAT to Hamiltonian Cycle: a non-local target, hand-written observe rules                           |
+| `qcnf2_to_colext2.gdg`    | For-all-exists 3-CNF to 2-colouring extension: quantified blocks, an included library file           |
+
+For language models, the app publishes its AI reference raw at `<app>/ai-reference.md`, with
+`<app>/llms.txt` linking to it, to the guide pages and to the examples. The sources are in
+[`help/`](help/).
 
 ## Running locally
 
@@ -50,34 +63,36 @@ The built site uses only relative paths, so it also works from any subdirectory 
 
 ## Commands
 
-| Command | What it does |
-| --- | --- |
-| `pnpm install` | Install dependencies (versions pinned in `pnpm-lock.yaml`) |
-| `pnpm dev` | Start the development server |
-| `pnpm test` | Unit tests of every package, with the real clingo solver in Node |
-| `pnpm build` | Type-check every package and build the site into `packages/ui/dist` |
-| `pnpm e2e` | Build, then run the browser tests (Playwright, Chromium) |
-| `pnpm serve` | Build and serve the production site at port 4173 |
-| `pnpm lint` | ESLint over the whole repository |
-| `pnpm cli check examples/<name>.gdg` | The command-line checker: lint, relations, properties and contracts (`--only <name>`, `--json`) |
-| `pnpm cli decide <file>.gdg` | Is each `instance` block a yes-instance? Quantified problems go through the quantified solver |
-| `pnpm gen-help` | Rewrite the generated sections of the help Markdown from core |
-| `pnpm --filter @gadgetlab/engine bench` | Measure the solver's per-call overhead in Node |
+| Command                                 | What it does                                                                                    |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `pnpm install`                          | Install dependencies (versions pinned in `pnpm-lock.yaml`)                                      |
+| `pnpm dev`                              | Start the development server                                                                    |
+| `pnpm test`                             | Unit tests of every package, with the real clingo solver in Node                                |
+| `pnpm build`                            | Type-check every package and build the site into `packages/ui/dist`                             |
+| `pnpm e2e`                              | Build, then run the browser tests (Playwright, Chromium)                                        |
+| `pnpm serve`                            | Build and serve the production site at port 4173                                                |
+| `pnpm lint`                             | ESLint over the whole repository                                                                |
+| `pnpm cli check examples/<name>.gdg`    | The command-line checker: lint, relations, properties and contracts (`--only <name>`, `--json`) |
+| `pnpm cli decide <file>.gdg`            | Is each `instance` block a yes-instance? Quantified problems go through the quantified solver   |
+| `pnpm gen-help`                         | Rewrite the generated sections of the help Markdown from core                                   |
+| `pnpm gen-golden <name>`                | Write `examples/<name>.expected.json` from a fresh check (for a new example)                    |
+| `pnpm release-archive`                  | Build, then write `release/gadgetlab-<version>.zip`                                             |
+| `pnpm --filter @gadgetlab/engine bench` | Measure the solver's per-call overhead in Node                                                  |
 
 Before the first `pnpm e2e`, install the browser once with
 `pnpm --filter @gadgetlab/ui exec playwright install chromium`.
 
 ## Repository layout
 
-| Path | Contents |
-| --- | --- |
-| `packages/core` | Semantics: parsers, project model, lint, checks. DOM-free; depends only on the engine interface |
-| `packages/engine` | clingo-wasm behind the `AspEngine` interface: timeouts, cancellation, instance pool |
-| `packages/ui` | The browser workbench; the milestone-0 ASP playground is at `#playground` |
-| `packages/cli` | The `gadgetlab` command-line checker |
-| `examples/` | Example projects, also used as golden tests |
-| `help/` | Sources of the user guide and the AI reference |
-| `docs/` | The specification and the milestone notes |
+| Path              | Contents                                                                                        |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `packages/core`   | Semantics: parsers, project model, lint, checks. DOM-free; depends only on the engine interface |
+| `packages/engine` | clingo-wasm behind the `AspEngine` interface: timeouts, cancellation, instance pool             |
+| `packages/ui`     | The browser workbench; a plain ASP playground is at `#playground`                               |
+| `packages/cli`    | The `gadgetlab` command-line checker                                                            |
+| `examples/`       | Example projects, also used as golden tests                                                     |
+| `help/`           | Sources of the user guide and the AI reference                                                  |
+| `docs/`           | The specification and the milestone notes                                                       |
 
 ## Hosting your own copy
 
@@ -85,7 +100,10 @@ Before the first `pnpm e2e`, install the browser once with
 2. In the fork, open **Settings → Pages** and set **Source** to **GitHub Actions**.
 3. Push to the `main` branch. The CI workflow tests, builds and publishes the site.
 
-To make a release archive, push a tag such as `v0.1.0`.
+To make a release, set the version in `packages/core/src/version.ts` and in the four
+`package.json` files of `packages/`, and push the matching tag, such as `v0.1.0`. The release
+workflow runs every check, including the gallery against the unzipped archive, and attaches
+`gadgetlab-<version>.zip`. `pnpm release-archive` builds the same archive locally.
 
 ## Licence
 

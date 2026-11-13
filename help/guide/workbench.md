@@ -58,7 +58,7 @@ One column per port and per summary (Σ), one row per interface state.
   are merged.
 - **Filters:** click a value to keep only rows with that value; click the filter chip to remove
   it.
-- **Inputs and outputs:** tick *inputs/outputs* and mark some columns as inputs. For each input
+- **Inputs and outputs:** tick _inputs/outputs_ and mark some columns as inputs. For each input
   combination, the table shows the set of achievable values of every other column.
 - **Witnesses:** click ◉ in front of a row to paint a witness of that state on the canvas. With
   the button focused, the arrow keys step through further witnesses.
@@ -71,8 +71,8 @@ One column per port and per summary (Σ), one row per interface state.
 
 Each shows its status, run time and a Run button. A failed check opens by itself: a property
 shows the falsifying binding and every query under it with its value and witness; a contract
-shows its diff, with the rows *realisable but not allowed* beside the rows *allowed but not
-realisable*. **Paint** and ◉ show a witness on the canvas.
+shows its diff, with the rows _realisable but not allowed_ beside the rows _allowed but not
+realisable_. **Paint** and ◉ show a witness on the canvas.
 
 ## Console
 
@@ -103,5 +103,18 @@ realisable*. **Paint** and ◉ show a witness on the canvas.
 | Facts from alias expansion in a backward map | 200,000 facts | only representative names are supplied, and the map must use `rep/2` |
 <!-- /generated -->
 
-Share links, includes by folder and fragment export arrive in milestone 8. The milestone-0 ASP
-playground remains available at `#playground`.
+## Sharing, export and import
+
+**Share** gives a link that carries the project. **Export** downloads the project, exports the
+block of the active tab as a fragment file, and imports a fragment. The **Included files** list
+under the project tree shows the files the project includes, with a refresh button for fetched
+ones. All of this is described in [Sharing and including files](sharing.md).
+
+## Dialogs and the keyboard
+
+Help, Settings, Share and Export are dialogs: the focus moves into them, Tab stays inside,
+Escape closes them, and the focus returns to where it was. The tabs of the open objects, and the
+two tabs of the Help area, move with the left and right arrow keys. Status marks in the project
+tree are read out in words by screen readers.
+
+A plain ASP playground remains available at `#playground`.

@@ -20,16 +20,24 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Install native clingo (the exported checks are re-run with it)
+        run: pipx install clingo==5.8.1
+      - run: pnpm lint
       - run: pnpm test
-      - run: pnpm build
+      - name: CLI over all examples
+        run: pnpm check-examples
+      - name: Install Playwright browser
+        run: pnpm --filter @gadgetlab/ui exec playwright install --with-deps chromium
+      # the browser tests include the gallery run against the unzipped archive,
+      # served with python3 -m http.server
+      - name: Build and run browser tests
+        run: pnpm e2e
+        env:
+          CI: 'true'
       - name: Package the built site
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          dir="gadgetlab-${version}"
-          cp -r packages/ui/dist "$dir"
-          cp LICENSE "$dir/"
-          zip -r "${dir}.zip" "$dir"
+        # fails if the tag does not match the version in packages/core/src/version.ts
+        run: node scripts/release-archive.mjs --out release
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" gadgetlab-*.zip --title "GadgetLab ${GITHUB_REF_NAME}" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" release/gadgetlab-*.zip --title "GadgetLab ${GITHUB_REF_NAME}" --generate-notes

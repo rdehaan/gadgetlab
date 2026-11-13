@@ -1,0 +1,165 @@
+gadgetlab 1
+
+% 3-SAT to (directed) Hamiltonian Cycle: a non-local target. Whether the chosen
+% arcs form one cycle cannot be read off the ports of the gadgets, so there is
+% no contract-level argument here: the gadgets have local properties, and the
+% reduction is tested in concrete mode only.
+
+problem sat3 {
+  sorts    { sign = {pos, neg}. }
+  instance { var(elem). clause(elem). lit(elem, int, elem, sign). }   % lit(C, I, X, S)
+  witness  { true(elem). }
+  encoding {
+    { true(X) } :- var(X).
+    ok(C) :- lit(C,_,X,pos), true(X).
+    ok(C) :- lit(C,_,X,neg), not true(X).
+    :- clause(C), not ok(C).
+  }
+}
+
+problem hamcycle {
+  instance { node(elem). arc(elem, elem). }
+  witness  { next(elem, elem). }
+  encoding {
+    1 { next(X,Y) : arc(X,Y) } 1 :- node(X).
+    1 { next(X,Y) : arc(X,Y) } 1 :- node(Y).
+    first(X) :- X = #min { N : node(N) }.
+    reach(Y) :- first(X), next(X,Y).
+    reach(Y) :- reach(X), next(X,Y).
+    :- node(X), not reach(X).
+  }
+  % a gadget is a piece of the graph: the cycle crosses it in one or more
+  % paths, which enter and leave at ports and visit every inner node
+  fragment {
+    { next(X,Y) } :- arc(X,Y).
+    :- node(X), 2 { next(X,Y) }.
+    :- node(Y), 2 { next(X,Y) }.
+    leaves(X)  :- next(X,_).
+    entered(X) :- next(_,X).
+    :- node(X), not port(X), not leaves(X).
+    :- node(X), not port(X), not entered(X).
+    % no closed cycle inside the gadget
+    ends(X) :- node(X), not leaves(X).
+    ends(X) :- next(X,Y), ends(Y).
+    :- node(X), not ends(X).
+  }
+  % next/2 has two element arguments, so there are no default observe rules
+  observe {
+    state(P,leaves)  :- port(P), next(P,_).
+    state(P,entered) :- port(P), next(_,P).
+    state(P,idle)    :- port(P), not next(P,_), not next(_,P).
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   arc(X,Y)  directed.
+    paint  next(X,Y) bold.
+  }
+}
+
+% one step of a variable's row, for one clause: in - a - b - out, both ways
+gadget seg : hamcycle {
+  ports { in. a. b. out. }
+  facts {
+    node(in;a;b;out).
+    arc(in,a). arc(a,b). arc(b,out).
+    arc(out,b). arc(b,a). arc(a,in).
+  }
+}
+
+% a row can be walked in either direction
+property seg_both_ways on seg {
+  sat(next(in,a), next(a,b), next(b,out)) & sat(next(out,b), next(b,a), next(a,in)).
+}
+
+% walking right, the path may leave at a and come back at b: the detour to a clause
+property seg_detour on seg {
+  sat(next(in,a), not next(a,b), next(b,out)) & sat(next(out,b), not next(b,a), next(a,in)).
+}
+
+% the path cannot turn round inside a step
+property seg_no_turn on seg {
+  !sat(next(in,a), next(a,in)) & !sat(next(a,b), next(b,a)) & !sat(next(out,b), next(b,out)).
+}
+
+% a variable: from top, the path takes the row from the left (true) or from the right (false)
+gadget fork : hamcycle {
+  ports { top. l. r. bot. }
+  facts { node(top;l;r;bot). arc(top,l). arc(top,r). arc(l,bot). arc(r,bot). }
+}
+
+property fork_choice on fork {
+  sat(next(top,l), next(r,bot)) & sat(next(top,r), next(l,bot)) & !sat(next(top,l), next(top,r)).
+}
+
+% a clause node
+gadget cnode : hamcycle {
+  ports { c. }
+  facts { node(c). }
+}
+
+% a detour from a to the clause node c and back to b
+gadget tap : hamcycle {
+  ports { a. b. c. }
+  facts { node(a;b;c). arc(a,c). arc(c,b). }
+}
+
+reduction sat3_to_hamcycle : sat3 -> hamcycle {
+  rules {
+    % the variables and the clauses in term order
+    vmid(X,Y)  :- var(X), var(Y), var(Z), X < Z, Z < Y.
+    vnext(X,Y) :- var(X), var(Y), X < Y, not vmid(X,Y).
+    vnext(X,Y) :- var(X), var(Y), X = #max { Z : var(Z) }, Y = #min { Z : var(Z) }.
+    cmid(C,D)  :- clause(C), clause(D), clause(E), C < E, E < D.
+    cnext(C,D) :- clause(C), clause(D), C < D, not cmid(C,D).
+    cfirst(C)  :- clause(C), C = #min { D : clause(D) }.
+    clast(C)   :- clause(C), C = #max { D : clause(D) }.
+
+    % the forks form a ring; each fork holds a row with one step per clause
+    place(fork, f(X))  :- var(X).
+    place(seg, s(X,C)) :- var(X), clause(C).
+    glue((f(X),bot), (f(Y),top))      :- vnext(X,Y).
+    glue((f(X),l),   (s(X,C),in))     :- var(X), cfirst(C).
+    glue((f(X),r),   (s(X,C),out))    :- var(X), clast(C).
+    glue((s(X,C),out), (s(X,D),in))   :- var(X), cnext(C,D).
+
+    % a clause node, reached by a detour from the row of each of its literals:
+    % left to right for a positive literal, right to left for a negative one
+    place(cnode, k(C)) :- clause(C).
+    place(tap, t(C,I)) :- lit(C,I,_,_).
+    glue((t(C,I),c), (k(C),c))   :- lit(C,I,_,_).
+    glue((t(C,I),a), (s(X,C),a)) :- lit(C,I,X,pos).
+    glue((t(C,I),b), (s(X,C),b)) :- lit(C,I,X,pos).
+    glue((t(C,I),a), (s(X,C),b)) :- lit(C,I,X,neg).
+    glue((t(C,I),b), (s(X,C),a)) :- lit(C,I,X,neg).
+  }
+  forward concrete {
+    wit(next(at(f(X),top), at(f(X),l))) :- true(X).
+    wit(next(at(f(X),top), at(f(X),r))) :- var(X), not true(X).
+  }
+  backward concrete {
+    true(X) :- var(X), wit(next(at(f(X),top), at(f(X),l))).
+  }
+}
+
+% every instance with one variable and three clauses: 512 of them, yes and no
+test tiny on sat3_to_hamcycle {
+  instances {
+    var(x).  clause(c(1..3)).
+    1 { lit(C,I,x,S) : sign(S) } 1 :- clause(C), I = 1..3.
+  }
+  limit 1000.
+  expect equivalent.
+  mode concrete.
+}
+
+% two variables and three clauses, sampled
+test small on sat3_to_hamcycle {
+  instances {
+    #const n = 2.  #const m = 3.
+    var(x(1..n)).  clause(c(1..m)).
+    1 { lit(C,I,X,S) : var(X), sign(S) } 1 :- clause(C), I = 1..3.
+  }
+  sample 200 seed 1.
+  expect equivalent.
+  mode concrete.
+}

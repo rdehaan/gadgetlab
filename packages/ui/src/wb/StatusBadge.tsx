@@ -20,6 +20,8 @@ export function StatusBadge({
       data-testid={`status-${state.name}`}
       data-status={state.status}
       title={title}
+      // the compact form is a symbol: say the status in words to screen readers
+      {...(compact ? { role: 'img', 'aria-label': title } : {})}
     >
       {compact ? shortLabel(state.status) : label}
       {busy && !compact ? ' …' : ''}

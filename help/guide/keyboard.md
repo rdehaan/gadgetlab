@@ -1,43 +1,45 @@
 # Keyboard shortcuts
 
-| Keys | Action |
-| --- | --- |
-| F1 | Open or close help |
-| Escape | Close help |
-| Ctrl+S | Save |
-| Ctrl+O | Open a file |
-| Ctrl+Z | Undo |
-| Ctrl+Shift+Z, Ctrl+Y | Redo |
-| Ctrl+Space | Completion |
-| Ctrl+F | Find in the editor |
-| Ctrl+Shift+M | Show the diagnostics panel of the editor |
-| F8 | Go to the next diagnostic |
-| Ctrl+/ | Toggle a line comment (`%`) |
-| Tab, Shift+Tab | Indent, unindent |
+| Keys                       | Action                                                   |
+| -------------------------- | -------------------------------------------------------- |
+| F1                         | Open or close help                                       |
+| Escape                     | Close help, or the open dialog                           |
+| Tab, Shift+Tab in a dialog | Move between its controls; the focus stays inside        |
+| Left, Right on a tab       | The previous or next open object; in Help, the other tab |
+| Ctrl+S                     | Save                                                     |
+| Ctrl+O                     | Open a file                                              |
+| Ctrl+Z                     | Undo                                                     |
+| Ctrl+Shift+Z, Ctrl+Y       | Redo                                                     |
+| Ctrl+Space                 | Completion                                               |
+| Ctrl+F                     | Find in the editor                                       |
+| Ctrl+Shift+M               | Show the diagnostics panel of the editor                 |
+| F8                         | Go to the next diagnostic                                |
+| Ctrl+/                     | Toggle a line comment (`%`)                              |
+| Tab, Shift+Tab             | Indent, unindent                                         |
 
 ## On the canvas
 
 Click the canvas, or reach it with Tab, to give it the keyboard.
 
-| Keys | Action |
-| --- | --- |
-| V | The Select tool |
-| 1, 2, … | The drawing tools, in the order of the toolbar |
-| Enter | With a vertex tool: add an element. With a hyperedge tool: finish the hyperedge |
-| L | Link the two selected elements, in the order they were selected |
-| ] and [ | Select the next or the previous element; with Shift, add it to the selection |
-| Ctrl+A | Select all elements |
-| Arrow keys | Move the selection by one grid step; with Shift, by one unit |
-| Delete, Backspace | Delete the selection |
-| F2 | Rename the selected element |
-| P | Make the selected elements ports, or stop them being ports |
-| Ctrl+D | Duplicate the selection |
-| Ctrl+C, Ctrl+V | Copy and paste, also between blocks of the same problem |
-| F | Fit the drawing in the view |
-| + and - | Zoom in and out |
-| Left and right arrows | With a painted witness: the previous or the next witness |
-| Escape | Cancel a link or a form; back to the Select tool; clear the selection |
-| Ctrl+Z, Ctrl+Shift+Z | Undo and redo, in the one history that canvas and text share |
+| Keys                  | Action                                                                          |
+| --------------------- | ------------------------------------------------------------------------------- |
+| V                     | The Select tool                                                                 |
+| 1, 2, …               | The drawing tools, in the order of the toolbar                                  |
+| Enter                 | With a vertex tool: add an element. With a hyperedge tool: finish the hyperedge |
+| L                     | Link the two selected elements, in the order they were selected                 |
+| ] and [               | Select the next or the previous element; with Shift, add it to the selection    |
+| Ctrl+A                | Select all elements                                                             |
+| Arrow keys            | Move the selection by one grid step; with Shift, by one unit                    |
+| Delete, Backspace     | Delete the selection                                                            |
+| F2                    | Rename the selected element                                                     |
+| P                     | Make the selected elements ports, or stop them being ports                      |
+| Ctrl+D                | Duplicate the selection                                                         |
+| Ctrl+C, Ctrl+V        | Copy and paste, also between blocks of the same problem                         |
+| F                     | Fit the drawing in the view                                                     |
+| + and -               | Zoom in and out                                                                 |
+| Left and right arrows | With a painted witness: the previous or the next witness                        |
+| Escape                | Cancel a link or a form; back to the Select tool; clear the selection           |
+| Ctrl+Z, Ctrl+Shift+Z  | Undo and redo, in the one history that canvas and text share                    |
 
 The [fact table](canvas.md#the-fact-table) does everything the canvas does with Tab, Enter and
 the arrow keys alone.
@@ -49,14 +51,14 @@ respond to Enter and Space.
 
 Click the canvas, or reach it with Tab, to give it the keyboard.
 
-| Keys | Action |
-| --- | --- |
-| ] and [ | Select the next or the previous box |
-| Enter | Open the selected box |
-| F2 | Rename the selected instance |
-| Arrow keys | Move the selected box by one grid step |
-| Delete, Backspace | Remove the selected box, glue or exposure |
-| Escape | Clear the selection |
+| Keys                 | Action                                                       |
+| -------------------- | ------------------------------------------------------------ |
+| ] and [              | Select the next or the previous box                          |
+| Enter                | Open the selected box                                        |
+| F2                   | Rename the selected instance                                 |
+| Arrow keys           | Move the selected box by one grid step                       |
+| Delete, Backspace    | Remove the selected box, glue or exposure                    |
+| Escape               | Clear the selection                                          |
 | Ctrl+Z, Ctrl+Shift+Z | Undo and redo, in the one history that canvas and text share |
 
 Placing an instance and wiring two pins also work from the toolbar: **Place** with a gadget, and

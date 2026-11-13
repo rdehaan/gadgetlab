@@ -1,6 +1,6 @@
 /* The workbench (spec §8). Colour tokens come from styles.css; light and dark follow the system. */
 :root {
-  --hl-comment: #6a737d;
+  --hl-comment: #596069;
   --hl-string: #8a4a00;
   --hl-meta: #7a3e9d;
   --hl-number: #1c6b8c;
@@ -17,7 +17,7 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --hl-comment: #8b949e;
+    --hl-comment: #a3abb3;
     --hl-string: #e3a35a;
     --hl-meta: #c49be0;
     --hl-number: #79c0ff;
@@ -893,4 +893,186 @@
 .tr-row td:nth-child(5),
 .tr-row td:nth-child(3) {
   white-space: nowrap;
+}
+
+/* milestone 8: gallery, share, import, included files, tour */
+.wb-start h3 {
+  margin: 16px 0 6px;
+  font-size: 1rem;
+}
+.wb-gallery {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+.wb-gallery-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wb-gallery-card h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+.wb-gallery-card p {
+  margin: 0;
+}
+.wb-gallery-card .row {
+  margin-top: auto;
+  align-items: center;
+}
+.wb-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.wb-tag {
+  font-size: 0.75rem;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--muted);
+}
+.wb-alert {
+  border: 1px solid var(--error);
+  border-left-width: 4px;
+  border-radius: 4px;
+  padding: 6px 10px;
+  margin: 4px 0;
+}
+.wb-warn {
+  color: var(--warn);
+}
+.wb-ok {
+  color: var(--sat);
+  font-weight: 600;
+}
+.wb-dialog h3 {
+  margin: 8px 0 0;
+  font-size: 0.95rem;
+}
+.wb-dialog p {
+  margin: 0;
+}
+.wb-dialog:focus,
+.wb-help:focus {
+  outline: none;
+}
+.wb-share-link {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+  font-size: 0.8rem;
+  word-break: break-all;
+  resize: vertical;
+}
+.wb-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.wb-stack button {
+  text-align: left;
+}
+.wb-clashes {
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.wb-clashes th,
+.wb-clashes td {
+  text-align: left;
+  padding: 3px 10px 3px 0;
+  font-weight: normal;
+}
+.wb-clashes thead th {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.wb-includes ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wb-include {
+  display: flex;
+  flex-direction: column;
+  padding: 0 6px;
+  font-size: 0.85rem;
+}
+.wb-include-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wb-includes > .wb-link {
+  margin: 6px 6px 0;
+}
+.wb-help-version {
+  margin-left: 8px;
+}
+.wb-tour {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  width: min(360px, calc(100vw - 32px));
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wb-tour header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.wb-tour h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.wb-tour p {
+  margin: 0;
+  line-height: 1.45;
+}
+.wb-tour code {
+  background: var(--code-bg);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+/* the part of the workbench a tour step points at */
+.wb[data-tour-anchor='tree'] .wb-tree,
+.wb[data-tour-anchor='canvas'] .cp,
+.wb[data-tour-anchor='editor'] .editor-host,
+.wb[data-tour-anchor='results'] .wb-results,
+.wb[data-tour-anchor='console'] .wb-console,
+.wb[data-tour-anchor='run-all'] [data-tour='run-all'],
+.wb[data-tour-anchor='share'] [data-tour='share'],
+.wb[data-tour-anchor='help'] [data-tour='help'] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wb[data-tour-anchor] .wb-tree,
+  .wb[data-tour-anchor] .cp,
+  .wb[data-tour-anchor] .editor-host,
+  .wb[data-tour-anchor] .wb-results,
+  .wb[data-tour-anchor] .wb-console {
+    transition: box-shadow 0.2s;
+  }
+}
+/* words equal to the selection: the editor's default tint is made for light backgrounds */
+@media (prefers-color-scheme: dark) {
+  .cm-editor .cm-selectionMatch {
+    background-color: rgba(111, 163, 214, 0.28);
+  }
 }

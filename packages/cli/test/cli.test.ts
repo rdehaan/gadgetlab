@@ -30,7 +30,7 @@ describe('gadgetlab CLI', () => {
     const r = run('--version');
     expect(r.status).toBe(0);
     expect(r.stdout).toMatch(
-      /^gadgetlab 0\.0\.0 \(format 1, clingo-wasm 0\.6\.0, clingo 5\.8\.1\)/,
+      /^gadgetlab 0\.1\.0 \(format 1, clingo-wasm 0\.6\.0, clingo 5\.8\.1\)/,
     );
   });
 

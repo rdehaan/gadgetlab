@@ -11,26 +11,40 @@ import { create } from 'zustand';
 import {
   activeChecks,
   CheckScheduler,
+  decodeShare,
   DEFAULT_LIMITS,
   loadProject,
   parseProject,
   PRIORITY_RANK,
   statusLabel,
+  tourEdit,
+  type GalleryEntry,
   type Limits,
   type Project,
   type SchedulerSnapshot,
 } from '@gadgetlab/core';
 import type { AspEngine } from '@gadgetlab/engine';
 import { getPool } from '../engine';
-import { setFragmentKey } from '../fragment';
-import { LIBRARY } from './examples';
+import { readFragment, setFragmentKey } from '../fragment';
+import { GALLERY } from './examples';
 import {
+  fetchable,
+  forgetInclude,
+  loadInclude,
+  refreshInclude,
+  type IncludeContext,
+  type IncludeInfo,
+} from './includes';
+import {
+  type StoredProject,
+  getFolder,
   getHandle,
   getLastProjectId,
   IdbResultCache,
   loadStoredProject,
   newProjectId,
   saveProject,
+  setFolder,
   setHandle,
   setLastProjectId,
 } from './persist';
@@ -85,6 +99,18 @@ export interface WorkbenchState {
   /** Text differs from the last save to a file. */
   unsaved: boolean;
   message: string | null;
+  /** The URL the project was loaded from (`?src=`); relative includes resolve against it. */
+  origin: string | null;
+  /** The name of the folder chosen for relative includes, if any. */
+  folderName: string | null;
+  /** The included files of the last parse, and where each came from. */
+  includes: IncludeInfo[];
+  /** The open dialog, besides Help and Settings. */
+  dialog: 'share' | 'transfer' | null;
+  /** The running guided tour: the gallery entry and the current step. */
+  tour: { entry: GalleryEntry; step: number } | null;
+  /** Why a link could not be opened; shown on the start screen. */
+  startMessage: string | null;
 }
 
 const EMPTY_SNAP: SchedulerSnapshot = { version: 0, objects: [], jobs: [], diagnostics: [] };
@@ -117,6 +143,12 @@ export const useWb = create<WorkbenchState>(() => ({
   settingsOpen: false,
   unsaved: false,
   message: null,
+  origin: null,
+  folderName: null,
+  includes: [],
+  dialog: null,
+  tour: null,
+  startMessage: null,
 }));
 
 const get = useWb.getState;
@@ -206,37 +238,55 @@ export function log(text: string, level: LogEntry['level'] = 'info'): void {
 // ---------------------------------------------------------------------------
 // Parsing, with includes
 
-const includeCache = new Map<string, Promise<string>>();
-
-async function fetchInclude(url: string): Promise<string> {
-  let p = includeCache.get(url);
-  if (!p) {
-    p = fetch(url).then((r) => {
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      return r.text();
-    });
-    includeCache.set(url, p);
-    p.catch(() => includeCache.delete(url));
-  }
-  return p;
-}
+let includeCtx: IncludeContext = {};
 
 /**
- * Parses the root text. https includes are fetched, and a relative include
- * of a library file bundled with the examples is taken from the bundle; other
- * relative includes cannot be resolved yet.
+ * Parses the root text and loads its includes (see includes.ts). The files
+ * loaded are recorded in the store for the "Included files" list.
  */
 export async function parseText(text: string, fileName: string): Promise<Project> {
-  if (!/^\s*include\b/m.test(text)) return parseProject(text, fileName);
-  return loadProject(fileName, async (path) => {
-    if (path === fileName) return text;
-    if (/^https:\/\//i.test(path)) return fetchInclude(path);
-    const bundled = LIBRARY.get(path.replace(/^\.\//, ''));
-    if (bundled !== undefined) return bundled;
-    throw new Error(
-      'a relative include cannot be resolved here: the app has no folder to resolve it against',
-    );
-  });
+  if (!/^\s*include\b/m.test(text)) {
+    if (get().includes.length) set({ includes: [] });
+    return parseProject(text, fileName);
+  }
+  const seen: IncludeInfo[] = [];
+  const project = await loadProject(fileName, async (path) =>
+    path === fileName ? text : loadInclude(path, includeCtx, seen),
+  );
+  set({ includes: seen });
+  return project;
+}
+
+/** Fetches an included file again, and checks the project against the new text. */
+export async function refreshIncludedFile(url: string): Promise<void> {
+  try {
+    await refreshInclude(url);
+    log(`Fetched ${url} again`);
+  } catch (e) {
+    log(`Could not refresh ${url}: ${(e as Error).message}; the cached copy is kept`, 'error');
+  }
+  await reparseNow();
+}
+
+/** Asks for the folder that relative includes resolve against. */
+export async function chooseIncludeFolder(): Promise<void> {
+  const pick = (window as PickerWindow).showDirectoryPicker;
+  const id = get().id;
+  if (!pick || !id) return;
+  try {
+    const folder = await pick.call(window);
+    includeCtx = { ...includeCtx, folder };
+    set({ folderName: folder.name });
+    await setFolder(id, folder);
+    await reparseNow();
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError')
+      log(`Could not open the folder: ${(e as Error).message}`, 'error');
+  }
+}
+
+export function canChooseFolder(): boolean {
+  return typeof (window as PickerWindow).showDirectoryPicker === 'function';
 }
 
 // ---------------------------------------------------------------------------
@@ -281,9 +331,15 @@ function autoRun(): void {
 }
 
 async function autosave(): Promise<void> {
-  const { id, fileName, text } = get();
+  const { id, fileName, text, origin } = get();
   if (!id) return;
-  await saveProject({ id, name: fileName, text, updatedAt: Date.now() });
+  await saveProject({
+    id,
+    name: fileName,
+    text,
+    updatedAt: Date.now(),
+    ...(origin ? { origin } : {}),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -293,11 +349,20 @@ async function autosave(): Promise<void> {
 export async function openProject(
   text: string,
   fileName: string,
-  opts: { id?: string; handle?: FileSystemFileHandle; unsaved?: boolean } = {},
+  opts: {
+    id?: string;
+    handle?: FileSystemFileHandle;
+    unsaved?: boolean;
+    /** The URL the text was loaded from. */
+    origin?: string;
+  } = {},
 ): Promise<void> {
   const id = opts.id ?? newProjectId();
   clearTimeout(parseTimer);
   clearTimeout(saveTimer);
+  // a folder chosen earlier for this project; the browser may ask again for permission
+  const folder = opts.id ? await getFolder(id) : undefined;
+  includeCtx = { origin: opts.origin, folder };
   set({
     screen: 'workbench',
     id,
@@ -307,10 +372,22 @@ export async function openProject(
     active: null,
     unsaved: opts.unsaved ?? false,
     message: null,
+    origin: opts.origin ?? null,
+    folderName: folder?.name ?? null,
+    includes: [],
+    dialog: null,
+    tour: null,
+    startMessage: null,
   });
   editor?.load(text);
   if (opts.handle) await setHandle(id, opts.handle);
-  await saveProject({ id, name: fileName, text, updatedAt: Date.now() });
+  await saveProject({
+    id,
+    name: fileName,
+    text,
+    updatedAt: Date.now(),
+    ...(opts.origin ? { origin: opts.origin } : {}),
+  });
   await setLastProjectId(id);
   await reparse();
 }
@@ -320,9 +397,131 @@ export async function restoreSession(): Promise<void> {
   const id = await getLastProjectId();
   const stored = id ? await loadStoredProject(id) : undefined;
   if (stored) {
-    await openProject(stored.text, stored.name, { id: stored.id, unsaved: false });
+    await openStored(stored);
     log(`Restored ${stored.name} from the browser's storage`);
   } else set({ screen: 'start' });
+}
+
+/** Opens a project from the browser's storage. */
+export function openStored(p: StoredProject): Promise<void> {
+  return openProject(p.text, p.name, {
+    id: p.id,
+    unsaved: false,
+    ...(p.origin ? { origin: p.origin } : {}),
+  });
+}
+
+/** The file name at the end of a URL. */
+function baseName(url: string): string {
+  const name = decodeURIComponent(new URL(url).pathname.split('/').pop() ?? '');
+  return /\.gdg$/i.test(name) ? name : `${name || 'project'}.gdg`;
+}
+
+/**
+ * Opens what the page's address names (spec §10, "Sharing"): `#p=<data>` is a
+ * project embedded in the link, and `?src=<url>` is a hosted file. Both are
+ * then taken out of the address, so that a reload restores the project from
+ * the browser's storage with the edits made since. Returns false if the
+ * address names no project.
+ */
+export async function openFromAddress(): Promise<boolean> {
+  const data = readFragment().get('p');
+  const src = new URLSearchParams(location.search).get('src');
+  if (data === undefined && src === null) return false;
+  const tour = readFragment().has('tour');
+  try {
+    if (data !== undefined) {
+      const text = await decodeShare(data);
+      await openProject(text, 'shared.gdg', { unsaved: true });
+      log('Opened the project of a share link');
+    } else {
+      const url = new URL(src!, location.href).href;
+      if (!fetchable(url)) throw new Error(`\`${src}\` is not an https URL`);
+      // always the current file: a link names a file, not a cached copy of it
+      await forgetInclude(url);
+      const r = await fetch(url, { cache: 'no-cache' }).catch(() => undefined);
+      if (!r) throw new Error(`\`${url}\` could not be fetched`);
+      if (!r.ok) throw new Error(`\`${url}\` could not be loaded (HTTP ${r.status})`);
+      const text = await r.text();
+      // a server that answers every path with its start page
+      if (
+        /text\/html/i.test(r.headers.get('content-type') ?? '') ||
+        /^\s*<!doctype html/i.test(text)
+      )
+        throw new Error(`\`${url}\` is not a project file (the server sent a web page)`);
+      await openProject(text, baseName(url), { origin: url });
+      log(`Opened ${url}`);
+    }
+    if (tour) startTour(get().fileName);
+  } catch (e) {
+    set({
+      screen: 'start',
+      startMessage: `This link could not be opened: ${(e as Error).message}.`,
+    });
+  }
+  setFragmentKey('p', undefined);
+  setFragmentKey('tour', undefined);
+  if (src !== null) {
+    const q = new URLSearchParams(location.search);
+    q.delete('src');
+    const query = q.toString();
+    history.replaceState(null, '', location.pathname + (query ? `?${query}` : '') + location.hash);
+  }
+  return true;
+}
+
+/** The link that opens a gallery example, and its tour if asked. */
+export function exampleLink(file: string, tour = false): string {
+  const base = new URL('./', location.href);
+  return `${base.origin}${base.pathname}?src=examples/${encodeURIComponent(file)}${tour ? '#tour' : ''}`;
+}
+
+// ---------------------------------------------------------------------------
+// Guided tours (spec §8, "First-run experience")
+
+/** Starts the tour of a gallery example; the project must be that example. */
+export function startTour(file: string): void {
+  const entry = GALLERY.find((g) => g.file === file);
+  if (!entry) return;
+  set({ tour: { entry, step: 0 } });
+  enterStep();
+}
+
+function enterStep(): void {
+  const tour = get().tour;
+  const open = tour?.entry.tour[tour.step]?.open;
+  if (open && get().project.byName.has(open)) {
+    openTab(open, true);
+    revealBlock(open);
+  }
+}
+
+export function tourGo(step: number): void {
+  const tour = get().tour;
+  if (!tour) return;
+  if (step < 0 || step >= tour.entry.tour.length) return void set({ tour: null });
+  set({ tour: { ...tour, step } });
+  enterStep();
+}
+
+export function endTour(): void {
+  set({ tour: null });
+}
+
+/** Carries out the current step's edit, as one undoable change. Returns an error text, if any. */
+export async function tourDoEdit(): Promise<string | null> {
+  const tour = get().tour;
+  const step = tour?.entry.tour[tour.step];
+  if (!step || !editor) return null;
+  const change = tourEdit(step, get().text);
+  if ('error' in change) return change.error;
+  editor.apply([change]);
+  await reparseNow();
+  return null;
+}
+
+export function setDialog(dialog: WorkbenchState['dialog']): void {
+  set({ dialog });
 }
 
 export function showStart(): void {
@@ -332,6 +531,7 @@ export function showStart(): void {
 type PickerWindow = Window & {
   showOpenFilePicker?: (o?: unknown) => Promise<FileSystemFileHandle[]>;
   showSaveFilePicker?: (o?: unknown) => Promise<FileSystemFileHandle>;
+  showDirectoryPicker?: (o?: unknown) => Promise<FileSystemDirectoryHandle>;
 };
 const GDG_TYPES = [{ description: 'GadgetLab project', accept: { 'text/plain': ['.gdg'] } }];
 

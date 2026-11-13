@@ -2,9 +2,11 @@
 import { readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
-const files = readdirSync(new URL('../examples/', import.meta.url)).filter((f) => f.endsWith('.gdg'));
+const files = readdirSync(new URL('../examples/', import.meta.url)).filter((f) =>
+  f.endsWith('.gdg'),
+);
 if (files.length === 0) {
-  console.log('check-examples: no example projects yet (milestone 1 adds them).');
+  console.log('check-examples: no example projects found.');
   process.exit(0);
 }
 let failed = 0;

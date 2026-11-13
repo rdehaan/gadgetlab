@@ -1,0 +1,97 @@
+{
+  "statuses": {
+    "jobg": "ok",
+    "job_load": "verified",
+    "job_other": "verified",
+    "partition_to_sched2": "ok",
+    "named": "tested",
+    "small": "tested"
+  },
+  "relations": {
+    "jobg": [
+      "state(j,m1) summary(load(m1),1) summary(load(m2),0)",
+      "state(j,m2) summary(load(m1),0) summary(load(m2),1)"
+    ]
+  },
+  "sides": {},
+  "tests": {
+    "named": {
+      "instances": 2,
+      "decided": 2,
+      "source": {
+        "yes": 1,
+        "no": 1
+      },
+      "target": {
+        "yes": 1,
+        "no": 1
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 2,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 2,
+          "failed": 0
+        },
+        "forward abstract": {
+          "checked": 2,
+          "failed": 0
+        },
+        "backward abstract": {
+          "checked": 2,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": true
+    },
+    "small": {
+      "instances": 256,
+      "decided": 256,
+      "source": {
+        "yes": 104,
+        "no": 152
+      },
+      "target": {
+        "yes": 104,
+        "no": 152
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 296,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 296,
+          "failed": 0
+        },
+        "forward abstract": {
+          "checked": 296,
+          "failed": 0
+        },
+        "backward abstract": {
+          "checked": 296,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": true
+    }
+  }
+}

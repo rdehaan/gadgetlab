@@ -1,0 +1,376 @@
+[
+  {
+    "file": "sat3_to_col3.gdg",
+    "title": "3-SAT to 3-colouring",
+    "blurb": "The worked example: a palette, a variable gadget, an OR gadget, a composite clause gadget, and the reduction with its witness maps.",
+    "features": ["contract", "composite", "refinement", "witness maps", "test in mode both"],
+    "tour": [
+      {
+        "title": "A project is one text file",
+        "anchor": "tree",
+        "text": "The tree on the left lists the blocks of this file: two problems, four gadgets with their properties, a reduction and a test. Each has a status badge. Click a block to open it."
+      },
+      {
+        "title": "The interface relation",
+        "open": "or2",
+        "anchor": "results",
+        "done": {
+          "rows": {
+            "or2": 21
+          }
+        },
+        "text": "`or2` is the OR gadget. The Results panel shows its interface relation: every combination of port states that some 3-colouring realises. It has 21 rows."
+      },
+      {
+        "title": "Break the gadget",
+        "open": "or2",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "or2_iff": "refuted"
+          }
+        },
+        "edit": {
+          "find": "edge(x,y). ",
+          "replace": ""
+        },
+        "text": "Select the edge between `x` and `y` on the canvas and press Delete, or delete `edge(x,y).` in the text. The relation changes within a second, and the property `or2_iff` is Refuted."
+      },
+      {
+        "title": "Read the counterexample",
+        "open": "or2_iff",
+        "anchor": "results",
+        "text": "A refuted property shows the query that failed. Expand it and press **Paint** to see a colouring in which `out` is true although both inputs are false."
+      },
+      {
+        "title": "Repair it",
+        "open": "or2",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "or2_iff": "verified"
+          },
+          "rows": {
+            "or2": 21
+          }
+        },
+        "edit": {
+          "find": "edge(b,y). edge(x,out).",
+          "replace": "edge(b,y). edge(x,y). edge(x,out)."
+        },
+        "text": "Draw the edge again: choose the `edge` tool and drag from `x` to `y`. Undo (Ctrl+Z) works too, because canvas and text share one history."
+      },
+      {
+        "title": "A composite, checked twice",
+        "open": "clause3",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "clause3": "verified"
+          }
+        },
+        "text": "`clause3` is built from two `or2` boxes. Its relation is computed from the children's relations (abstract) and from the flattened graph (concrete); Verified means the two agree."
+      },
+      {
+        "title": "Run the end-to-end test",
+        "open": "small",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "small": "tested"
+          }
+        },
+        "text": "The test `small` runs the reduction on 2,000 sampled formulas and compares the answers on both sides. Tests never start by themselves: press **Run test**. It takes about a minute, and its status then reads Tested, with the number of instances."
+      }
+    ]
+  },
+  {
+    "file": "sat3_to_vc.gdg",
+    "title": "3-SAT to Vertex Cover",
+    "blurb": "A target with a budget: a fragment encoding, a cost summary, combine rules in the clause gadget, and an accept block that adds the costs up.",
+    "features": ["budget", "summary", "fragment", "combine", "accept"],
+    "tour": [
+      {
+        "title": "A problem with a budget",
+        "open": "vc",
+        "anchor": "editor",
+        "text": "Vertex Cover asks for a cover of at most `budget` nodes. A gadget is only a piece of a graph and has no budget, so the problem has a `fragment` encoding without it, and gadgets report what they cost as `summary(cost, K)`."
+      },
+      {
+        "title": "A relation with a cost column",
+        "open": "clause",
+        "anchor": "results",
+        "done": {
+          "rows": {
+            "clause": 15
+          }
+        },
+        "text": "`clause` is a triangle linked to three literal nodes. Its relation has a cost column: two corners suffice exactly when some literal node is in the cover, which is what the property `clause_cost` says."
+      },
+      {
+        "title": "Break the combine rule",
+        "open": "clause",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "clause": "refuted"
+          }
+        },
+        "edit": {
+          "find": " ;\n                                  1,J : child(t, state(k(J),in)) }.",
+          "replace": " }."
+        },
+        "text": "The `combine` block computes the cost from the children. Remove its second line, `1,J : child(t, state(k(J),in))`, which counts the triangle's corners. The refinement check now fails: the abstract costs are too low."
+      },
+      {
+        "title": "Repair it",
+        "open": "clause",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "clause": "verified"
+          },
+          "rows": {
+            "clause": 15
+          }
+        },
+        "edit": {
+          "find": "summary(cost,K) :- K = #sum { C,I : child(I, summary(cost,C)) }.",
+          "replace": "summary(cost,K) :- K = #sum { C,I : child(I, summary(cost,C)) ;\n                                  1,J : child(t, state(k(J),in)) }."
+        },
+        "text": "Put the line back, or undo. The corners are ports of the triangle but inner nodes of the clause, so the clause has to count them itself."
+      },
+      {
+        "title": "The budget in the reduction",
+        "open": "sat3_to_vc",
+        "anchor": "editor",
+        "text": "The reduction writes the budget with `out(budget(N + 2*M))`. Its `accept` block is the same budget at the level of contracts: the summed costs of the placed gadgets, plus the literal nodes chosen."
+      },
+      {
+        "title": "Run the test",
+        "open": "tiny",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "tiny": "tested"
+          }
+        },
+        "text": "`tiny` runs every formula with one variable and three clauses: 512 instances, 42 of them unsatisfiable. Press **Run test**. Both modes decide every instance, so the contract-level argument is tested as well."
+      }
+    ]
+  },
+  {
+    "file": "partition_to_sched2.gdg",
+    "title": "Partition to two-machine scheduling",
+    "blurb": "A numeric reduction: a job gadget with an integer parameter, set from the source data with param/3. The fact table is the main editor.",
+    "features": ["params", "param/3", "numeric summaries", "fact table", "named instances"],
+    "tour": [
+      {
+        "title": "Numbers instead of pictures",
+        "open": "balanced",
+        "anchor": "canvas",
+        "text": "`balanced` is a Partition instance: items with weights. There is little to draw, so use the **Table** view of the canvas pane: one tab per predicate, one row per fact, edited by keyboard."
+      },
+      {
+        "title": "A gadget with a parameter",
+        "open": "jobg",
+        "anchor": "results",
+        "done": {
+          "rows": {
+            "jobg": 2
+          }
+        },
+        "text": "`jobg` is one job of duration `d`, a parameter with default 1. Its relation has two rows: the job runs on `m1` or on `m2`, and adds `d` to that machine's load."
+      },
+      {
+        "title": "Break the gadget",
+        "open": "jobg",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "job_load": "refuted"
+          }
+        },
+        "edit": {
+          "find": "dur(j, d).",
+          "replace": "dur(j, d+1)."
+        },
+        "text": "Change `dur(j, d).` to `dur(j, d+1).` in the text. The property `job_load` is checked for `d` from 1 to 5, and each value is now Refuted."
+      },
+      {
+        "title": "Repair it",
+        "open": "jobg",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "job_load": "verified"
+          }
+        },
+        "edit": {
+          "find": "dur(j, d+1).",
+          "replace": "dur(j, d)."
+        },
+        "text": "Change it back, or undo."
+      },
+      {
+        "title": "Parameters from source data",
+        "open": "partition_to_sched2",
+        "anchor": "editor",
+        "text": "The reduction places one job per item and sets its duration with `param(j(X), d, W) :- weight(X,W).` The deadline is half the total weight."
+      },
+      {
+        "title": "Run the tests",
+        "open": "small",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "small": "tested",
+            "named": "tested"
+          }
+        },
+        "text": "`named` runs the two instance blocks; `small` runs all 256 instances with four items of weight 1 to 4. Open each test and press **Run test**."
+      }
+    ]
+  },
+  {
+    "file": "sat3_to_hamcycle.gdg",
+    "title": "3-SAT to Hamiltonian Cycle",
+    "blurb": "A non-local target: hand-written observe rules over a witness with two element arguments, local gadget properties, and a test in concrete mode.",
+    "features": ["non-local target", "hand-written observe", "fragment", "concrete mode"],
+    "tour": [
+      {
+        "title": "A non-local problem",
+        "open": "hamcycle",
+        "anchor": "editor",
+        "text": "Whether the chosen arcs form a single cycle cannot be read off the ports of a gadget. The `fragment` encoding therefore only asks for paths that enter and leave at ports, and the witness `next/2` needs hand-written `observe` rules."
+      },
+      {
+        "title": "One step of a row",
+        "open": "seg",
+        "anchor": "results",
+        "done": {
+          "rows": {
+            "seg": 17
+          }
+        },
+        "text": "`seg` is one step of a variable's row. Its properties state the facts the correctness proof uses: the row can be walked both ways, the path may leave at `a` and return at `b`, and it cannot turn round."
+      },
+      {
+        "title": "Break the gadget",
+        "open": "seg",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "seg_both_ways": "refuted"
+          }
+        },
+        "edit": {
+          "find": "arc(b,a). ",
+          "replace": ""
+        },
+        "text": "Delete the arc from `b` to `a`, on the canvas or in the text. The row can no longer be walked from right to left, and `seg_both_ways` is Refuted."
+      },
+      {
+        "title": "Repair it",
+        "open": "seg",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "seg_both_ways": "verified"
+          },
+          "rows": {
+            "seg": 17
+          }
+        },
+        "edit": {
+          "find": "arc(out,b). arc(a,in).",
+          "replace": "arc(out,b). arc(b,a). arc(a,in)."
+        },
+        "text": "Draw the arc again with the `arc` tool, dragging from `b` to `a`, or undo."
+      },
+      {
+        "title": "Why this test is concrete",
+        "open": "sat3_to_hamcycle",
+        "anchor": "editor",
+        "text": "The reduction has no `accept` block and no abstract witness maps: there is no contract-level argument for connectivity. Its tests say `mode concrete.` and solve the expanded graph with the full encoding."
+      },
+      {
+        "title": "Run the test",
+        "open": "tiny",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "tiny": "tested"
+          }
+        },
+        "text": "`tiny` runs all 512 formulas with one variable and three clauses. Press **Run test**, then click a row to see the source formula beside the graph, with the cycle painted."
+      }
+    ]
+  },
+  {
+    "file": "qcnf2_to_colext2.gdg",
+    "title": "For-all-exists 3-CNF to 2-colouring extension",
+    "blurb": "Two quantified problems, decided by the nested solver, and gadgets that come from an included library file.",
+    "features": ["quantified blocks", "quantified solver", "include", "concrete mode"],
+    "tour": [
+      {
+        "title": "Quantified problems",
+        "open": "qcnf2",
+        "anchor": "editor",
+        "text": "`qcnf2` has no `encoding`. Its `forall` block lists the universal player's choices, and its `check` block must have an answer set for every one of them."
+      },
+      {
+        "title": "Gadgets from a library",
+        "open": "or2",
+        "anchor": "tree",
+        "done": {
+          "rows": {
+            "or2": 21
+          }
+        },
+        "text": "The gadgets come from the file named in the `include` line. Included blocks are read-only; the **Included files** list under the tree shows where each file came from."
+      },
+      {
+        "title": "Run the test",
+        "open": "small",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "small": "tested"
+          }
+        },
+        "text": "Press **Run test**. Each of the 300 instances is decided on both sides by the quantified solver; the target is quantified, so the test runs in concrete mode."
+      },
+      {
+        "title": "Break the reduction",
+        "open": "qcnf2_to_colext2",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "small": "refuted"
+          }
+        },
+        "edit": {
+          "find": "    out(node(u0)). out(pre(u0)).                     % u0 fixes which of r and g means true\n    out(edge(u0, at(pal,f))). out(edge(u0, at(pal,base))).\n",
+          "replace": ""
+        },
+        "text": "Delete the two lines about `u0` in the `rules` block and run the test again. Without `u0` the universal player cannot make a variable false, and no-instances map to yes-instances."
+      },
+      {
+        "title": "Repair it",
+        "open": "qcnf2_to_colext2",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "small": "tested"
+          }
+        },
+        "edit": {
+          "find": "    out(pre(at(v(X),pos))) :- avar(X).               % the universal player colours pos directly\n",
+          "replace": "    out(pre(at(v(X),pos))) :- avar(X).               % the universal player colours pos directly\n    out(node(u0)). out(pre(u0)).                     % u0 fixes which of r and g means true\n    out(edge(u0, at(pal,f))). out(edge(u0, at(pal,base))).\n"
+        },
+        "text": "Undo the deletion and run the test once more. A failing row can also be saved as an `instance` block, so that it stays as a regression case."
+      }
+    ]
+  }
+]

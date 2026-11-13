@@ -1,6 +1,6 @@
 // The URL fragment holds `key=value` pairs separated by `&` (spec §8,
-// "Deep links"): `p` carries a shared project (milestone 8), `help` opens a
-// help page, and the bare key `playground` opens the milestone-0 playground.
+// "Deep links"): `p` carries a shared project, `tour` starts a tour, `help` opens a
+// help page, and the bare key `playground` opens the ASP playground.
 
 export function readFragment(hash = location.hash): Map<string, string> {
   const out = new Map<string, string>();

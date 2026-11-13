@@ -1,0 +1,57 @@
+gadgetlab 1
+
+% Maximal independent set (independent dominating set).
+
+problem mis {
+  instance { node(elem). edge(elem, elem). }
+  witness  { in(elem). }
+  encoding {
+    { in(X) } :- node(X).
+    % edges are undirected
+    adj(X,Y) :- edge(X,Y).
+    adj(Y,X) :- edge(X,Y).
+    % (a) independent: no edge has both endpoints chosen
+    :- adj(X,Y), in(X), in(Y).
+    % (b) dominating: every node is chosen or has a chosen neighbour
+    dom(X) :- node(X), in(X).
+    dom(X) :- node(X), adj(X,Y), in(Y).
+    :- node(X), not dom(X).
+  }
+  observe {
+    state(P,yes) :- port(P), in(P).
+    state(P,no)  :- port(P), not in(P).
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+  }
+}
+
+gadget notg : mis {
+  ports { a. b. }
+  facts { node(a;b). edge(a,b). }
+}
+
+property notg_xor on notg {
+  forall A, B in {yes, no}:
+    sat(state(a,A), state(b,B)) <-> ((A = yes & B = no) | (A = no & B = yes)).
+}
+
+gadget eqg : mis {
+  ports { a. b. }
+  facts { node(a;m;b). edge(a,m). edge(m,b). }
+}
+
+property eqg_same on eqg {
+  forall A, B in {yes, no}:
+    sat(state(a,A), state(b,B)) <-> (A = B).
+}
+
+contract notg_spec on notg exact {
+  spec {
+    val(yes; no).
+    1 { state(a,V) : val(V) } 1.
+    1 { state(b,V) : val(V) } 1.
+    :- state(a,V), state(b,V).
+  }
+}

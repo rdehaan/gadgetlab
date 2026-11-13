@@ -115,9 +115,9 @@ evidence, not proof. See [Writing a reduction and a test](reductions.md).
 ### `include`
 
 `include "lib.gdg".` loads the blocks of another file, read-only. Includes come directly after
-the version line. An `https` URL works everywhere; a relative path works in the command-line
-checker. The app resolves a relative include only for the library files bundled with its
-examples; includes from a folder arrive in milestone 8.
+the version line. An `https` URL works everywhere. A relative path resolves against the
+including file: on disk in the command-line checker, and in the app against the URL or the
+folder the project came from. See [Sharing and including files](sharing.md).
 
 ## Sub-blocks
 
@@ -234,14 +234,14 @@ problem sched {
 }
 ```
 
-| Line | Draws |
-| --- | --- |
-| `vertex p(X) [shape S].` | A kind of element, with its own tool. `p` has exactly one `elem` argument. Shapes: `circle`, `square`, `diamond`, `triangle`, `hexagon` |
-| `link p(X,Y) [undirected \| directed] [label …].` | A line between the two `elem` arguments; directed by default |
-| `link p(…) from X to Y [label …].` | The same, for a predicate with more arguments: names the two ends |
-| `attr p(X,…) [label …].` | Text beside the element `X` |
-| `paint p(X,V) fill V [palette { v: colour. … }].` | Colours the element by the value `V`. Without a palette, the values of the sort get default colours |
-| `paint p(X) ring.` and `paint p(X) bold.` | Marks the element. With two `elem` arguments, `paint` marks the line between them |
+| Line                                              | Draws                                                                                                                                   |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `vertex p(X) [shape S].`                          | A kind of element, with its own tool. `p` has exactly one `elem` argument. Shapes: `circle`, `square`, `diamond`, `triangle`, `hexagon` |
+| `link p(X,Y) [undirected \| directed] [label …].` | A line between the two `elem` arguments; directed by default                                                                            |
+| `link p(…) from X to Y [label …].`                | The same, for a predicate with more arguments: names the two ends                                                                       |
+| `attr p(X,…) [label …].`                          | Text beside the element `X`                                                                                                             |
+| `paint p(X,V) fill V [palette { v: colour. … }].` | Colours the element by the value `V`. Without a palette, the values of the sort get default colours                                     |
+| `paint p(X) ring.` and `paint p(X) bold.`         | Marks the element. With two `elem` arguments, `paint` marks the line between them                                                       |
 
 A label is a list of strings and variables, such as `"d=" D`, or `(I,S)` for the values
 separated by commas. Colours are `red`, `green`, `blue`, `yellow`, `orange`, `purple`, `pink`,

@@ -482,7 +482,14 @@ class Linter {
     decl.args.forEach((sort, k) => {
       const v = atom.args[k]!;
       if (sort === 'int') {
-        if (v.t !== 'num') err(`\`${shown}\`: argument ${k + 1} must be an integer`);
+        // a parameter of the gadget stands for its integer value
+        const param =
+          b.kind === 'gadget' &&
+          v.t === 'fun' &&
+          v.args.length === 0 &&
+          !v.neg &&
+          b.params.some((q) => q.name === v.name);
+        if (v.t !== 'num' && !param) err(`\`${shown}\`: argument ${k + 1} must be an integer`);
       } else if (sort === 'elem') {
         if (containsString(v)) err(`\`${shown}\`: element names cannot be strings`);
       } else {

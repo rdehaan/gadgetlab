@@ -35,9 +35,18 @@ check as standalone `.lp` files for native clingo. See [Command line](cli.md).
 No: the browser build of clingo has Lua only.
 
 **Why does an include not load?**
-The app resolves `https` includes, and the library files that its own examples include.
-Other relative includes work in the command-line checker; in the app they need an opened
-folder, which arrives in milestone 8.
+An `https` include needs a server that lets other sites read the file. A relative include
+needs something to resolve against: open the project by a `?src=` link, or press **Choose the
+project folder…** under **Included files** (Chrome and Edge). See
+[Sharing and including files](sharing.md).
+
+**I changed a library file. Why does my project still use the old one?**
+A fetched file is kept in the browser, so that a project does not change under you and works
+offline. Press **refresh** beside the file under **Included files**.
+
+**Can I send a project to someone?**
+Yes: press **Share** for a link that carries the project, or host the file and link to it with
+`?src=`. See [Sharing and including files](sharing.md).
 
 **Why is a test or a `qsat` query Unknown with "more than 20,000 solver calls"?**
 An instance of a quantified problem is decided by nested solving, and one decision may use at

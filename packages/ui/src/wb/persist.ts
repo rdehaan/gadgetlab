@@ -10,6 +10,8 @@ export interface StoredProject {
   name: string;
   text: string;
   updatedAt: number;
+  /** The URL the project was loaded from; relative includes resolve against it. */
+  origin?: string;
 }
 
 export function newProjectId(): string {
@@ -21,6 +23,7 @@ export const loadStoredProject = (id: string) => idbGet<StoredProject>('projects
 export const deleteStoredProject = async (id: string) => {
   await idbDelete('projects', id);
   await idbDelete('handles', id);
+  await idbDelete('handles', `dir:${id}`);
 };
 
 export async function recentProjects(limit = 12): Promise<StoredProject[]> {
@@ -37,6 +40,11 @@ export const setLastProjectId = (id: string | null) =>
 export const getHandle = (id: string) => idbGet<FileSystemFileHandle>('handles', id);
 export const setHandle = (id: string, h: FileSystemFileHandle) =>
   idbPut('handles', id, h).catch(() => {});
+
+/** The folder chosen for a project's relative includes. */
+export const getFolder = (id: string) => idbGet<FileSystemDirectoryHandle>('handles', `dir:${id}`);
+export const setFolder = (id: string, h: FileSystemDirectoryHandle) =>
+  idbPut('handles', `dir:${id}`, h).catch(() => {});
 
 /**
  * Check results by fingerprint, in memory and in IndexedDB. Stored reports

@@ -1,0 +1,119 @@
+{
+  "statuses": {
+    "seg": "ok",
+    "seg_both_ways": "verified",
+    "seg_detour": "verified",
+    "seg_no_turn": "verified",
+    "fork": "ok",
+    "fork_choice": "verified",
+    "cnode": "ok",
+    "tap": "ok",
+    "sat3_to_hamcycle": "ok",
+    "tiny": "tested",
+    "small": "tested"
+  },
+  "relations": {
+    "seg": [
+      "state(a,entered) state(a,leaves) state(b,entered) state(b,leaves) state(in,entered) state(out,leaves)",
+      "state(a,entered) state(a,leaves) state(b,entered) state(b,leaves) state(in,leaves) state(out,entered)",
+      "state(a,entered) state(a,leaves) state(b,entered) state(in,leaves) state(out,idle)",
+      "state(a,entered) state(a,leaves) state(b,leaves) state(in,entered) state(out,idle)",
+      "state(a,entered) state(b,entered) state(b,leaves) state(in,idle) state(out,leaves)",
+      "state(a,entered) state(b,entered) state(in,leaves) state(out,leaves)",
+      "state(a,entered) state(b,idle) state(in,leaves) state(out,idle)",
+      "state(a,entered) state(b,leaves) state(in,idle) state(out,idle)",
+      "state(a,entered) state(b,leaves) state(in,leaves) state(out,entered)",
+      "state(a,idle) state(b,entered) state(in,idle) state(out,leaves)",
+      "state(a,idle) state(b,idle) state(in,idle) state(out,idle)",
+      "state(a,idle) state(b,leaves) state(in,idle) state(out,entered)",
+      "state(a,leaves) state(b,entered) state(b,leaves) state(in,idle) state(out,entered)",
+      "state(a,leaves) state(b,entered) state(in,entered) state(out,leaves)",
+      "state(a,leaves) state(b,entered) state(in,idle) state(out,idle)",
+      "state(a,leaves) state(b,idle) state(in,entered) state(out,idle)",
+      "state(a,leaves) state(b,leaves) state(in,entered) state(out,entered)"
+    ],
+    "fork": [
+      "state(bot,entered) state(l,entered) state(l,leaves) state(r,idle) state(top,leaves)",
+      "state(bot,entered) state(l,entered) state(r,leaves) state(top,leaves)",
+      "state(bot,entered) state(l,idle) state(r,entered) state(r,leaves) state(top,leaves)",
+      "state(bot,entered) state(l,idle) state(r,leaves) state(top,idle)",
+      "state(bot,entered) state(l,leaves) state(r,entered) state(top,leaves)",
+      "state(bot,entered) state(l,leaves) state(r,idle) state(top,idle)",
+      "state(bot,idle) state(l,entered) state(r,idle) state(top,leaves)",
+      "state(bot,idle) state(l,idle) state(r,entered) state(top,leaves)",
+      "state(bot,idle) state(l,idle) state(r,idle) state(top,idle)"
+    ],
+    "cnode": [
+      "state(c,idle)"
+    ],
+    "tap": [
+      "state(a,idle) state(b,entered) state(c,leaves)",
+      "state(a,idle) state(b,idle) state(c,idle)",
+      "state(a,leaves) state(b,entered) state(c,entered) state(c,leaves)",
+      "state(a,leaves) state(b,idle) state(c,entered)"
+    ]
+  },
+  "sides": {},
+  "tests": {
+    "tiny": {
+      "instances": 512,
+      "decided": 512,
+      "source": {
+        "yes": 470,
+        "no": 42
+      },
+      "target": {
+        "yes": 470,
+        "no": 42
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 686,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 686,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete"
+      ],
+      "complete": true
+    },
+    "small": {
+      "instances": 200,
+      "decided": 200,
+      "source": {
+        "yes": 198,
+        "no": 2
+      },
+      "target": {
+        "yes": 198,
+        "no": 2
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 556,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 1479,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete"
+      ],
+      "complete": false
+    }
+  }
+}

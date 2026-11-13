@@ -5,17 +5,23 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createNodeEngine } from '@gadgetlab/engine/node';
 import { CLINGO_VERSION, CLINGO_WASM_VERSION } from '@gadgetlab/engine';
 import {
+  BLOCK_KINDS,
   checkProject,
   FORMAT_VERSION,
   generatedRegions,
   GENERATED,
+  GUIDE_ORDER,
   lint,
   LINT_CODES,
+  llmsTxt,
   parseProject,
   regenerate,
+  RESERVED,
+  RESERVED_PREFIX,
+  SUB_BLOCKS,
   VERSION,
 } from '../src/index';
-import { exampleText } from './helpers';
+import { examplesDir, exampleText } from './helpers';
 
 const helpDir = new URL('../../../help/', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, helpDir), 'utf8');
@@ -94,7 +100,19 @@ describe('code blocks', () => {
     expect(blocks.filter((b) => b.info === '').map(where)).toEqual([]);
   });
 
-  for (const b of gdg.filter((x) => !x.info.startsWith('gdg lint'))) {
+  // an excerpt of an example project is checked with that project, by the golden tests
+  for (const b of gdg.filter((x) => x.info.startsWith('gdg excerpt'))) {
+    it(`${where(b)} is taken verbatim from its example`, () => {
+      const file = b.info.split(/\s+/)[2] ?? '';
+      expect(file).toMatch(/^[a-z][A-Za-z0-9_]*\.gdg$/);
+      const text = readFileSync(new URL(file, examplesDir), 'utf8');
+      expect(text.includes(b.text), `not found in examples/${file}`).toBe(true);
+    });
+  }
+
+  for (const b of gdg.filter(
+    (x) => !x.info.startsWith('gdg lint') && !x.info.startsWith('gdg excerpt'),
+  )) {
     it(`${where(b)} parses and passes lint`, () => {
       const p = projectFor(b);
       const errors = [...p.diagnostics, ...lint(p)].filter((d) => d.severity === 'error');
@@ -164,6 +182,60 @@ describe('content', () => {
     expect(stamp).toContain(`project format ${FORMAT_VERSION}`);
     expect(stamp).toContain(`clingo-wasm ${CLINGO_WASM_VERSION}`);
     expect(stamp).toContain(`clingo ${CLINGO_VERSION}`);
+  });
+
+  it('both help tabs cover every block, sub-block, reserved name and lint code', () => {
+    const guide = Object.entries(files)
+      .filter(([f]) => f.startsWith('guide/'))
+      .map(([, md]) => md)
+      .join('\n');
+    const tabs = { 'the user guide': guide, 'the AI reference': files['ai-reference.md']! };
+    const names = [
+      ...BLOCK_KINDS,
+      'composite',
+      'stub',
+      'include',
+      ...new Set(Object.values(SUB_BLOCKS).flatMap((list) => list.map((s) => s.name))),
+      ...RESERVED.map((r) => `${r.name}/${r.arity}`),
+      RESERVED_PREFIX,
+      'self',
+      ...LINT_CODES.map((c) => c.code),
+    ];
+    for (const [tab, md] of Object.entries(tabs)) {
+      // a name counts when it stands in code, as `name`, `name/2`, `name(` or `name {`
+      const missing = names.filter((n) => {
+        const bare = n.replace(/\/\d+$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return !new RegExp(`(^|[^A-Za-z0-9_])${bare}([^A-Za-z0-9]|$)`, 'm').test(md);
+      });
+      expect(missing, `not mentioned in ${tab}`).toEqual([]);
+    }
+  });
+
+  it('the guide order lists exactly the guide pages, and llms.txt links to every one', () => {
+    const slugs = Object.keys(files)
+      .filter((f) => f.startsWith('guide/'))
+      .map((f) => f.slice(6, -3));
+    expect([...GUIDE_ORDER].sort()).toEqual(slugs.sort());
+    const llms = llmsTxt({
+      version: VERSION,
+      guide: slugs.map((slug) => ({ slug, markdown: files[`guide/${slug}.md`]! })),
+      examples: [{ file: 'sat3_to_col3.gdg', title: 'Worked example' }],
+    });
+    for (const slug of slugs) expect(llms).toContain(`(guide/${slug}.md)`);
+    expect(llms).toContain('(ai-reference.md)');
+    expect(llms).toContain('(examples/sat3_to_col3.gdg)');
+    expect(llms).toContain(`GadgetLab ${VERSION}`);
+    // sidebar order, not alphabetical
+    expect(llms.indexOf('guide/getting-started.md')).toBeLessThan(llms.indexOf('guide/cli.md'));
+  });
+
+  it('every package has the version of the app', () => {
+    for (const pkg of ['core', 'engine', 'ui', 'cli']) {
+      const json = JSON.parse(
+        readFileSync(new URL(`../../${pkg}/package.json`, import.meta.url), 'utf8'),
+      ) as { version: string };
+      expect(json.version, pkg).toBe(VERSION);
+    }
   });
 
   it('hover summaries exist for every block keyword', () => {

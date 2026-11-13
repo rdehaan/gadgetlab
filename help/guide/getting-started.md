@@ -9,8 +9,8 @@ sent to a server.
 
 ## Open the worked example
 
-1. On the start screen, choose **sat3_to_col3.gdg**. This is the 3-SAT to 3-colouring reduction
-   of the specification.
+1. On the start screen, find **3-SAT to 3-colouring** in the example gallery and press
+   **Open**. (**Take the tour** opens it with a guided tour instead.)
 2. In the project tree on the left, click **or2**. The editor jumps to the gadget, and the
    results panel on the right shows its relation: 21 rows, one per interface state.
 3. Under **Properties and contracts**, `or2_iff` and `or2_spec` show **Verified**.
@@ -20,12 +20,12 @@ and fix it again.
 
 ## The four regions
 
-| Region | What it shows |
-| --- | --- |
+| Region              | What it shows                                                                            |
+| ------------------- | ---------------------------------------------------------------------------------------- |
 | Project tree (left) | Every block, with properties and contracts under their gadget, and a status mark on each |
-| Editor (centre) | The whole project text, with tabs for the objects you opened |
-| Results (right) | The relation table, properties and contracts of the active object |
-| Console (bottom) | Problems (lint and clingo messages), the log, and the job queue |
+| Editor (centre)     | The whole project text, with tabs for the objects you opened                             |
+| Results (right)     | The relation table, properties and contracts of the active object                        |
+| Console (bottom)    | Problems (lint and clingo messages), the log, and the job queue                          |
 
 The text is the project. There is no hidden state: what you see in the editor is exactly what
 is saved, and what `Save` writes to a `.gdg` file.
@@ -36,3 +36,5 @@ is saved, and what `Save` writes to a `.gdg` file.
 - [Concepts](concepts.md): problems, gadgets, relations and statuses.
 - [Properties and contracts](properties.md): how to state what a gadget does.
 - [The workbench](workbench.md): every panel and what it does.
+- [The example gallery](examples.md): five complete reductions, each with a tour.
+- [Sharing and including files](sharing.md): links, library files, fragments, offline use.

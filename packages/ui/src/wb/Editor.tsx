@@ -38,7 +38,6 @@ import {
 } from '@codemirror/view';
 import { blockAt, completions, type ProjectDiagnostic } from '@gadgetlab/core';
 import { gdgHighlight, gdgLanguage } from './gdgLanguage';
-import { KEYWORD_SUMMARIES } from './help';
 import { selectFromText } from './canvas/state';
 import { openHelp, openTab, setEditorBridge, setText, useWb } from './store';
 
@@ -91,7 +90,9 @@ function complete(ctx: CompletionContext): CompletionResult | null {
   return { from: word ? word.from : ctx.pos, options, validFor: /^[\w']*$/ };
 }
 
-const keywordHover = hoverTooltip((view, pos) => {
+const keywordHover = hoverTooltip(async (view, pos) => {
+  // the help texts are a chunk of their own, loaded on first use
+  const { KEYWORD_SUMMARIES } = await import('./help');
   const line = view.state.doc.lineAt(pos);
   const text = line.text;
   let s = pos - line.from;
@@ -255,7 +256,11 @@ export function Editor() {
         ...lintKeymap,
         indentWithTab,
       ]),
-      EditorView.contentAttributes.of({ 'aria-label': 'Project text', 'data-testid': 'editor' }),
+      EditorView.contentAttributes.of({
+        'aria-label': 'Project text',
+        'data-testid': 'editor',
+        tabindex: '0',
+      }),
     ];
     const state = EditorState.create({ doc: useWb.getState().text, extensions });
     const view = new EditorView({ state, parent: host.current! });

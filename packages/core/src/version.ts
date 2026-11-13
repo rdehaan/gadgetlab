@@ -2,4 +2,4 @@
 export const FORMAT_VERSION = 1;
 
 /** The app version; kept in step with the release tag. */
-export const VERSION = '0.0.0';
+export const VERSION = '0.1.0';

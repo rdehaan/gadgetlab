@@ -1,0 +1,102 @@
+gadgetlab 1
+
+% Partition to two-machine scheduling: a numeric reduction. The gadget has an
+% integer parameter, and the reduction sets it from the source data with
+% param/3. There is little to draw here; the fact table is the main editor.
+
+problem partition {
+  instance { item(elem). weight(elem, int). }
+  witness  { left(elem). }
+  encoding {
+    { left(X) } :- item(X).
+    :- #sum { W,X : left(X), weight(X,W) ; -W,X : item(X), not left(X), weight(X,W) } != 0.
+  }
+}
+
+problem sched2 {
+  sorts    { machine = {m1, m2}. }
+  instance { job(elem). dur(elem, int). deadline(int). }
+  witness  { on(elem, machine). }
+  encoding {
+    1 { on(J,M) : machine(M) } 1 :- job(J).
+    :- deadline(D), machine(M), #sum { T,J : on(J,M), dur(J,T) } > D.
+  }
+  % the deadline is global: a gadget only says what it adds to each machine
+  fragment {
+    1 { on(J,M) : machine(M) } 1 :- job(J).
+  }
+  observe {
+    state(P,M) :- port(P), on(P,M).
+    summary(load(M),L) :- machine(M), L = #sum { T,J : on(J,M), dur(J,T) }.
+  }
+  view {
+    vertex job(X)   shape square.
+    attr   dur(X,D) label "d=" D.
+    paint  on(X,M)  fill M palette { m1: orange. m2: teal. }.
+  }
+}
+
+% one job of duration d
+gadget jobg : sched2 {
+  params { d = 1. }
+  ports  { j. }
+  facts  { job(j). dur(j, d). }
+}
+
+% the job adds d to the machine it runs on, and nothing to the other
+property job_load on jobg for d in 1..5 {
+  forall M in machine: forall L in 0..5: sat(state(j,M), summary(load(M),L)) <-> L = d.
+}
+
+property job_other on jobg for d in 1..5 {
+  forall L in 1..5: !sat(state(j,m1), summary(load(m2),L)).
+}
+
+reduction partition_to_sched2 : partition -> sched2 {
+  rules {
+    place(jobg, j(X))  :- item(X).
+    param(j(X), d, W)  :- weight(X,W).
+    % half the total weight, rounded down: an odd total leaves no schedule
+    out(deadline(S/2)) :- S = #sum { W,X : weight(X,W) }.
+  }
+  accept {
+    :- out(deadline(D)), M = (m1;m2), #sum { L,I : child(I, summary(load(M),L)) } > D.
+  }
+  forward abstract {
+    st(j(X), state(j,m1)) :- left(X).
+    st(j(X), state(j,m2)) :- item(X), not left(X).
+  }
+  backward abstract {
+    left(X) :- st(j(X), state(j,m1)).
+  }
+  forward concrete {
+    wit(on(at(j(X),j), m1)) :- left(X).
+    wit(on(at(j(X),j), m2)) :- item(X), not left(X).
+  }
+  backward concrete {
+    left(X) :- item(X), wit(on(at(j(X),j), m1)).
+  }
+}
+
+instance balanced : partition {
+  facts { item(a;b;c;d). weight(a,3). weight(b,1). weight(c,1). weight(d,1). }
+}
+
+instance lopsided : partition {
+  facts { item(a;b;c). weight(a,5). weight(b,1). weight(c,2). }
+}
+
+test named on partition_to_sched2 {
+  instances from balanced, lopsided.
+}
+
+% every instance with four items of weight 1 to 4: 256 of them
+test small on partition_to_sched2 {
+  instances {
+    item(a;b;c;d).
+    1 { weight(X, 1..4) } 1 :- item(X).
+  }
+  limit 1000.
+  expect equivalent.
+  mode both.
+}

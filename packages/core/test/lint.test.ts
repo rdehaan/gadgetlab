@@ -104,6 +104,20 @@ problem p { sorts { sign = {pos, neg}. } instance { v(elem). lit(elem, int, elem
     expect(codes('instance i : p { facts { v(x). lit(c,1,x,pos). } }', sorts)).toEqual([]);
     expect(codes('instance i : p { facts { lit(c,1,x,maybe). } }', sorts)).toEqual(['L05']);
     expect(codes('instance i : p { facts { lit(c,one,x,pos). } }', sorts)).toEqual(['L05']);
+    // a gadget parameter is an integer; the same name in an instance is not
+    const sched =
+      'gadgetlab 1\nproblem s { instance { job(elem). dur(elem, int). } witness { on(elem). } encoding { } }\n';
+    const of = (text: string) => {
+      const p = parseProject(sched + text);
+      return [...p.diagnostics, ...lint(p)].map((d) => d.code);
+    };
+    expect(
+      of('gadget g : s { params { d = 2. } ports { j. } facts { job(j). dur(j, d). } }'),
+    ).toEqual([]);
+    expect(
+      of('gadget g : s { params { d = 2. } ports { j. } facts { job(j). dur(j, e). } }'),
+    ).toEqual(['L05']);
+    expect(of('instance i : s { facts { job(j). dur(j, d). } }')).toEqual(['L05']);
     expect(first('instance i : p { facts { lit(c,1,x,maybe). } }', sorts).message).toBe(
       '`lit(c,1,x,maybe)`: `maybe` is not in sort `sign` = {pos, neg}',
     );

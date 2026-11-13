@@ -1,6 +1,9 @@
-// The example projects bundled with the app, and the library files they
-// include. A relative include of a bundled library file resolves from here;
-// includes from a folder or a URL are managed from milestone 8 on.
+// The example projects bundled with the app, the gallery that describes them
+// (`examples/gallery.json`, validated by core), and the library files they
+// include. A relative include of a bundled library file resolves from here
+// when the project has no URL or folder of its own (see includes.ts).
+import { parseGallery, type GalleryEntry } from '@gadgetlab/core';
+import galleryJson from '../../../../examples/gallery.json';
 const exampleFiles = import.meta.glob('../../../../examples/*.gdg', {
   query: '?raw',
   import: 'default',
@@ -23,3 +26,9 @@ export const EXAMPLES = Object.entries(exampleFiles).map(([path, text]) => {
 export const LIBRARY: ReadonlyMap<string, string> = new Map(
   Object.entries(libraryFiles).map(([path, text]) => [path.replace(/^.*\/examples\//, ''), text]),
 );
+
+/** The gallery, in the order of `gallery.json`, with the text of each example. */
+export const GALLERY: (GalleryEntry & { text: string })[] = parseGallery(galleryJson).map((g) => ({
+  ...g,
+  text: EXAMPLES.find((e) => e.file === g.file)?.text ?? '',
+}));

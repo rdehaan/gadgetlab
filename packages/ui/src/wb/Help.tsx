@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { highlightCode, tagHighlighter, tags as t } from '@lezer/highlight';
 import { gdgLanguage } from './gdgLanguage';
 import { AI_REFERENCE, findPage, GUIDE, renderMarkdown, searchGuide } from './help';
+import { VERSION } from '@gadgetlab/core';
+import { Dialog } from './Dialog';
 import { closeHelp, download, log, openHelp, useWb } from './store';
 
 /** The classes of highlighted help code; their colours are in workbench.css. */
@@ -85,99 +87,121 @@ export function Help() {
   };
 
   return (
-    <div className="wb-modal" role="dialog" aria-modal="true" aria-label="Help">
-      <div className="wb-help">
-        <header className="wb-help-head">
-          <div role="tablist" aria-label="Help">
-            <button
-              role="tab"
-              aria-selected={!isAi}
-              onClick={() => openHelp('guide/getting-started')}
-            >
-              User guide
-            </button>
-            <button role="tab" aria-selected={isAi} onClick={() => openHelp('ai')}>
-              AI reference
-            </button>
-          </div>
-          <span className="wb-spacer" />
-          {isAi && (
-            <>
-              <button onClick={() => copy(AI_REFERENCE.markdown, 'Copied the AI reference')}>
-                Copy page
-              </button>
-              <button
-                onClick={() => download('ai-reference.md', AI_REFERENCE.markdown, 'text/markdown')}
-              >
-                Download
-              </button>
-              <button
-                onClick={() => {
-                  const { text, fileName } = useWb.getState();
-                  copy(
-                    `${AI_REFERENCE.markdown}\n\n---\n\n# Current project: ${fileName}\n\n\`\`\`gdg\n${text}\n\`\`\`\n`,
-                    'Copied the AI reference with the project',
-                  );
-                }}
-              >
-                Copy with project
-              </button>
-            </>
-          )}
-          <button onClick={closeHelp} aria-label="Close help">
-            Close
+    <Dialog label="Help" onClose={closeHelp} className="wb-help">
+      <header className="wb-help-head">
+        <div
+          role="tablist"
+          aria-label="Help"
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+            openHelp(isAi ? 'guide/getting-started' : 'ai');
+            const tabs = e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]');
+            tabs[isAi ? 0 : 1]?.focus();
+          }}
+        >
+          <button
+            role="tab"
+            id="help-tab-guide"
+            aria-selected={!isAi}
+            aria-controls="help-panel"
+            tabIndex={isAi ? -1 : 0}
+            onClick={() => openHelp('guide/getting-started')}
+          >
+            User guide
           </button>
-        </header>
-        <div className="wb-help-main">
-          {!isAi && (
-            <nav className="wb-help-nav" aria-label="Guide pages">
-              <input
-                type="search"
-                placeholder="Search the guide"
-                aria-label="Search the guide"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {query ? (
-                <ul>
-                  {hits.length === 0 && <li className="muted small">No match.</li>}
-                  {hits.map((h) => (
-                    <li key={h.page.id}>
-                      <button className="wb-link" onClick={() => openHelp(h.page.id)}>
-                        {h.page.title}
-                      </button>
-                      <div className="muted small">…{h.snippet}…</div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <ul>
-                  {GUIDE.map((p) => (
-                    <li key={p.id}>
-                      <button
-                        className={`wb-link${p.id === current?.id ? ' active' : ''}`}
-                        onClick={() => openHelp(p.id)}
-                      >
-                        {p.title}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </nav>
-          )}
-          <article
-            className="wb-help-content"
-            ref={content}
-            data-testid="help-content"
-            data-page={current?.id}
-            onClick={onClick}
-            // our own bundled Markdown, rendered without raw HTML (see help.ts)
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
+          <button
+            role="tab"
+            id="help-tab-ai"
+            aria-selected={isAi}
+            aria-controls="help-panel"
+            tabIndex={isAi ? 0 : -1}
+            onClick={() => openHelp('ai')}
+          >
+            AI reference
+          </button>
         </div>
+        <span className="muted small wb-help-version">GadgetLab {VERSION}</span>
+        <span className="wb-spacer" />
+        {isAi && (
+          <>
+            <button onClick={() => copy(AI_REFERENCE.markdown, 'Copied the AI reference')}>
+              Copy page
+            </button>
+            <button
+              onClick={() => download('ai-reference.md', AI_REFERENCE.markdown, 'text/markdown')}
+            >
+              Download
+            </button>
+            <button
+              onClick={() => {
+                const { text, fileName } = useWb.getState();
+                copy(
+                  `${AI_REFERENCE.markdown}\n\n---\n\n# Current project: ${fileName}\n\n\`\`\`gdg\n${text}\n\`\`\`\n`,
+                  'Copied the AI reference with the project',
+                );
+              }}
+            >
+              Copy with project
+            </button>
+          </>
+        )}
+        <button onClick={closeHelp} aria-label="Close help">
+          Close
+        </button>
+      </header>
+      <div className="wb-help-main">
+        {!isAi && (
+          <nav className="wb-help-nav" aria-label="Guide pages">
+            <input
+              type="search"
+              placeholder="Search the guide"
+              aria-label="Search the guide"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {query ? (
+              <ul>
+                {hits.length === 0 && <li className="muted small">No match.</li>}
+                {hits.map((h) => (
+                  <li key={h.page.id}>
+                    <button className="wb-link" onClick={() => openHelp(h.page.id)}>
+                      {h.page.title}
+                    </button>
+                    <div className="muted small">…{h.snippet}…</div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <ul>
+                {GUIDE.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      className={`wb-link${p.id === current?.id ? ' active' : ''}`}
+                      onClick={() => openHelp(p.id)}
+                    >
+                      {p.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </nav>
+        )}
+        <article
+          className="wb-help-content"
+          id="help-panel"
+          role="tabpanel"
+          aria-labelledby={isAi ? 'help-tab-ai' : 'help-tab-guide'}
+          tabIndex={0}
+          ref={content}
+          data-testid="help-content"
+          data-page={current?.id}
+          onClick={onClick}
+          // our own bundled Markdown, rendered without raw HTML (see help.ts)
+          dangerouslySetInnerHTML={{ __html: html }}
+        />
       </div>
-    </div>
+    </Dialog>
   );
 }
 

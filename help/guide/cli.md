@@ -17,19 +17,19 @@ instances. A test prints its summary and its first failing instances, each with 
 for witness maps, the witness and the derived atoms. A reduction is reported as ok, with the
 names of its tests.
 
-| Option | Effect |
-| --- | --- |
-| `--only <name>` | Check one block and the blocks it depends on. Diagnostics from other blocks are left out. |
-| `--json` | Print the report as JSON instead of text |
-| `--no-tests` | Leave the tests out; they are reported as "not checked". Useful while working on gadgets, as a test can take a minute |
+| Option          | Effect                                                                                                                |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `--only <name>` | Check one block and the blocks it depends on. Diagnostics from other blocks are left out.                             |
+| `--json`        | Print the report as JSON instead of text                                                                              |
+| `--no-tests`    | Leave the tests out; they are reported as "not checked". Useful while working on gadgets, as a test can take a minute |
 
 ## Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| 0 | No error diagnostic, and every check that ran is ok or Verified |
-| 1 | An error diagnostic, a Refuted or Unknown result (timeout or limit), a clingo error, or a check blocked by errors |
-| 2 | Usage error, unknown block name, or the project file cannot be read |
+| Code | Meaning                                                                                                           |
+| ---- | ----------------------------------------------------------------------------------------------------------------- |
+| 0    | No error diagnostic, and every check that ran is ok or Verified                                                   |
+| 1    | An error diagnostic, a Refuted or Unknown result (timeout or limit), a clingo error, or a check blocked by errors |
+| 2    | Usage error, unknown block name, or the project file cannot be read                                               |
 
 ## Text output
 
@@ -88,35 +88,68 @@ An abridged example:
 
 ```json
 {
-  "gadgetlab": "0.0.0",
+  "gadgetlab": "0.1.0",
   "format": 1,
   "clingo": "5.8.1",
   "clingoWasm": "0.6.0",
   "files": ["examples/sat3_to_col3.gdg"],
   "ok": true,
   "diagnostics": [
-    { "severity": "error", "code": "L05", "message": "...", "file": "...", "line": 3, "col": 5,
-      "endLine": 3, "endCol": 12, "block": "or2", "source": "lint" }
+    {
+      "severity": "error",
+      "code": "L05",
+      "message": "...",
+      "file": "...",
+      "line": 3,
+      "col": 5,
+      "endLine": 3,
+      "endCol": 12,
+      "block": "or2",
+      "source": "lint"
+    }
   ],
   "objects": [
-    { "name": "or2", "kind": "gadget", "status": "ok", "timeMs": 3.1,
+    {
+      "name": "or2",
+      "kind": "gadget",
+      "status": "ok",
+      "timeMs": 3.1,
       "fingerprint": "sha256:...",
       "relation": {
         "ports": ["a", "b", "out", "t", "f", "base"],
         "columns": [{ "kind": "state", "key": "a" }],
         "rows": [["state(a,bb)", "state(b,bb)", "..."]],
         "table": [[["bb"], ["bb"], ["bb"], ["tt"], ["ff"], ["bb"]]]
-      } },
-    { "name": "or2_iff", "kind": "property", "status": "verified", "timeMs": 2.5,
+      }
+    },
+    {
+      "name": "or2_iff",
+      "kind": "property",
+      "status": "verified",
+      "timeMs": 2.5,
       "fingerprint": "sha256:...",
       "bindings": [
-        { "params": {}, "status": "verified", "timeMs": 2.4,
-          "stats": { "queries": 4, "lookups": 4, "solverCalls": 0, "tableRows": 21 } }
-      ] },
-    { "name": "or2_spec", "kind": "contract", "status": "verified", "timeMs": 4.0,
+        {
+          "params": {},
+          "status": "verified",
+          "timeMs": 2.4,
+          "stats": { "queries": 4, "lookups": 4, "solverCalls": 0, "tableRows": 21 }
+        }
+      ]
+    },
+    {
+      "name": "or2_spec",
+      "kind": "contract",
+      "status": "verified",
+      "timeMs": 4.0,
       "fingerprint": "sha256:...",
-      "contract": { "mode": "exact", "realised": 6, "allowed": 6,
-                    "diff": { "notAllowed": [], "notRealisable": [] } } }
+      "contract": {
+        "mode": "exact",
+        "realised": 6,
+        "allowed": 6,
+        "diff": { "notAllowed": [], "notRealisable": [] }
+      }
+    }
   ]
 }
 ```
@@ -126,7 +159,7 @@ An abridged example:
 - `table` holds the same states, with one cell per column.
 - `bindings` has one entry per parameter binding of a property's `for` clause. A refuted binding
   has a `counterexample`: `{ "binding": [{ "variable": "A", "value": "tt" }], "queries":
-  [{ "query": "sat(...)", "value": true, "via": "table", "witness": ["state(a,tt)", "..."] }] }`.
+[{ "query": "sat(...)", "value": true, "via": "table", "witness": ["state(a,tt)", "..."] }] }`.
 - `contract.diff.notAllowed` lists the rows realisable but not allowed; `notRealisable` the rows
   allowed but not realisable.
 - `fingerprint` is the SHA-256 hash of everything the result depends on: the assembled programs,
@@ -1065,7 +1098,7 @@ file starts with a header:
 ```text
 % GadgetLab check export: contract or2_spec, call 1 of 2: realised relation
 % result:   Verified
-% tool:     gadgetlab 0.0.0, format 1, clingo-wasm 0.6.0 / clingo 5.8.1
+% tool:     gadgetlab 0.1.0, format 1, clingo-wasm 0.6.0 / clingo 5.8.1
 % check:    sha256:...
 % command:  clingo or2_spec.1.lp -n 0 --project
 % expected: SATISFIABLE, 6 models
@@ -1097,9 +1130,9 @@ An instance of a problem with an `encoding` takes one solver call, and one solut
 An instance of a quantified problem goes through the quantified solver; see
 [Quantified problems](quantified.md) for what the second line shows.
 
-| Option | Effect |
-| --- | --- |
-| `--json` | Print `{ "instances": [ { "name", "problem", "quantified", "answer", … } ] }` |
-| `--calls <n>` | The limit on solver calls per quantified decision (default 20,000) |
+| Option        | Effect                                                                        |
+| ------------- | ----------------------------------------------------------------------------- |
+| `--json`      | Print `{ "instances": [ { "name", "problem", "quantified", "answer", … } ] }` |
+| `--calls <n>` | The limit on solver calls per quantified decision (default 20,000)            |
 
 The exit code is 0 if every instance is decided, and 1 if an answer is Unknown or an error.

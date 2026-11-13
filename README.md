@@ -5,9 +5,10 @@ correctness exhaustively with [clingo](https://potassco.org/clingo/), and compos
 nested designs and full reductions. Everything runs client-side: clingo runs as WebAssembly in
 web workers, and there is no server.
 
-**Status:** milestone 0 of 8, the scaffold and solver spike. The deployed app is an ASP
-playground: it solves a program, cancels a long solve, and runs several solves at once on a pool
-of clingo instances. The specification is in [`docs/SPEC.md`](docs/SPEC.md), and each milestone
+**Status:** milestone 1 of 8, the core language. The command-line checker reads `.gdg` projects,
+lints them, and prints the interface relation of every concrete gadget:
+`pnpm cli check examples/sat3_to_col3.gdg`. The deployed app is still the ASP playground of
+milestone 0. The specification is in [`docs/SPEC.md`](docs/SPEC.md), and each milestone
 note is in [`docs/milestones/`](docs/milestones/).
 
 **Live app:** _not deployed yet — see [Hosting your own copy](#hosting-your-own-copy)._
@@ -50,7 +51,7 @@ The built site uses only relative paths, so it also works from any subdirectory 
 | `pnpm e2e` | Build, then run the browser tests (Playwright, Chromium) |
 | `pnpm serve` | Build and serve the production site at port 4173 |
 | `pnpm lint` | ESLint over the whole repository |
-| `pnpm cli check examples/<name>.gdg` | The command-line checker (from milestone 1) |
+| `pnpm cli check examples/<name>.gdg` | The command-line checker: lint and interface relations (`--only <name>`, `--json`) |
 | `pnpm --filter @gadgetlab/engine bench` | Measure the solver's per-call overhead in Node |
 
 Before the first `pnpm e2e`, install the browser once with

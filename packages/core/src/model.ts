@@ -1,0 +1,213 @@
+// The project model: typed blocks as written in a `.gdg` file (spec §3).
+import type { SourceFile, Span } from './source';
+import type { Statement } from './statements';
+import type { Term } from './term';
+
+export type BlockKind =
+  'problem' | 'instance' | 'gadget' | 'contract' | 'property' | 'implement' | 'reduction' | 'test';
+
+export const BLOCK_KINDS: readonly BlockKind[] = [
+  'problem',
+  'instance',
+  'gadget',
+  'contract',
+  'property',
+  'implement',
+  'reduction',
+  'test',
+];
+
+/** A reference to another block by name, with where it is written. */
+export interface Ref {
+  name: string;
+  span: Span;
+}
+
+export interface SubBlock {
+  /** `facts`, or a two-word name such as `forward concrete`. */
+  name: string;
+  nameSpan: Span;
+  /** The text between the braces, exactly as written. */
+  body: string;
+  /** The same text, with comments, strings and scripts blanked. */
+  masked: string;
+  /** Offset of the first body character (just after `{`) in the file. */
+  bodyStart: number;
+  file: SourceFile;
+  /** Cached statements of the body (see `statementsOf`). */
+  statements?: Statement[];
+}
+
+/** A statement of the block layer inside a block body, such as `mode both.` */
+export interface LayerStatement {
+  words: string[];
+  text: string;
+  span: Span;
+}
+
+interface BlockBase {
+  name: string;
+  nameSpan: Span;
+  /** The whole block, from its keyword to its closing brace or full stop. */
+  span: Span;
+  file: SourceFile;
+  /** Blocks from included files are read-only. */
+  readOnly: boolean;
+  subs: SubBlock[];
+  /** Layer statements in the body: `mode`, test options, `instances from`. */
+  statements: LayerStatement[];
+}
+
+/** A predicate declaration in an `instance` or `witness` sub-block. */
+export interface PredDecl {
+  name: string;
+  /** Argument sorts: `elem`, `int` or a declared sort name. */
+  args: string[];
+  span: Span;
+}
+
+export interface Problem extends BlockBase {
+  kind: 'problem';
+  /** Declared value sorts, such as `color = {r, g, b}`. */
+  sorts: Map<string, Term[]>;
+  instanceSig: PredDecl[];
+  witnessSig: PredDecl[];
+}
+
+export interface Instance extends BlockBase {
+  kind: 'instance';
+  problem: Ref;
+}
+
+export interface Port {
+  term: Term;
+  /** The port's canonical text, such as `in(1)`. */
+  key: string;
+  span: Span;
+}
+
+export interface Gadget extends BlockBase {
+  kind: 'gadget';
+  problem: Ref;
+  variant: 'concrete' | 'composite' | 'stub';
+  params: { name: string; value: number; span: Span }[];
+  ports: Port[];
+  /** The `mode` statement of a composite; `both` when absent. */
+  mode: 'both' | 'abstract' | 'concrete';
+}
+
+export interface Contract extends BlockBase {
+  kind: 'contract';
+  gadget: Ref;
+  mode: 'exact' | 'sound' | 'complete';
+}
+
+export interface Property extends BlockBase {
+  kind: 'property';
+  gadget: Ref;
+  /** The `for` clause: parameter sweeps, with the domain text kept raw until milestone 2. */
+  sweeps: { param: string; domain: string; span: Span }[];
+  /** The formula text without its final full stop; parsed in milestone 2. */
+  formula?: { text: string; span: Span };
+}
+
+export interface Implement extends BlockBase {
+  kind: 'implement';
+  stub: Ref;
+  gadget: Ref;
+  /** `with <stub port> -> <gadget port>, …` */
+  renaming: { from: string; to: string; span: Span }[];
+}
+
+export interface Reduction extends BlockBase {
+  kind: 'reduction';
+  source: Ref;
+  target: Ref;
+}
+
+export interface TestOption {
+  name: string;
+  args: string[];
+  span: Span;
+}
+
+export interface Test extends BlockBase {
+  kind: 'test';
+  reduction: Ref;
+  instancesFrom?: Ref[];
+  options: TestOption[];
+}
+
+export type Block =
+  Problem | Instance | Gadget | Contract | Property | Implement | Reduction | Test;
+
+export type Severity = 'error' | 'warning' | 'info';
+
+/** A diagnostic at a position in a project file. */
+export interface ProjectDiagnostic {
+  severity: Severity;
+  /** Lint code such as `L05`; absent for syntax errors and clingo messages. */
+  code?: string;
+  message: string;
+  file?: string;
+  line?: number;
+  col?: number;
+  endLine?: number;
+  endCol?: number;
+  /** The block the diagnostic belongs to, when known. */
+  block?: string;
+  /** Who produced it. */
+  source: 'parser' | 'lint' | 'clingo';
+}
+
+export interface Project {
+  /** The root file first, then included files in load order. */
+  files: SourceFile[];
+  blocks: Block[];
+  byName: Map<string, Block>;
+  /** Parse and structure diagnostics (lint adds its own). */
+  diagnostics: ProjectDiagnostic[];
+}
+
+export function subBlock(block: Block, name: string): SubBlock | undefined {
+  return block.subs.find((s) => s.name === name);
+}
+
+export function getBlock<K extends BlockKind>(
+  project: Project,
+  name: string,
+  kind: K,
+): Extract<Block, { kind: K }> | undefined {
+  const b = project.byName.get(name);
+  return b && b.kind === kind ? (b as Extract<Block, { kind: K }>) : undefined;
+}
+
+/** True if the problem uses quantified blocks instead of an encoding (spec §7). */
+export function isQuantified(problem: Problem): boolean {
+  return problem.subs.some((s) => s.name === 'exists' || s.name === 'forall');
+}
+
+/** Builds a diagnostic for a span of a source file. */
+export function diagAt(
+  file: SourceFile,
+  start: number,
+  end: number,
+  severity: Severity,
+  message: string,
+  extra: { code?: string; block?: string; source?: ProjectDiagnostic['source'] } = {},
+): ProjectDiagnostic {
+  const a = file.position(start);
+  const b = file.position(Math.max(start, end));
+  return {
+    severity,
+    message,
+    file: file.name,
+    line: a.line,
+    col: a.col,
+    endLine: b.line,
+    endCol: b.col,
+    source: extra.source ?? (extra.code ? 'lint' : 'parser'),
+    ...(extra.code ? { code: extra.code } : {}),
+    ...(extra.block ? { block: extra.block } : {}),
+  };
+}

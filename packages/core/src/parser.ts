@@ -1,0 +1,767 @@
+// The block parser (spec §3, parser 1). It reads the block layer of one file:
+// the version line, includes, block headers, sub-blocks and layer statements.
+// Sub-block bodies are kept verbatim; their content is clingo's business,
+// except for the few declaration sub-blocks parsed here (sorts, signatures,
+// params, ports).
+import {
+  BLOCK_KINDS,
+  diagAt,
+  type Block,
+  type BlockKind,
+  type Gadget,
+  type LayerStatement,
+  type PredDecl,
+  type Problem,
+  type ProjectDiagnostic,
+  type Ref,
+  type SubBlock,
+  type TestOption,
+} from './model';
+import { BUILTIN_SORTS, SUPPORTED_VERSIONS } from './schema';
+import { matchBrace, splitTopLevel, type SourceFile } from './source';
+import { splitStatements } from './statements';
+import { containsString, parseTerm, parseTermPool, showTerm, TermError, type Term } from './term';
+
+export interface ParsedFile {
+  file: SourceFile;
+  version?: number;
+  includes: { target: string; span: { file: string; start: number; end: number } }[];
+  blocks: Block[];
+  diagnostics: ProjectDiagnostic[];
+}
+
+type Tok =
+  | { k: 'id' | 'int' | 'str' | 'p'; v: string; start: number; end: number }
+  | { k: 'end'; v: ''; start: number; end: number };
+
+const NAME = /^[a-z][A-Za-z0-9_]*$/;
+const KEYWORDS = new Set<string>(BLOCK_KINDS);
+
+class ParseError extends Error {
+  constructor(
+    readonly start: number,
+    readonly end: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** A cursor over the masked text of a file, producing block-layer tokens. */
+class Lexer {
+  constructor(
+    private readonly file: SourceFile,
+    public pos: number,
+    public limit: number,
+  ) {}
+
+  peek(ahead = 0): Tok {
+    const save = this.pos;
+    let t = this.next();
+    for (let k = 0; k < ahead; k++) t = this.next();
+    this.pos = save;
+    return t;
+  }
+
+  next(): Tok {
+    const m = this.file.masked;
+    while (this.pos < this.limit && /\s/.test(m[this.pos]!)) this.pos++;
+    const s = this.pos;
+    if (s >= this.limit) return { k: 'end', v: '', start: this.limit, end: this.limit };
+    const c = m[s]!;
+    const word = /[A-Za-z_][A-Za-z0-9_']*/y;
+    word.lastIndex = s;
+    let r = word.exec(m);
+    if (r && r.index === s) return this.tok('id', s, s + r[0].length);
+    const int = /[0-9]+/y;
+    int.lastIndex = s;
+    r = int.exec(m);
+    if (r) return this.tok('int', s, s + r[0].length);
+    if (c === '"') {
+      const close = m.indexOf('"', s + 1);
+      const end = close < 0 || close > this.limit ? this.limit : close + 1;
+      this.pos = end;
+      return { k: 'str', v: this.file.text.slice(s + 1, Math.max(s + 1, end - 1)), start: s, end };
+    }
+    for (const p of ['->', '..']) if (m.startsWith(p, s)) return this.tok('p', s, s + 2);
+    return this.tok('p', s, s + 1);
+  }
+
+  private tok(k: 'id' | 'int' | 'p', start: number, end: number): Tok {
+    this.pos = end;
+    return { k, v: this.file.masked.slice(start, end), start, end };
+  }
+}
+
+const is = (t: Tok, k: Tok['k'], v?: string) => t.k === k && (v === undefined || t.v === v);
+
+export function parseFile(file: SourceFile): ParsedFile {
+  return new FileParser(file).run();
+}
+
+class FileParser {
+  private readonly diags: ProjectDiagnostic[] = [];
+  private readonly lx: Lexer;
+  private readonly out: ParsedFile;
+
+  constructor(private readonly file: SourceFile) {
+    this.lx = new Lexer(file, 0, file.text.length);
+    this.out = { file, includes: [], blocks: [], diagnostics: this.diags };
+  }
+
+  private error(start: number, end: number, message: string, block?: string) {
+    this.diags.push(diagAt(this.file, start, end, 'error', message, block ? { block } : {}));
+  }
+
+  run(): ParsedFile {
+    for (const p of this.file.scanProblems) this.error(p.offset, p.offset + 1, p.message);
+    this.version();
+    while (is(this.lx.peek(), 'id', 'include')) this.include(true);
+    for (;;) {
+      const t = this.lx.peek();
+      if (t.k === 'end') break;
+      if (t.k === 'id' && t.v === 'include') {
+        this.include(false);
+        continue;
+      }
+      if (t.k === 'id' && KEYWORDS.has(t.v)) {
+        try {
+          this.block(t.v as BlockKind);
+        } catch (e) {
+          if (!(e instanceof ParseError)) throw e;
+          this.error(e.start, e.end, e.message);
+          this.recover();
+        }
+        continue;
+      }
+      this.error(
+        t.start,
+        t.end,
+        `expected a block keyword (${BLOCK_KINDS.join(', ')}), found \`${t.v}\``,
+      );
+      this.lx.next();
+      this.recover();
+    }
+    return this.out;
+  }
+
+  private version() {
+    const t = this.lx.peek();
+    if (!is(t, 'id', 'gadgetlab')) {
+      this.error(t.start, t.end, 'the file must start with the format version line `gadgetlab 1`');
+      return;
+    }
+    this.lx.next();
+    const v = this.lx.peek();
+    if (v.k !== 'int') {
+      this.error(t.start, v.end, 'expected a format version number after `gadgetlab`');
+      return;
+    }
+    this.lx.next();
+    this.out.version = Number(v.v);
+    if (!(SUPPORTED_VERSIONS as readonly number[]).includes(this.out.version)) {
+      this.error(
+        v.start,
+        v.end,
+        `unknown format version ${v.v}; this build reads version ${SUPPORTED_VERSIONS.join(', ')}`,
+      );
+    }
+  }
+
+  private include(allowed: boolean) {
+    const kw = this.lx.next();
+    const s = this.lx.next();
+    if (s.k !== 'str') {
+      this.error(kw.start, s.end, 'expected a quoted path or URL after `include`');
+      this.recover();
+      return;
+    }
+    const dot = this.lx.peek();
+    if (is(dot, 'p', '.')) this.lx.next();
+    else this.error(s.end, s.end, 'expected `.` after the include');
+    if (!allowed) {
+      this.error(kw.start, s.end, '`include` statements must come directly after the version line');
+      return;
+    }
+    this.out.includes.push({ target: s.v, span: this.file.span(s.start, s.end) });
+  }
+
+  /** Skips to the next block keyword at the start of a line, jumping over braces. */
+  private recover() {
+    const m = this.file.masked;
+    for (;;) {
+      const t = this.lx.peek();
+      if (t.k === 'end') return;
+      if (t.k === 'id' && (KEYWORDS.has(t.v) || t.v === 'include')) {
+        const lineStart = m.lastIndexOf('\n', t.start - 1) + 1;
+        if (m.slice(lineStart, t.start).trim() === '') return;
+      }
+      this.lx.next();
+      if (is(t, 'p', '{')) {
+        const close = matchBrace(m, t.start);
+        this.lx.pos = close < 0 ? m.length : close + 1;
+      }
+    }
+  }
+
+  private expect(k: Tok['k'], v: string | undefined, what: string): Tok {
+    const t = this.lx.next();
+    if (!is(t, k, v))
+      throw new ParseError(t.start, t.end, `expected ${what}, found ${describe(t)}`);
+    return t;
+  }
+
+  private name(what: string): Ref {
+    const t = this.lx.next();
+    if (t.k !== 'id')
+      throw new ParseError(t.start, t.end, `expected ${what}, found ${describe(t)}`);
+    if (!NAME.test(t.v)) {
+      throw new ParseError(
+        t.start,
+        t.end,
+        `invalid name \`${t.v}\`: names match [a-z][A-Za-z0-9_]*`,
+      );
+    }
+    return { name: t.v, span: this.file.span(t.start, t.end) };
+  }
+
+  private block(kind: BlockKind) {
+    const kw = this.lx.next();
+    const name = this.name(`a ${kind} name`);
+    const base = {
+      name: name.name,
+      nameSpan: name.span,
+      file: this.file,
+      readOnly: this.file.included,
+      subs: [] as SubBlock[],
+      statements: [] as LayerStatement[],
+    };
+    let block: Block;
+    switch (kind) {
+      case 'problem':
+        block = {
+          ...base,
+          kind,
+          span: name.span,
+          sorts: new Map(),
+          instanceSig: [],
+          witnessSig: [],
+        };
+        break;
+      case 'instance':
+        this.expect('p', ':', '`:` and a problem name');
+        block = { ...base, kind, span: name.span, problem: this.name('a problem name') };
+        break;
+      case 'gadget': {
+        this.expect('p', ':', '`:` and a problem name');
+        const problem = this.name('a problem name');
+        let variant: Gadget['variant'] = 'concrete';
+        const v = this.lx.peek();
+        if (is(v, 'id', 'composite') || is(v, 'id', 'stub')) {
+          this.lx.next();
+          variant = v.v as Gadget['variant'];
+        }
+        block = {
+          ...base,
+          kind,
+          span: name.span,
+          problem,
+          variant,
+          params: [],
+          ports: [],
+          mode: 'both',
+        };
+        break;
+      }
+      case 'contract': {
+        this.expect('id', 'on', '`on` and a gadget name');
+        const gadget = this.name('a gadget name');
+        const m = this.lx.next();
+        if (!(m.k === 'id' && ['exact', 'sound', 'complete'].includes(m.v))) {
+          throw new ParseError(
+            m.start,
+            m.end,
+            `expected a contract mode (exact, sound or complete), found ${describe(m)}`,
+          );
+        }
+        block = {
+          ...base,
+          kind,
+          span: name.span,
+          gadget,
+          mode: m.v as 'exact' | 'sound' | 'complete',
+        };
+        break;
+      }
+      case 'property': {
+        this.expect('id', 'on', '`on` and a gadget name');
+        const gadget = this.name('a gadget name');
+        block = { ...base, kind, span: name.span, gadget, sweeps: this.sweeps() };
+        break;
+      }
+      case 'implement': {
+        this.expect('id', 'by', '`by` and a gadget name');
+        const gadget = this.name('a gadget name');
+        const renaming = this.renaming();
+        const dot = this.expect('p', '.', '`.` at the end of the implement statement');
+        this.out.blocks.push({
+          ...base,
+          kind,
+          span: this.file.span(kw.start, dot.end),
+          stub: name,
+          gadget,
+          renaming,
+        });
+        return;
+      }
+      case 'reduction': {
+        this.expect('p', ':', '`:` and the source problem');
+        const source = this.name('the source problem');
+        this.expect('p', '->', '`->` and the target problem');
+        block = { ...base, kind, span: name.span, source, target: this.name('the target problem') };
+        break;
+      }
+      case 'test':
+        this.expect('id', 'on', '`on` and a reduction name');
+        block = {
+          ...base,
+          kind,
+          span: name.span,
+          reduction: this.name('a reduction name'),
+          options: [],
+        };
+        break;
+    }
+    const open = this.expect('p', '{', '`{`');
+    let close = matchBrace(this.file.masked, open.start);
+    if (close < 0) {
+      this.error(
+        open.start,
+        open.end,
+        `\`{\` of ${kind} \`${block.name}\` is never closed`,
+        block.name,
+      );
+      close = this.file.text.length;
+    }
+    block.span = this.file.span(kw.start, Math.min(close + 1, this.file.text.length));
+    this.body(block, open.end, close);
+    this.lx.pos = close + 1;
+    this.out.blocks.push(block);
+  }
+
+  /** `for P in D, …` on a property; domains are kept as text until milestone 2. */
+  private sweeps(): {
+    param: string;
+    domain: string;
+    span: { file: string; start: number; end: number };
+  }[] {
+    const out: {
+      param: string;
+      domain: string;
+      span: { file: string; start: number; end: number };
+    }[] = [];
+    if (!is(this.lx.peek(), 'id', 'for')) return out;
+    this.lx.next();
+    for (;;) {
+      const p = this.name('a parameter name');
+      this.expect('id', 'in', '`in` and a domain');
+      const first = this.lx.peek();
+      let end: number;
+      if (is(first, 'p', '{')) {
+        const close = matchBrace(this.file.masked, first.start);
+        if (close < 0) throw new ParseError(first.start, first.end, 'unclosed `{` in a domain');
+        end = close + 1;
+        this.lx.pos = end;
+      } else {
+        end = first.start;
+        for (;;) {
+          const t = this.lx.peek();
+          if (t.k === 'end' || is(t, 'p', ',') || is(t, 'p', '{')) break;
+          end = this.lx.next().end;
+        }
+        if (end === first.start)
+          throw new ParseError(first.start, first.end, 'expected a domain after `in`');
+      }
+      out.push({
+        param: p.name,
+        domain: this.file.text.slice(first.start, end),
+        span: this.file.span(p.span.start, end),
+      });
+      if (!is(this.lx.peek(), 'p', ',')) return out;
+      this.lx.next();
+    }
+  }
+
+  /** `with A -> B, …` on an implement statement. */
+  private renaming(): {
+    from: string;
+    to: string;
+    span: { file: string; start: number; end: number };
+  }[] {
+    const out: { from: string; to: string; span: { file: string; start: number; end: number } }[] =
+      [];
+    if (!is(this.lx.peek(), 'id', 'with')) return out;
+    this.lx.next();
+    for (;;) {
+      const [from, s] = this.termUntil(['->']);
+      this.expect('p', '->', '`->`');
+      const [to, , e] = this.termUntil([',', '.']);
+      out.push({ from, to, span: this.file.span(s, e) });
+      if (!is(this.lx.peek(), 'p', ',')) return out;
+      this.lx.next();
+    }
+  }
+
+  /** Reads a ground term up to one of the stop tokens at parenthesis depth 0. */
+  private termUntil(stops: string[]): [string, number, number] {
+    const first = this.lx.peek();
+    let depth = 0;
+    let end = first.start;
+    for (;;) {
+      const t = this.lx.peek();
+      if (t.k === 'end') break;
+      if (depth === 0 && t.k === 'p' && stops.includes(t.v)) break;
+      if (is(t, 'p', '(')) depth++;
+      if (is(t, 'p', ')')) depth--;
+      end = this.lx.next().end;
+    }
+    const text = this.file.text.slice(first.start, end);
+    try {
+      return [showTerm(parseTerm(text)), first.start, end];
+    } catch (e) {
+      if (!(e instanceof TermError)) throw e;
+      throw new ParseError(
+        first.start,
+        Math.max(end, first.end),
+        `expected a ground term: ${e.message}`,
+      );
+    }
+  }
+
+  /** Parses a block body: sub-blocks, layer statements, and a property's formula. */
+  private body(block: Block, from: number, to: number) {
+    const lx = new Lexer(this.file, from, to);
+    const m = this.file.masked;
+    for (;;) {
+      const t = lx.peek();
+      if (t.k === 'end') break;
+      if (block.kind === 'property' && !(is(t, 'id', 'assuming') && is(lx.peek(1), 'p', '{'))) {
+        this.formula(block, t.start, to);
+        break;
+      }
+      if (t.k !== 'id') {
+        this.error(
+          t.start,
+          t.end,
+          `unexpected ${describe(t)}; expected a sub-block such as \`facts { … }\``,
+          block.name,
+        );
+        lx.next();
+        continue;
+      }
+      let name = t.v;
+      let open = lx.peek(1);
+      if (
+        (t.v === 'forward' || t.v === 'backward') &&
+        (is(open, 'id', 'concrete') || is(open, 'id', 'abstract'))
+      ) {
+        name = `${t.v} ${open.v}`;
+        open = lx.peek(2);
+      }
+      if (is(open, 'p', '{')) {
+        let close = matchBrace(m, open.start, to);
+        if (close < 0) {
+          this.error(
+            open.start,
+            open.end,
+            `\`{\` of sub-block \`${name}\` is never closed`,
+            block.name,
+          );
+          close = to;
+        }
+        block.subs.push({
+          name,
+          nameSpan: this.file.span(t.start, open.start),
+          body: this.file.text.slice(open.end, close),
+          masked: m.slice(open.end, close),
+          bodyStart: open.end,
+          file: this.file,
+        });
+        lx.pos = close + 1;
+        continue;
+      }
+      // a layer statement, up to its full stop
+      let dot = -1;
+      let depth = 0;
+      for (let k = t.start; k < to; k++) {
+        const c = m[k];
+        if (c === '{' || c === '(') depth++;
+        else if (c === '}' || c === ')') depth--;
+        else if (c === '.' && depth === 0 && m[k + 1] !== '.' && m[k - 1] !== '.') {
+          dot = k;
+          break;
+        }
+      }
+      const end = dot < 0 ? to : dot;
+      if (dot < 0) this.error(t.start, to, 'expected `.` at the end of the statement', block.name);
+      const words: string[] = [];
+      const toks: Tok[] = [];
+      const sl = new Lexer(this.file, t.start, end);
+      for (let w = sl.next(); w.k !== 'end'; w = sl.next()) {
+        words.push(w.v);
+        toks.push(w);
+      }
+      const stmt = {
+        words,
+        text: this.file.text.slice(t.start, end).trim(),
+        span: this.file.span(t.start, end),
+      };
+      block.statements.push(stmt);
+      this.layerStatement(block, stmt, toks);
+      lx.pos = dot < 0 ? to : dot + 1;
+    }
+    this.declarations(block);
+  }
+
+  private formula(block: Extract<Block, { kind: 'property' }>, start: number, to: number) {
+    const m = this.file.masked;
+    let end = to;
+    while (end > start && /\s/.test(m[end - 1]!)) end--;
+    if (m[end - 1] !== '.') {
+      this.error(start, end, 'the formula must end with a full stop', block.name);
+      block.formula = { text: this.file.text.slice(start, end), span: this.file.span(start, end) };
+      return;
+    }
+    let textEnd = end - 1;
+    while (textEnd > start && /\s/.test(m[textEnd - 1]!)) textEnd--;
+    block.formula = {
+      text: this.file.text.slice(start, textEnd),
+      span: this.file.span(start, textEnd),
+    };
+  }
+
+  private layerStatement(block: Block, stmt: LayerStatement, toks: Tok[]) {
+    const err = (msg: string) => this.error(stmt.span.start, stmt.span.end, msg, block.name);
+    const [w0, ...rest] = stmt.words;
+    if (block.kind === 'gadget' && w0 === 'mode') {
+      if (block.variant !== 'composite') return err('`mode` is only allowed in a composite gadget');
+      if (rest.length !== 1 || !['both', 'abstract', 'concrete'].includes(rest[0]!)) {
+        return err('expected `mode both.`, `mode abstract.` or `mode concrete.`');
+      }
+      if (block.statements.filter((s) => s.words[0] === 'mode').length > 1)
+        return err('`mode` is given twice');
+      block.mode = rest[0] as Gadget['mode'];
+      return;
+    }
+    if (block.kind === 'test') {
+      if (w0 === 'instances' && rest[0] === 'from') {
+        if (block.instancesFrom) return err('`instances from` is given twice');
+        const refs: Ref[] = [];
+        const names = toks.slice(2);
+        for (let k = 0; k < names.length; k++) {
+          const n = names[k]!;
+          if (k % 2 === 1) {
+            if (!is(n, 'p', ',')) return err('expected `,` between instance names');
+            continue;
+          }
+          if (n.k !== 'id' || !NAME.test(n.v))
+            return err(`expected an instance name, found ${describe(n)}`);
+          refs.push({ name: n.v, span: this.file.span(n.start, n.end) });
+        }
+        if (refs.length === 0 || names.length % 2 === 0)
+          return err('expected instance names after `instances from`');
+        block.instancesFrom = refs;
+        return;
+      }
+      return this.testOption(block, stmt, err);
+    }
+    err(`unexpected statement \`${stmt.text}\`; expected a sub-block such as \`facts { … }\``);
+  }
+
+  private testOption(
+    block: Extract<Block, { kind: 'test' }>,
+    stmt: LayerStatement,
+    err: (m: string) => void,
+  ) {
+    const w = stmt.words;
+    const int = (s: string | undefined) => s !== undefined && /^[0-9]+$/.test(s);
+    const name = w[0]!;
+    const ok = (() => {
+      switch (name) {
+        case 'limit':
+        case 'timeout':
+        case 'witnesses':
+          return w.length === 2 && int(w[1]);
+        case 'sample':
+          return w.length === 4 && int(w[1]) && w[2] === 'seed' && int(w[3]);
+        case 'expect':
+          return w.length === 2 && ['equivalent', 'yes_to_yes', 'no_to_no'].includes(w[1]!);
+        case 'mode':
+          return w.length === 2 && ['concrete', 'abstract', 'both'].includes(w[1]!);
+        default:
+          return undefined;
+      }
+    })();
+    if (ok === undefined) {
+      return err(
+        `unknown test option \`${name}\`; expected instances, limit, sample, timeout, expect, mode or witnesses`,
+      );
+    }
+    if (!ok) return err(`malformed option \`${stmt.text}.\``);
+    if (block.options.some((o) => o.name === name)) return err(`option \`${name}\` is given twice`);
+    const option: TestOption = {
+      name,
+      args: name === 'sample' ? [w[1]!, w[3]!] : w.slice(1),
+      span: stmt.span,
+    };
+    block.options.push(option);
+  }
+
+  /** Parses the declaration sub-blocks: sorts, signatures, params and ports. */
+  private declarations(block: Block) {
+    if (block.kind === 'problem') this.problemDecls(block);
+    if (block.kind === 'gadget') {
+      const params = block.subs.find((s) => s.name === 'params');
+      if (params) {
+        for (const st of this.statements(block, params)) {
+          const m = /^([a-z][A-Za-z0-9_]*)\s*=\s*(-?[0-9]+)$/.exec(st.masked);
+          if (!m) {
+            st.error('expected a parameter with an integer default, such as `w = 3.`');
+            continue;
+          }
+          if (block.params.some((p) => p.name === m[1]))
+            st.error(`parameter \`${m[1]}\` is declared twice`);
+          else block.params.push({ name: m[1]!, value: Number(m[2]), span: st.span });
+        }
+      }
+      const ports = block.subs.find((s) => s.name === 'ports');
+      if (ports) {
+        for (const st of this.statements(block, ports)) {
+          let terms: Term[];
+          try {
+            terms = parseTermPool(st.text);
+          } catch (e) {
+            if (!(e instanceof TermError)) throw e;
+            st.error(`a port must be a ground term: ${e.message}`);
+            continue;
+          }
+          for (const term of terms) {
+            if (containsString(term)) {
+              st.error('port names cannot contain strings');
+              continue;
+            }
+            const key = showTerm(term);
+            if (block.ports.some((p) => p.key === key))
+              st.error(`port \`${key}\` is declared twice`);
+            else block.ports.push({ term, key, span: st.span });
+          }
+        }
+      }
+    }
+  }
+
+  private problemDecls(block: Problem) {
+    const sorts = block.subs.find((s) => s.name === 'sorts');
+    if (sorts) {
+      for (const st of this.statements(block, sorts)) {
+        if (st.masked.includes('"')) {
+          st.error('sort values cannot be strings');
+          continue;
+        }
+        const m = /^([a-z][A-Za-z0-9_]*)\s*=\s*\{([\s\S]*)\}$/.exec(st.masked);
+        if (!m) {
+          st.error('expected a sort declaration such as `color = {r, g, b}.`');
+          continue;
+        }
+        const name = m[1]!;
+        if ((BUILTIN_SORTS as readonly string[]).includes(name)) {
+          st.error(`\`${name}\` is a built-in sort and cannot be redeclared`);
+          continue;
+        }
+        if (block.sorts.has(name)) {
+          st.error(`sort \`${name}\` is declared twice`);
+          continue;
+        }
+        const values: Term[] = [];
+        const inner = m[2]!;
+        if (inner.trim() !== '') {
+          for (const [a, b] of splitTopLevel(inner, ',')) {
+            try {
+              const v = parseTerm(inner.slice(a, b));
+              if (values.some((x) => showTerm(x) === showTerm(v)))
+                st.error(`value \`${showTerm(v)}\` is listed twice`);
+              else values.push(v);
+            } catch (e) {
+              if (!(e instanceof TermError)) throw e;
+              st.error(`a sort value must be a ground term: ${e.message}`);
+            }
+          }
+        }
+        block.sorts.set(name, values);
+      }
+    }
+    for (const [subName, target] of [
+      ['instance', block.instanceSig],
+      ['witness', block.witnessSig],
+    ] as const) {
+      const sub = block.subs.find((s) => s.name === subName);
+      if (!sub) continue;
+      for (const st of this.statements(block, sub)) {
+        let t: Term;
+        try {
+          t = parseTerm(st.text);
+        } catch (e) {
+          if (!(e instanceof TermError)) throw e;
+          st.error(`expected a predicate declaration such as \`edge(elem, elem).\`: ${e.message}`);
+          continue;
+        }
+        if (
+          t.t !== 'fun' ||
+          t.name === '' ||
+          t.neg ||
+          !t.args.every((a) => a.t === 'fun' && a.args.length === 0)
+        ) {
+          st.error('expected a predicate declaration such as `edge(elem, elem).`');
+          continue;
+        }
+        const args = t.args.map((a) => (a as { name: string }).name);
+        const unknown = args.find(
+          (a) => !(BUILTIN_SORTS as readonly string[]).includes(a) && !block.sorts.has(a),
+        );
+        if (unknown) {
+          st.error(`unknown sort \`${unknown}\`; use elem, int or a sort declared in \`sorts\``);
+          continue;
+        }
+        const all = [...block.instanceSig, ...block.witnessSig];
+        if (all.some((p) => p.name === t.name && p.args.length === args.length)) {
+          st.error(`predicate \`${t.name}/${args.length}\` is declared twice`);
+          continue;
+        }
+        const decl: PredDecl = { name: t.name, args, span: st.span };
+        target.push(decl);
+      }
+    }
+  }
+
+  /** The statements of a declaration sub-block, with an error reporter each. */
+  private statements(block: Block, sub: SubBlock) {
+    const stmts = splitStatements(sub.body, sub.masked);
+    sub.statements = stmts;
+    return stmts.map((st) => {
+      const start = sub.bodyStart + st.start;
+      const end = sub.bodyStart + st.start + st.text.length;
+      if (!st.terminated)
+        this.error(start, end, 'expected `.` at the end of the statement', block.name);
+      return {
+        text: st.text.trim(),
+        masked: sub.masked.slice(st.start, st.start + st.text.length).trim(),
+        span: this.file.span(start, end),
+        error: (msg: string) => this.error(start, end, msg, block.name),
+      };
+    });
+  }
+}
+
+function describe(t: Tok): string {
+  return t.k === 'end' ? 'the end of the input' : `\`${t.v}\``;
+}

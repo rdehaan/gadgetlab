@@ -1,5 +1,19 @@
 # Example projects
 
-One `.gdg` file per gallery example, each with a golden file `<name>.expected.json` holding
-relation tables, check statuses and test summaries (spec §12). The first example, 3-SAT to
-3-colouring (spec §11), arrives with milestone 1.
+One `.gdg` file per gallery example, each with a golden file `<name>.expected.json` (spec §12).
+The core test `packages/core/test/golden.test.ts` checks every example against its golden file,
+and CI runs `gadgetlab check` over every example.
+
+| Example | Shows |
+| --- | --- |
+| [`sat3_to_col3.gdg`](sat3_to_col3.gdg) | 3-SAT to 3-colouring, the worked example of spec §11, with the witness maps of §6 |
+
+A golden file holds:
+
+- `statuses`: the status of every checked object, by name.
+- `relations`: the interface relation of every gadget that has one. Each row is one interface
+  state, with its atoms in clingo's term order, joined by spaces.
+
+Each milestone that adds a check updates the statuses. For example, properties change from
+`not-checked` to their verified status in milestone 2. Regenerate a golden file only after
+checking the new values by hand or with native clingo.

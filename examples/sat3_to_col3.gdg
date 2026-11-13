@@ -1,0 +1,125 @@
+gadgetlab 1
+
+% 3-SAT to 3-colouring: the worked example of the specification (section 11),
+% with the four witness-map blocks of section 6.
+
+problem sat3 {
+  sorts    { sign = {pos, neg}. }
+  instance { var(elem). clause(elem). lit(elem, int, elem, sign). }   % lit(C, I, X, S)
+  witness  { true(elem). }
+  encoding {
+    { true(X) } :- var(X).
+    ok(C) :- lit(C,_,X,pos), true(X).
+    ok(C) :- lit(C,_,X,neg), not true(X).
+    :- clause(C), not ok(C).
+  }
+}
+
+problem col3 {
+  sorts    { color = {r, g, b}. }
+  instance { node(elem). edge(elem, elem). }
+  witness  { col(elem, color). }
+  encoding {
+    1 { col(N,C) : color(C) } 1 :- node(N).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  observe {
+    % state of a port, relative to the palette ports t, f, base
+    state(P,tt) :- port(P), col(P,C), col(t,C).
+    state(P,ff) :- port(P), col(P,C), col(f,C).
+    state(P,bb) :- port(P), col(P,C), col(base,C).
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+    paint  col(X,C)  fill C palette { r: red. g: green. b: blue. }.
+  }
+}
+
+gadget palette : col3 {
+  ports { t. f. base. }
+  facts { node(t;f;base). edge(t,f). edge(f,base). edge(t,base). }
+}
+
+gadget varg : col3 {
+  ports { pos. neg. t. f. base. }
+  facts {
+    node(pos;neg;t;f;base).
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(pos,neg). edge(pos,base). edge(neg,base).
+  }
+}
+
+property varg_bool on varg {
+  forall A, B in {tt, ff, bb}:
+    sat(state(pos,A), state(neg,B)) <-> ((A = tt & B = ff) | (A = ff & B = tt)).
+}
+
+gadget or2 : col3 {
+  ports { a. b. out. t. f. base. }
+  facts {
+    node(a;b;out;x;y;t;f;base).
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(a,x). edge(b,y). edge(x,y). edge(x,out). edge(y,out).
+  }
+}
+
+property or2_iff on or2 {
+  forall A, B in {tt, ff}:
+    sat(state(a,A), state(b,B), state(out,tt)) <-> (A = tt | B = tt).
+}
+
+gadget clause3 : col3 composite {
+  ports { in(1). in(2). in(3). t. f. base. }
+  parts {
+    place(or2, o1). place(or2, o2).
+    glue((o1,out), (o2,a)).
+    expose((o1,a), in(1)). expose((o1,b), in(2)). expose((o2,b), in(3)).
+    expose((O,K), K) :- O = (o1;o2), K = (t;f;base).
+  }
+  facts {
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(at(o2,out), f). edge(at(o2,out), base).
+  }
+}
+
+property clause3_iff on clause3 {
+  forall A, B, C in {tt, ff}:
+    sat(state(in(1),A), state(in(2),B), state(in(3),C)) <-> (A = tt | B = tt | C = tt).
+}
+
+reduction sat3_to_col3 : sat3 -> col3 {
+  rules {
+    place(palette, pal).
+    place(varg, v(X))    :- var(X).
+    place(clause3, c(C)) :- clause(C).
+    glue((v(X),S), (c(C),in(I))) :- lit(C,I,X,S).
+    glue((G,K), (pal,K)) :- place(_,G), G != pal, K = (t;f;base).
+  }
+  forward abstract {
+    st(v(X), state(pos,tt)) :- true(X).
+    st(v(X), state(pos,ff)) :- var(X), not true(X).
+  }
+  backward abstract {
+    true(X) :- st(v(X), state(pos,tt)).
+  }
+  forward concrete {
+    wit(col(at(pal,t),r)). wit(col(at(pal,f),g)). wit(col(at(pal,base),b)).
+    wit(col(at(v(X),pos),r)) :- true(X).
+    wit(col(at(v(X),pos),g)) :- var(X), not true(X).
+  }
+  backward concrete {
+    true(X) :- var(X), wit(col(at(v(X),pos),C)), wit(col(at(pal,t),C)).
+  }
+}
+
+test small on sat3_to_col3 {
+  instances {
+    #const n = 3.  #const m = 3.
+    var(x(1..n)).  clause(c(1..m)).
+    1 { lit(C,I,X,S) : var(X), sign(S) } 1 :- clause(C), I = 1..3.
+  }
+  sample 2000 seed 1.
+  expect equivalent.
+  mode both.
+}

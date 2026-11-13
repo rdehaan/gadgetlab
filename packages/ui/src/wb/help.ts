@@ -26,6 +26,7 @@ const ORDER = [
   'compose',
   'reductions',
   'witness-maps',
+  'quantified',
   'language',
   'lint',
   'cli',

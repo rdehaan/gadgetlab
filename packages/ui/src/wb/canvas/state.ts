@@ -18,6 +18,7 @@ import {
   getBlock,
   groundFacts,
   instanceWitnesses,
+  moveCaption,
   isFactBlock,
   rowWitnesses,
   type EditOp,
@@ -323,10 +324,31 @@ export async function paintInstance(): Promise<void> {
   if (!found || found.block.kind !== 'instance') return;
   set({ busy: true });
   try {
-    const r = await instanceWitnesses(project, found.block, engineFor('interactive'));
+    const r = await instanceWitnesses(project, found.block, engineFor('interactive'), {
+      limits: useWb.getState().limits,
+    });
     if (useWb.getState().project !== project) return;
     for (const d of r.diagnostics) if (d.severity === 'error') log(d.message, 'error');
-    if (r.status === 'none') {
+    const q = r.decision;
+    if (q && (q.answer === 'yes' || q.answer === 'no')) {
+      // a quantified problem (spec §7): an answer, and at most one move to paint
+      const calls = `${q.stats?.calls ?? 0} solver call${q.stats?.calls === 1 ? '' : 's'}`;
+      const answer = `This is a ${q.answer}-instance (quantified solver, ${calls}).`;
+      set({
+        painted: q.move
+          ? {
+              block: found.block.name,
+              title: moveCaption(q.move, q.answer).replace(/`/g, ''),
+              atoms: q.move.atoms,
+              row: [],
+            }
+          : null,
+        exploring: false,
+        message: answer,
+      });
+    } else if (q && q.answer === 'unknown') {
+      set({ painted: null, message: `Unknown: ${q.message ?? 'no result'}.` });
+    } else if (r.status === 'none') {
       set({ painted: null, message: 'This is a no-instance: it has no solution.' });
     } else if (r.status !== 'ok') {
       set({ painted: null, message: `Not solved: ${r.message ?? r.status}.` });

@@ -25,8 +25,8 @@ warnings appear inline in the editor and in the console, each with a link to its
 <!-- /generated -->
 
 Some errors have no code: syntax errors, malformed declarations, unknown block names after `:`
-or `on`, and formula errors such as an unbound variable. Grounding-time checks of `parts`,
-`rules` and witness maps arrive with milestones 5 and 6.
+or `on`, and formula errors such as an unbound variable. Mistakes in `parts`, `rules` and witness
+maps that only show once the rules are grounded are reported by the check that grounds them.
 
 Mistakes in a `view` block are warnings without a code: a view never affects a check, so the
 line is ignored and the default drawing applies. See [the `view` sub-block](language.md#view).

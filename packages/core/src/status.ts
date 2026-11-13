@@ -15,7 +15,7 @@ export type CheckStatus =
  * - `ok`: a gadget's relation was computed,
  * - `error`: clingo or the evaluator reported an error,
  * - `blocked`: not run because of errors in the object or what it depends on,
- * - `not-checked`: the check arrives in a later milestone, or the object has none.
+ * - `not-checked`: a test that was left out, or the object has no check.
  */
 export type ObjectStatus = CheckStatus | 'ok' | 'error' | 'blocked' | 'not-checked';
 

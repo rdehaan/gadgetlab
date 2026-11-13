@@ -38,6 +38,12 @@ export interface AssembledProgram {
   consts: Record<string, number>;
 }
 
+/** Some lines of a program with their origins: a piece that several programs share. */
+export interface ProgramPart {
+  lines: string[];
+  origins: LineOrigin[];
+}
+
 /** Builds a program line by line, recording each line's origin. */
 export class ProgramBuilder {
   private readonly lines: string[] = [];
@@ -66,6 +72,18 @@ export class ProgramBuilder {
       });
     });
     return this;
+  }
+
+  /** Appends lines that carry their origins already (see `ProgramPart`). */
+  part(part: ProgramPart): this {
+    this.lines.push(...part.lines);
+    this.origins.push(...part.origins);
+    return this;
+  }
+
+  /** The lines so far, as a part of another program. */
+  asPart(): ProgramPart {
+    return { lines: [...this.lines], origins: [...this.origins] };
   }
 
   build(consts: Record<string, number> = {}): AssembledProgram {
@@ -115,6 +133,56 @@ export function fragmentSubs(problem: Problem): SubBlock[] {
   return [];
 }
 
+const SORT_FACTS = 'sort facts of ';
+const DECLARED = 'instance predicates of ';
+
+/**
+ * Adds `#defined` lines for a problem's instance signature to a fragment
+ * program: a gadget need not use every instance predicate, and clingo should
+ * not remark on the ones it leaves out.
+ */
+export function declareInstance(b: ProgramBuilder, problem: Problem): void {
+  const text = problem.instanceSig.map((d) => `#defined ${d.name}/${d.args.length}.`).join(' ');
+  if (text) b.generated(`${DECLARED}${problem.name}`, text, problem.name);
+}
+const DEFAULT_OBSERVE = 'default observe rules of ';
+const PROJECTION = 'interface projection';
+
+/**
+ * Splits the relation program of a concrete side (`assembleGadget`,
+ * `assembleFlattened`) for the quantified reading (spec §7): `instance` is
+ * what every level sees (facts and port facts), and `check` is what is added
+ * to the final check (observe rules and `assuming`). The problem's own
+ * encoding, the sort facts and the projection are left out: the quantified
+ * solver supplies them.
+ */
+export function quantifiedParts(
+  base: AssembledProgram,
+  problem: Problem,
+): { instance: ProgramPart; check: ProgramPart } {
+  const instance: ProgramPart = { lines: [], origins: [] };
+  const check: ProgramPart = { lines: [], origins: [] };
+  const lines = base.text.split('\n').slice(0, -1);
+  lines.forEach((line, k) => {
+    const o = base.origins[k]!;
+    let to: ProgramPart | undefined = instance;
+    if (o.kind === 'user') {
+      if (o.block === problem.name && o.sub !== 'observe') to = undefined;
+      else if (o.sub === 'observe' || o.sub === 'assuming') to = check;
+    } else if (
+      o.label.startsWith(SORT_FACTS) ||
+      o.label.startsWith(DECLARED) ||
+      o.label === PROJECTION
+    )
+      to = undefined;
+    else if (o.label.startsWith(DEFAULT_OBSERVE)) to = check;
+    if (!to) return;
+    to.lines.push(line);
+    to.origins.push(o);
+  });
+  return { instance, check };
+}
+
 export const INTERFACE_SHOW =
   '#defined state/2. #defined summary/2.\n#show state/2. #show summary/2.';
 
@@ -138,7 +206,8 @@ export function assembleGadget(
       `gadget \`${gadget.name}\` refers to unknown problem \`${gadget.problem.name}\``,
     );
   const b = new ProgramBuilder();
-  b.generated(`sort facts of ${problem.name}`, sortFacts(problem), problem.name);
+  b.generated(`${SORT_FACTS}${problem.name}`, sortFacts(problem), problem.name);
+  declareInstance(b, problem);
   for (const sub of fragmentSubs(problem)) b.sub(problem, sub);
   const facts = gadget.subs.find((s) => s.name === 'facts');
   if (facts) b.sub(gadget, facts);
@@ -151,15 +220,10 @@ export function assembleGadget(
     x.subs.filter((s) => s.name === 'observe').map((s) => [x, s] as const),
   );
   if (observe.length) for (const [x, s] of observe) b.sub(x, s);
-  else
-    b.generated(
-      `default observe rules of ${problem.name}`,
-      defaultObserveRules(problem),
-      problem.name,
-    );
+  else b.generated(`${DEFAULT_OBSERVE}${problem.name}`, defaultObserveRules(problem), problem.name);
   const assume = assuming?.subs.find((s) => s.name === 'assuming');
   if (assuming && assume) b.sub(assuming, assume);
-  b.generated('interface projection', INTERFACE_SHOW);
+  b.generated(PROJECTION, INTERFACE_SHOW);
   return b.build(Object.fromEntries(gadget.params.map((p) => [p.name, p.value])));
 }
 
@@ -183,16 +247,7 @@ export function assembleQuery(
   label: string,
   block: string,
 ): AssembledProgram {
-  const lines: string[] = [];
-  const body: string[] = [];
-  literals.forEach((l, k) => {
-    if (l.negate) {
-      lines.push(`gl_n(${k + 1}) :- ${l.text}.`);
-      body.push(`not gl_n(${k + 1})`);
-    } else body.push(l.text);
-  });
-  lines.push(body.length ? `gl_q :- ${body.join(', ')}.` : 'gl_q.');
-  lines.push(':- not gl_q.');
+  const lines = queryLines(literals);
   const shows = witnessSig.map((w) => `#show ${w.name}/${w.args.length}.`).join(' ');
   if (shows) lines.push(shows);
   // the base text ends with a newline; drop the empty last line before appending
@@ -205,6 +260,21 @@ export function assembleQuery(
     ],
     consts: base.consts,
   };
+}
+
+/** The lines of a query: `gl_q` holds iff every literal does, and `gl_q` is required. */
+export function queryLines(literals: QueryLiteral[]): string[] {
+  const lines: string[] = [];
+  const body: string[] = [];
+  literals.forEach((l, k) => {
+    if (l.negate) {
+      lines.push(`gl_n(${k + 1}) :- ${l.text}.`);
+      body.push(`not gl_n(${k + 1})`);
+    } else body.push(l.text);
+  });
+  lines.push(body.length ? `gl_q :- ${body.join(', ')}.` : 'gl_q.');
+  lines.push(':- not gl_q.');
+  return lines;
 }
 
 /**
@@ -243,7 +313,7 @@ export function assembleContract(
       `gadget \`${gadget.name}\` refers to unknown problem \`${gadget.problem.name}\``,
     );
   const b = new ProgramBuilder();
-  b.generated(`sort facts of ${problem.name}`, sortFacts(problem), problem.name);
+  b.generated(`${SORT_FACTS}${problem.name}`, sortFacts(problem), problem.name);
   b.generated(
     `port facts of ${gadget.name}`,
     gadget.ports.map((p) => `port(${p.key}).`).join(' '),
@@ -257,7 +327,7 @@ export function assembleContract(
   const more =
     extra && extra !== contract ? extra.subs.find((s) => s.name === 'assuming') : undefined;
   if (extra && more) b.sub(extra, more);
-  b.generated('interface projection', INTERFACE_SHOW);
+  b.generated(PROJECTION, INTERFACE_SHOW);
   return b.build(Object.fromEntries(gadget.params.map((p) => [p.name, p.value])));
 }
 

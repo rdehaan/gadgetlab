@@ -12,6 +12,7 @@ const example = 'examples/sat3_to_col3.gdg';
 const fixture = 'packages/core/test/fixtures/or2_functional.gdg';
 const stubs = 'packages/core/test/fixtures/stub_workflow.gdg';
 const budget = 'packages/core/test/fixtures/budget.gdg';
+const qdnf2 = 'packages/core/test/fixtures/qdnf2.gdg';
 const run = (...args: string[]) =>
   spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', cwd: root });
 
@@ -336,5 +337,72 @@ describe('gadgetlab CLI', () => {
     expect(readFileSync(join(out, 'named.1.lp'), 'utf8')).toContain(
       'instance 1: decide the source instance',
     );
+  });
+
+  it('decides qdnf2 on the hand-checked instances (milestone 7 acceptance)', () => {
+    const r = run('decide', qdnf2);
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    const answers = Object.fromEntries(
+      r.stdout
+        .split('\n')
+        .map((l) => /^instance (\w+) : qdnf2: (yes|no)-instance \(quantified solver/.exec(l))
+        .filter((m) => m !== null)
+        .map((m) => [m[1], m[2]]),
+    );
+    // the answers worked out by hand in the comments of the fixture
+    expect(answers).toEqual({
+      empty: 'no',
+      empty_term: 'yes',
+      one_e: 'yes',
+      one_a: 'no',
+      taut_a: 'yes',
+      contradiction: 'no',
+      order_matters: 'no',
+      e_covers: 'yes',
+      needs_x: 'yes',
+      two_a: 'no',
+      two_e: 'yes',
+      a_blocks: 'no',
+    });
+    expect(r.stdout).toContain('a winning choice of the first `exists` block: true(x1) true(x2)');
+  });
+
+  it('decide: a budget overrun is Unknown and exits 1; --json; plain problems', () => {
+    const u = run('decide', qdnf2, 'two_e', '--calls', '1');
+    expect(u.status).toBe(1);
+    expect(u.stdout).toContain(
+      'instance two_e : qdnf2: Unknown: more than 1 solver calls (the limit for a quantified decision)',
+    );
+    const j = run('decide', qdnf2, 'needs_x', 'one_a', '--json');
+    expect(j.status).toBe(0);
+    expect(JSON.parse(j.stdout).instances).toMatchObject([
+      {
+        name: 'needs_x',
+        problem: 'qdnf2',
+        quantified: true,
+        answer: 'yes',
+        move: { quantifier: 'exists', atoms: ['true(x)'] },
+        shortcut: true,
+      },
+      { name: 'one_a', quantified: true, answer: 'no' },
+    ]);
+    const p = run('decide', budget);
+    expect(p.status).toBe(0);
+    expect(p.stdout).toContain('instance two_of_three : pick: yes-instance');
+    expect(p.stdout).toContain('instance too_many : pick: no-instance');
+    expect(run('decide', qdnf2, 'nope').status).toBe(2);
+    expect(run('decide').status).toBe(2);
+  });
+
+  it('passes the test of qcnf2_to_colext2 in concrete mode (milestone 7 acceptance)', () => {
+    const r = run('check', 'examples/qcnf2_to_colext2.gdg');
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain(
+      'test small: Tested (300 instances) (69 yes, 231 no; no counterexample)',
+    );
+    expect(r.stdout).toContain('source 69 yes, 231 no; target 69 yes, 231 no (concrete)');
+    expect(r.stdout).toContain('composite clause3: Verified');
   });
 });

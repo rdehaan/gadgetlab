@@ -15,6 +15,7 @@
 // with the list of stubs that need an implementation.
 import {
   defaultObserveRules,
+  declareInstance,
   fragmentSubs,
   INTERFACE_SHOW,
   ProgramBuilder,
@@ -398,6 +399,7 @@ export function assembleFlattened(
   const problem = problemOfGadget(ctx.project, g);
   const b = new ProgramBuilder();
   b.generated(`sort facts of ${problem.name}`, sortFacts(problem), problem.name);
+  declareInstance(b, problem);
   for (const sub of fragmentSubs(problem)) b.sub(problem, sub);
   b.generated(`flattened facts of ${g.name}`, flat.facts.map(factLine).join('\n') || '%', g.name);
   b.generated(`port facts of ${g.name}`, g.ports.map((p) => `port(${p.key}).`).join(' '), g.name);

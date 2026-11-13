@@ -98,7 +98,9 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
         </p>
       )}
       {showProgram && report && <ProgramView report={report} />}
-      {summary && summary.instances > 0 && <Summary s={summary} />}
+      {summary && summary.instances > 0 && (
+        <Summary s={summary} overBudget={rows.filter((r) => r.overBudget).length} />
+      )}
       {rows.length > 0 && red && (
         <>
           <SizePlot rows={rows} />
@@ -109,7 +111,7 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
   );
 }
 
-function Summary({ s }: { s: TestSummary }) {
+function Summary({ s, overBudget }: { s: TestSummary; overBudget: number }) {
   const maps = Object.entries(s.maps);
   return (
     <section className="wb-section" aria-label="Summary" data-testid="test-summary">
@@ -148,9 +150,11 @@ function Summary({ s }: { s: TestSummary }) {
             </td>
           </tr>
           <tr>
-            <th>Timeouts</th>
+            <th>{overBudget ? 'Undecided' : 'Timeouts'}</th>
             <td>
-              {s.timeouts}
+              {overBudget
+                ? `${s.timeouts - overBudget} timed out, ${overBudget} over the limit on solver calls`
+                : s.timeouts}
               {s.errors ? `, ${s.errors} errors` : ''}
             </td>
           </tr>
@@ -429,7 +433,7 @@ function Row({
           </button>
         </td>
         <td className={r.outcome === 'pass' ? 'v-true' : r.outcome === 'unknown' ? '' : 'v-false'}>
-          {OUTCOME[r.outcome]}
+          {r.overBudget ? 'over the call limit' : OUTCOME[r.outcome]}
           {r.failures[0] && r.outcome === 'fail' ? `: ${failureLabel(r.failures[0].kind)}` : ''}
         </td>
         <td>{answer(r.source)}</td>

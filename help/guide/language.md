@@ -116,7 +116,8 @@ evidence, not proof. See [Writing a reduction and a test](reductions.md).
 
 `include "lib.gdg".` loads the blocks of another file, read-only. Includes come directly after
 the version line. An `https` URL works everywhere; a relative path works in the command-line
-checker. The app does not resolve relative includes yet (milestone 8).
+checker. The app resolves a relative include only for the library files bundled with its
+examples; includes from a folder arrive in milestone 8.
 
 ## Sub-blocks
 
@@ -185,17 +186,20 @@ connectivity) that only make sense on a whole instance. It defaults to the encod
 
 ### `exists`
 
-A quantified block of a problem without an `encoding` (spec §7). Quantified problems are solved
-from milestone 7; gadgets over them use the flattened reading.
+A quantified block of a problem without an `encoding`: "for some answer set of this block".
+The blocks are read in the order written, and each sees the instance and the atoms of the
+earlier blocks. Gadgets over such a problem use the flattened reading. See
+[Quantified problems](quantified.md).
 
 ### `forall`
 
-A universally quantified block of a problem without an `encoding`. See `exists`.
+A universally quantified block of a problem without an `encoding`: "for every answer set of
+this block". See `exists`.
 
 ### `check`
 
-The final block of a quantified problem: the constraints that must hold after the quantified
-blocks.
+The final block of a quantified problem: a program that must have an answer set, given the
+instance and the answer sets chosen in the quantified blocks.
 
 ### `observe`
 
@@ -371,7 +375,8 @@ the refinement check; `abstract` and `concrete` compute one of them.
 
 ## Program assembly
 
-Every check assembles one clingo program from these parts, in this order: sort facts, the
+Every check assembles one clingo program from these parts, in this order: sort facts,
+`#defined` lines for the problem's instance predicates, the
 fragment encoding (or the encoding), the gadget's facts, `port/1` facts, observe rules, the
 `assuming` constraints or query constraints, and `#show` lines for `state/2` and `summary/2`. The
 assembler keeps a source map, so clingo's errors and warnings appear at your own line and

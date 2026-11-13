@@ -7,6 +7,10 @@ and CI runs `gadgetlab check` over every example.
 | Example | Shows |
 | --- | --- |
 | [`sat3_to_col3.gdg`](sat3_to_col3.gdg) | 3-SAT to 3-colouring, the worked example of spec §11, with the witness maps of §6 |
+| [`qcnf2_to_colext2.gdg`](qcnf2_to_colext2.gdg) | For-all-exists 3-CNF to 2-colouring extension (spec §7): quantified blocks, the quantified solver, and an included library file |
+
+[`lib/`](lib/) holds the library files that examples include. They are not examples themselves:
+the golden test and `pnpm check-examples` read only the `.gdg` files of this directory.
 
 A golden file holds:
 

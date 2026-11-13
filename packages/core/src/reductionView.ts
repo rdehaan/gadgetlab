@@ -16,10 +16,11 @@ import {
   type Reduction,
 } from './model';
 import { ComposeError, composeContext } from './parts';
+import { decideQuantified, factsPart } from './quantified';
 import { expand, reductionProblems } from './reduction';
 import { compareTerms, fun, parseTerm, showTerm, type Term } from './term';
 import type { Answer } from './testrun';
-import { assembleDecision } from './witness';
+import { assembleDecision, moveCaption } from './witness';
 
 type Fact = Extract<Term, { t: 'fun' }>;
 
@@ -35,7 +36,14 @@ export interface ViewGroup {
 export interface ReductionView {
   status: 'ok' | 'error' | 'unknown';
   message?: string;
-  source: { problem: Problem; facts: GroundFact[]; answer?: Answer; witness?: string[] };
+  source: {
+    problem: Problem;
+    facts: GroundFact[];
+    answer?: Answer;
+    witness?: string[];
+    /** For a quantified problem: what `witness` is (the outermost block's deciding move). */
+    witnessNote?: string;
+  };
   target?: {
     problem: Problem;
     facts: GroundFact[];
@@ -46,6 +54,7 @@ export interface ReductionView {
     aliases: Map<string, string>;
     answer?: Answer;
     witness?: string[];
+    witnessNote?: string;
   };
   diagnostics: ProjectDiagnostic[];
 }
@@ -119,7 +128,19 @@ export async function reductionView(
     facts: sortFacts(sourceFacts).map(asGroundFact),
   };
   const decide = async (problem: Problem, facts: string[], label: string) => {
-    if (opts.solve === false || isQuantified(problem)) return {};
+    if (opts.solve === false) return {};
+    if (isQuantified(problem)) {
+      // the quantified solver gives an answer, and at most the move of the outermost block
+      const q = await decideQuantified(problem, factsPart(facts, label, red.name), engine, {
+        timeoutMs: limits.testCallTimeoutMs,
+        budget: limits.quantifiedCalls,
+        block: red.name,
+        ...(opts.signal ? { signal: opts.signal } : {}),
+      });
+      const answer: Answer = q.answer === 'error' ? 'unknown' : q.answer;
+      if (!q.move || (answer !== 'yes' && answer !== 'no')) return { answer };
+      return { answer, witness: q.move.atoms, witnessNote: moveCaption(q.move, answer) };
+    }
     const program = assembleDecision(problem, facts, label, red.name);
     const r = await engine.solve(
       { program: program.text, models: 1, project: true, timeoutMs: limits.testCallTimeoutMs },

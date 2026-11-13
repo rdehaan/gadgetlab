@@ -11,7 +11,7 @@ import {
   type AssembledProgram,
 } from './assemble';
 import { paramValues, problemOf, type FactBlock } from './ground';
-import { DEFAULT_LIMITS } from './limits';
+import { DEFAULT_LIMITS, type Limits } from './limits';
 import {
   isQuantified,
   type Gadget,
@@ -22,7 +22,8 @@ import {
 } from './model';
 import { assembleFlattened, flatten } from './flatten';
 import { ComposeError, composeContext } from './parts';
-import { canonicalRows } from './relation';
+import { decideQuantified, type QuantifiedMove, type QuantifiedResult } from './quantified';
+import { canonicalRows, type SolverCall } from './relation';
 import { parseTerm, showTerm, TermError } from './term';
 
 /** How many witnesses the browser fetches for one row. */
@@ -33,6 +34,8 @@ export interface WitnessOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
   params?: Record<string, number>;
+  /** For instances of quantified problems: the call budget. */
+  limits?: Partial<Limits>;
 }
 
 export interface WitnessResult {
@@ -45,6 +48,112 @@ export interface WitnessResult {
   diagnostics: ProjectDiagnostic[];
   program?: AssembledProgram;
   request?: SolveRequest;
+  /**
+   * For an instance of a quantified problem (spec §7): the answer, and in
+   * `witnesses` the one move that decided it, if the outermost block has one.
+   */
+  decision?: InstanceDecision;
+}
+
+/** The answer to "is this a yes-instance?", for plain and quantified problems alike. */
+export interface InstanceDecision {
+  answer: 'yes' | 'no' | 'unknown' | 'error';
+  message?: string;
+  /** Quantified problems: why the answer is unknown. */
+  reason?: QuantifiedResult['reason'];
+  /** Quantified problems: the outermost block's answer set that decided the instance. */
+  move?: QuantifiedMove;
+  /** Quantified problems: solver calls, memo hits, and whether the shortcut applied. */
+  stats?: QuantifiedResult['stats'];
+  /** Plain problems: one solution, on the witness signature. */
+  witness?: string[];
+  diagnostics: ProjectDiagnostic[];
+}
+
+export interface DecideOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  limits?: Partial<Limits>;
+  /** Quantified problems: false forces nested enumeration. */
+  shortcut?: boolean;
+  record?: SolverCall[];
+}
+
+/**
+ * Decides an `instance` block: one solver call with the problem's encoding,
+ * or the quantified solver for a problem with quantified blocks (spec §7).
+ */
+export async function decideInstance(
+  project: Project,
+  instance: Instance,
+  engine: AspEngine,
+  opts: DecideOptions = {},
+): Promise<InstanceDecision> {
+  const problem = problemOf(project, instance);
+  if (!problem)
+    return {
+      answer: 'error',
+      message: `unknown problem \`${instance.problem.name}\``,
+      diagnostics: [],
+    };
+  const timeoutMs =
+    opts.timeoutMs ?? opts.limits?.explicitTimeoutMs ?? DEFAULT_LIMITS.explicitTimeoutMs;
+  if (isQuantified(problem)) {
+    const b = new ProgramBuilder();
+    const facts = instance.subs.find((s) => s.name === 'facts');
+    if (facts) b.sub(instance, facts);
+    const r = await decideQuantified(problem, b.asPart(), engine, {
+      timeoutMs,
+      budget: opts.limits?.quantifiedCalls ?? DEFAULT_LIMITS.quantifiedCalls,
+      block: instance.name,
+      ...(opts.signal ? { signal: opts.signal } : {}),
+      ...(opts.shortcut === false ? { shortcut: false } : {}),
+      ...(opts.record ? { record: opts.record } : {}),
+    });
+    return {
+      answer: r.answer,
+      ...(r.message ? { message: r.message } : {}),
+      ...(r.reason ? { reason: r.reason } : {}),
+      ...(r.move ? { move: r.move } : {}),
+      stats: r.stats,
+      diagnostics: r.diagnostics,
+    };
+  }
+  const program = assembleInstance(project, instance);
+  const request: SolveRequest = { program: program.text, models: 1, timeoutMs };
+  const r = await engine.solve(request, opts.signal);
+  const diagnostics = mapDiagnostics(program, r.diagnostics, instance.name).filter(
+    (d) => d.severity !== 'info',
+  );
+  opts.record?.push({
+    label: 'decide the instance',
+    program,
+    request,
+    outcome:
+      r.status === 'sat' || r.status === 'unsat'
+        ? { kind: 'query', satisfiable: r.status === 'sat' }
+        : { kind: 'none', status: r.status },
+    exact: true,
+  });
+  if (r.status === 'error')
+    return { answer: 'error', message: 'clingo reported an error', diagnostics };
+  if (r.status === 'unknown')
+    return {
+      answer: 'unknown',
+      message: opts.signal?.aborted ? 'cancelled' : 'timed out',
+      reason: opts.signal?.aborted ? 'cancelled' : 'timeout',
+      diagnostics,
+    };
+  return r.status === 'sat'
+    ? { answer: 'yes', witness: canonicalRows([r.models[0] ?? []])[0] ?? [], diagnostics }
+    : { answer: 'no', diagnostics };
+}
+
+/** What the move of a quantified decision shows, in words. */
+export function moveCaption(move: QuantifiedMove, answer: 'yes' | 'no'): string {
+  return move.quantifier === 'exists' && answer === 'yes'
+    ? 'a winning choice of the first `exists` block'
+    : 'a choice of the first `forall` block that the rest cannot answer';
 }
 
 /** Appends generated lines to an assembled program. */
@@ -235,8 +344,22 @@ export async function instanceWitnesses(
     message,
   });
   if (!problem) return fail(`unknown problem \`${instance.problem.name}\``);
-  if (isQuantified(problem))
-    return fail('instances of quantified problems are decided from milestone 7 on');
+  if (isQuantified(problem)) {
+    const d = await decideInstance(project, instance, engine, opts);
+    const base = { witnesses: d.move ? [d.move.atoms] : [], complete: false, decision: d };
+    const { diagnostics } = d;
+    if (d.answer === 'error')
+      return { ...base, status: 'error', diagnostics, message: d.message ?? 'error' };
+    if (d.answer === 'unknown')
+      return { ...base, status: 'unknown', diagnostics, message: d.message ?? 'unknown' };
+    const move = d.move ? `; shown: ${moveCaption(d.move, d.answer)}` : '';
+    return {
+      ...base,
+      status: d.answer === 'yes' ? 'ok' : 'none',
+      diagnostics,
+      message: `${d.answer}-instance by the quantified solver (${d.stats?.calls ?? 0} solver calls)${move}`,
+    };
+  }
   return enumerate(assembleInstance(project, instance), instance.name, engine, opts, {});
 }
 
@@ -298,7 +421,8 @@ export async function explore(
     return {
       ...out,
       status: 'error',
-      message: 'instances of quantified problems are decided from milestone 7 on',
+      message:
+        'explore mode is not available for instances of quantified problems: their solutions are not the answer sets of one program',
     };
   const program = assembleExplore(project, block, pins);
   for (const mode of ['brave', 'cautious'] as const) {

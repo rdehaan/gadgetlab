@@ -5,14 +5,15 @@ correctness exhaustively with [clingo](https://potassco.org/clingo/), and compos
 nested designs and full reductions. Everything runs client-side: clingo runs as WebAssembly in
 web workers, and there is no server.
 
-**Status:** milestone 6 of 8, reductions and tests. The browser app edits `.gdg`
+**Status:** milestone 7 of 8, quantified problems. The browser app edits `.gdg`
 projects as text and by drawing: a graph canvas and a fact table show the facts of a gadget or
 an instance, and every edit on them becomes a small edit of the text, in one undo history. It
 computes relations and checks properties and contracts live, paints witnesses on the canvas,
 and has an explore mode. It composes gadgets into composites, with stubs for top-down design,
 and compares their abstract and concrete readings. It expands reductions, runs bounded
 end-to-end tests of them with witness maps, and shows a source instance beside its image in a
-reduction viewer. It saves projects in the browser, opens and saves files, and has a
+reduction viewer. Problems above NP can be written with quantified blocks, and their instances
+are decided by a quantified solver. It saves projects in the browser, opens and saves files, and has a
 Help area with a user guide and an AI reference. The command-line checker runs the same checks:
 `pnpm cli check examples/sat3_to_col3.gdg`. The specification is in
 [`docs/SPEC.md`](docs/SPEC.md), and each milestone note is in
@@ -59,6 +60,7 @@ The built site uses only relative paths, so it also works from any subdirectory 
 | `pnpm serve` | Build and serve the production site at port 4173 |
 | `pnpm lint` | ESLint over the whole repository |
 | `pnpm cli check examples/<name>.gdg` | The command-line checker: lint, relations, properties and contracts (`--only <name>`, `--json`) |
+| `pnpm cli decide <file>.gdg` | Is each `instance` block a yes-instance? Quantified problems go through the quantified solver |
 | `pnpm gen-help` | Rewrite the generated sections of the help Markdown from core |
 | `pnpm --filter @gadgetlab/engine bench` | Measure the solver's per-call overhead in Node |
 

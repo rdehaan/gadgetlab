@@ -1,0 +1,70 @@
+gadgetlab 1
+include "lib/col3_gadgets_colext2.gdg".
+
+% For-all-exists 3-CNF to 2-colouring extension: the quantified gallery
+% example of the specification (section 7). Both problems are written with
+% quantified blocks and are decided by the quantified solver. 2-colouring
+% extension is Pi-2-P-complete (Szeider, 2005).
+
+problem qcnf2 {                      % for all X there is Y: a 3-CNF formula holds
+  sorts    { sign = {pos, neg}. }
+  instance { avar(elem). evar(elem). clause(elem). lit(elem, int, elem, sign). }
+  witness  { true(elem). }
+  forall   { { true(X) } :- avar(X). }
+  check    {
+    { true(X) } :- evar(X).
+    ok(C) :- lit(C,_,X,pos), true(X).
+    ok(C) :- lit(C,_,X,neg), not true(X).
+    :- clause(C), not ok(C).
+  }
+}
+
+problem colext2 {                    % every 2-colouring of the pre vertices extends
+  sorts    { color = {r, g, b}. }
+  instance { node(elem). edge(elem, elem). pre(elem). }
+  witness  { col(elem, color). }
+  forall   { 1 { col(N,r); col(N,g) } 1 :- pre(N). }
+  check    {
+    1 { col(N,C) : color(C) } 1 :- node(N), not pre(N).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  observe  {
+    % state of a port, relative to the palette ports t, f, base
+    state(P,tt) :- port(P), col(P,C), col(t,C).
+    state(P,ff) :- port(P), col(P,C), col(f,C).
+    state(P,bb) :- port(P), col(P,C), col(base,C).
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+    paint  col(X,C)  fill C palette { r: red. g: green. b: blue. }.
+  }
+}
+
+% the gadgets palette, varg, or2 and clause3 come from the included file
+
+reduction qcnf2_to_colext2 : qcnf2 -> colext2 {
+  rules {
+    place(palette, pal).
+    place(varg, v(X))    :- avar(X).
+    place(varg, v(X))    :- evar(X).
+    place(clause3, c(C)) :- clause(C).
+    glue((v(X),S), (c(C),in(I))) :- lit(C,I,X,S).
+    glue((G,K), (pal,K)) :- place(_,G), G != pal, K = (t;f;base).
+    out(pre(at(v(X),pos))) :- avar(X).               % the universal player colours pos directly
+    out(node(u0)). out(pre(u0)).                     % u0 fixes which of r and g means true
+    out(edge(u0, at(pal,f))). out(edge(u0, at(pal,base))).
+  }
+}
+
+% Two universal and two existential variables, three clauses. The target is
+% quantified, so the test runs in mode concrete (the default for such targets).
+test small on qcnf2_to_colext2 {
+  instances {
+    avar(a(1..2)).  evar(e(1..2)).  clause(c(1..3)).
+    v(X) :- avar(X).  v(X) :- evar(X).
+    1 { lit(C,I,X,S) : v(X), sign(S) } 1 :- clause(C), I = 1..3.
+  }
+  sample 300 seed 2.
+  expect equivalent.
+}

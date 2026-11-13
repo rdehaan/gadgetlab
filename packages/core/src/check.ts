@@ -13,7 +13,6 @@ import type { Limits } from './limits';
 import { DEFAULT_LIMITS } from './limits';
 import {
   getBlock,
-  isQuantified,
   type Reduction,
   type Block,
   type Contract,
@@ -110,9 +109,6 @@ export interface CheckOptions {
   /** For tests: called after each instance. */
   onProgress?: (name: string, p: TestProgress) => void;
 }
-
-/** Why a test is not run yet: the milestone that adds quantified solving. */
-const QUANTIFIED = 'tests on quantified problems run from milestone 7';
 
 export function kindOf(b: Block): string {
   return b.kind === 'gadget' && b.variant !== 'concrete' ? b.variant : b.kind;
@@ -238,6 +234,7 @@ export async function checkFingerprint(
     limits: {
       tableRows: limits.tableRows,
       propertyCalls: limits.propertyCalls,
+      quantifiedCalls: limits.quantifiedCalls,
       timeoutMs: limits.explicitTimeoutMs,
     },
   };
@@ -363,8 +360,6 @@ export function staticReport(
         status: 'blocked',
         message: 'not checked: unknown reduction or problem',
       };
-    if (b.kind === 'test' && problems.some((p) => isQuantified(p!)))
-      return { name: b.name, kind, status: 'not-checked', message: QUANTIFIED };
     if (b.kind === 'reduction') {
       const tests = project.blocks.filter((t) => t.kind === 'test' && t.reduction.name === b.name);
       return {

@@ -49,7 +49,7 @@ encoding and the solver.
 | ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
-| not checked | `not-checked` | A test that was left out (`--no-tests`), or a check that arrives in a later milestone |
+| not checked | `not-checked` | A test that was left out (`--no-tests`), or an object that has no check |
 <!-- /generated -->
 
 ## Fingerprints and Stale results
@@ -76,6 +76,11 @@ flattened target, abstractly on the gadgets' relations, or both. **Witness maps*
 solutions translate, and are checked on the same instances. A passing test is "Tested (n
 instances)": evidence, never proof. See [Writing a reduction and a test](reductions.md).
 
-## Later milestones
+## Quantified problems
 
-Quantified problems (milestone 7) already parse and lint. Tests on them show as "not checked".
+A problem above NP may replace its `encoding` by a sequence of `exists` and `forall` blocks and
+a `check`. Its instances are then decided by the **quantified solver**, by nested solving
+within a limit on solver calls; past the limit the answer is Unknown. Gadgets over such a
+problem use the **flattened reading**, in which every block counts as existential, because
+local lemmas are about the check and not about the alternation. See
+[Quantified problems](quantified.md).

@@ -103,7 +103,8 @@ between rows.
 - **A counterexample:** a failed property has a **Paint** button beside each witness. A failed
   contract has ◉ beside each state that is realisable but not allowed.
 - **An instance:** **Solve** decides the instance with the problem's encoding and paints its
-  solutions.
+  solutions. For a problem with quantified blocks it shows the answer of the quantified solver
+  and paints at most one choice of the first block; see [Quantified problems](quantified.md).
 
 How a witness is painted comes from the view: a `fill` colours the element, `ring` and `bold`
 mark it, and other witness atoms appear as labels. Any edit clears the painting.

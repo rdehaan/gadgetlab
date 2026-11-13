@@ -9,6 +9,10 @@
 // 4. compare, record sizes and timings, and check the witness maps when both
 //    sides are yes-instances.
 //
+// An instance of a problem with quantified blocks is decided by the quantified
+// solver (spec §7), within its call budget; such a target is decided
+// concretely only.
+//
 // A passing test is evidence, not proof: its status is Tested (n instances).
 import type { SolveRequest, SolveResult } from '@gadgetlab/engine/api';
 import { mapDiagnostics, ProgramBuilder, sortFacts, type AssembledProgram } from './assemble';
@@ -33,6 +37,7 @@ import {
   reductionProblems,
   type AbstractTarget,
 } from './reduction';
+import { decideQuantified, factsPart } from './quantified';
 import type { SolverCall } from './relation';
 import { compareTerms, parseTerm, showTerm } from './term';
 import { assembleDecision } from './witness';
@@ -153,6 +158,8 @@ export interface InstanceRow {
   mapChecks: number;
   /** Why the outcome is `unknown`, and notes such as the alias limit. */
   note?: string;
+  /** The outcome is `unknown` because a quantified decision ran out of solver calls. */
+  overBudget?: boolean;
   timeMs: number;
 }
 
@@ -344,13 +351,13 @@ export function testEnv(test: Test, ctx: ComposeContext): TestEnv {
   const red = getBlock(ctx.project, test.reduction.name, 'reduction');
   if (!red) throw new ComposeError(`unknown reduction \`${test.reduction.name}\``);
   const { source, target } = reductionProblems(ctx.project, red);
-  if (isQuantified(source) || isQuantified(target))
-    throw new ComposeError('tests on quantified problems run from milestone 7 on');
   const maps: TestEnv['maps'] = {};
-  for (const name of MAP_NAMES) {
-    const sub = red.subs.find((s) => s.name === name);
-    if (sub) maps[name] = sub;
-  }
+  // witness maps need both problems unquantified (lint L11)
+  if (!isQuantified(source) && !isQuantified(target))
+    for (const name of MAP_NAMES) {
+      const sub = red.subs.find((s) => s.name === name);
+      if (sub) maps[name] = sub;
+    }
   return {
     test,
     red,
@@ -422,6 +429,37 @@ export async function runInstance(
     wanted && opts.witnesses > 0
       ? { models: opts.witnesses, project: true, randomise: { seed } }
       : { models: 1 };
+  /** Decides an instance of a quantified problem; false if the row is finished by it. */
+  const quantified = async (
+    problem: Problem,
+    its: string[],
+    what: string,
+    label: string,
+    block: string,
+    set: (a: Answer) => void,
+  ): Promise<boolean> => {
+    const calls: SolverCall[] = [];
+    const q = await decideQuantified(problem, factsPart(its, label, block), ctx.engine, {
+      timeoutMs: opts.timeoutMs,
+      budget: ctx.limits.quantifiedCalls,
+      block: red.name,
+      ...(ctx.signal ? { signal: ctx.signal } : {}),
+      ...(record ? { record: calls } : {}),
+    });
+    record?.push(...calls.map((c) => ({ ...c, label: `${what}: ${c.label}` })));
+    if (q.answer === 'error') {
+      row.failures.push({ kind: 'error', message: `${what}: ${q.message ?? 'error'}` });
+      done();
+      return false;
+    }
+    set(q.answer);
+    if (q.answer === 'unknown') {
+      if (q.reason === 'budget') row.overBudget = true;
+      done('unknown', `deciding ${what}: ${q.message ?? 'no result'}`);
+      return false;
+    }
+    return true;
+  };
   const levels: ('concrete' | 'abstract')[] =
     opts.mode === 'both' ? ['concrete', 'abstract'] : [opts.mode];
   const wantConcrete = levels.includes('concrete') && !env.concreteUnavailable;
@@ -432,17 +470,33 @@ export async function runInstance(
   const forward =
     (wantConcrete && env.maps['forward concrete']) ||
     (wantAbstract && env.maps['forward abstract']);
-  const s = await solve('decide the source instance', sourceProgram, draw(Boolean(forward)));
-  if (s.status === 'error') {
-    row.failures.push({
-      kind: 'error',
-      message: errorText(s, sourceProgram, 'the source instance'),
-    });
-    return done();
+  let sourceWitnesses: string[][] = [];
+  if (isQuantified(source)) {
+    const set = (a: Answer) => void (row.source = a);
+    if (
+      !(await quantified(
+        source,
+        facts,
+        'the source instance',
+        'source instance',
+        env.test.name,
+        set,
+      ))
+    )
+      return row;
+  } else {
+    const s = await solve('decide the source instance', sourceProgram, draw(Boolean(forward)));
+    if (s.status === 'error') {
+      row.failures.push({
+        kind: 'error',
+        message: errorText(s, sourceProgram, 'the source instance'),
+      });
+      return done();
+    }
+    row.source = answerOf(s);
+    if (row.source === 'unknown') return done('unknown', 'deciding the source instance timed out');
+    sourceWitnesses = s.models.map(sortAtoms);
   }
-  row.source = answerOf(s);
-  if (row.source === 'unknown') return done('unknown', 'deciding the source instance timed out');
-  const sourceWitnesses = s.models.map(sortAtoms);
 
   // 2. expand the reduction
   let parts: GroundParts;
@@ -479,7 +533,21 @@ export async function runInstance(
   // 3. decide the target instance
   let targetProgram: AssembledProgram | undefined;
   let targetWitnesses: string[][] = [];
-  if (levels.includes('concrete') && flat) {
+  if (levels.includes('concrete') && flat && isQuantified(target)) {
+    const set = (a: Answer) => void (row.concrete = a);
+    const label = `target instance: the expansion of ${red.name}`;
+    if (
+      !(await quantified(
+        target,
+        flat.facts.map(showTerm),
+        'the target instance',
+        label,
+        red.name,
+        set,
+      ))
+    )
+      return row;
+  } else if (levels.includes('concrete') && flat) {
     targetProgram = assembleDecision(
       target,
       flat.facts.map(showTerm),
@@ -762,7 +830,13 @@ export async function runTest(
     return { ...base, status: 'error', message: env.concreteUnavailable.message };
   if (env.opts.mode === 'both' && env.concreteUnavailable)
     notes.push(`abstract level only: ${env.concreteUnavailable.message}`);
-  if (summary.timeouts) notes.push(`${plural(summary.timeouts, 'instance')} timed out`);
+  const overBudget = ran.filter((r) => r.outcome === 'unknown' && r.overBudget).length;
+  if (summary.timeouts > overBudget)
+    notes.push(`${plural(summary.timeouts - overBudget, 'instance')} timed out`);
+  if (overBudget)
+    notes.push(
+      `${plural(overBudget, 'instance')} undecided: more than ${ctx.limits.quantifiedCalls} solver calls for a quantified decision`,
+    );
   if (trusted.length) notes.push(assumingMessage(trusted, ctx));
   const rowNote = ran.find((r) => r.note && r.outcome !== 'unknown')?.note;
   if (rowNote) notes.push(rowNote);

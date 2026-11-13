@@ -2,9 +2,7 @@
 
 This page is the complete reference of the GadgetLab project language and its checks, written
 for language models and coding agents. It is self-contained: together with a project file it is
-all you need to read, write and check GadgetLab projects. Sections marked "from milestone 7"
-(quantified problems) describe parts of the language that parse and lint today but whose checks
-are not built yet; the checker reports them as `not-checked`.
+all you need to read, write and check GadgetLab projects.
 
 ## 1. Purpose and workflow
 
@@ -158,7 +156,7 @@ What each clingo sub-block sees and must derive:
 | Sub-block | Sees | Derives | Constraint |
 | --- | --- | --- | --- |
 | `encoding`, `fragment` | sort facts, instance facts, `port/1` (gadgets) | witness atoms | no `#show`, `#minimize`, `#maximize`, weak constraints |
-| `exists`, `forall`, `check` | sort facts, instance facts, earlier blocks' atoms | witness atoms | as above; quantified evaluation from milestone 7 |
+| `exists`, `forall`, `check` | sort facts, instance facts, earlier blocks' atoms | witness atoms | as above; decided by the quantified solver (section 6) |
 | `observe` | witness atoms, instance facts, `port/1`, sort facts | `state/2`, `summary/2` | the only place besides `spec` and `combine` to derive them |
 | `facts` | sort facts, gadget parameters as constants | instance facts | ground facts are linted (L05); rules are legal |
 | `assuming` | interface atoms, `port/1`, sort facts | nothing | integrity constraints only |
@@ -261,7 +259,8 @@ A user rule whose head uses a reserved name outside its owning sub-block is lint
 
 The relation program of a gadget is assembled in this order:
 
-1. sort facts of the problem;
+1. sort facts of the problem, and `#defined` lines for its instance predicates (a gadget need
+   not use every one);
 2. the `fragment` sub-block of the problem, or else its `encoding` (for a quantified problem:
    all its blocks, read as existential, the "flattened reading");
 3. the gadget's `facts`;
@@ -283,6 +282,7 @@ The fully assembled program of `or2` from the worked example:
 ```clingo
 % clingo or2.lp -n 0 --project
 color(r). color(g). color(b).
+#defined node/1. #defined edge/2.
 
 1 { col(N,C) : color(C) } 1 :- node(N).
 :- edge(X,Y), col(X,C), col(Y,C).
@@ -316,7 +316,13 @@ that mention witness atoms or instance facts).
 - `sat(L1, …, Ln)` is true iff some answer set satisfies all literals.
 - `forced(L1, …, Ln)` is true iff every answer set satisfies all literals; it is evaluated as
   `!sat(not L1) & … & !sat(not Ln)`.
-- `qsat(…)` uses the quantified reading on a quantified problem (from milestone 7).
+- `qsat(L1, …, Ln)` uses the quantified reading of a problem with quantified blocks: it is true
+  iff the gadget's facts are a yes-instance when the `check` is extended by the `port/1` facts,
+  the observe rules, the `assuming` constraints and "all literals hold". It uses the quantified
+  blocks, never `fragment`. It costs one quantified decision, is answered on concrete gadgets
+  and on the concrete side of a composite only, and equals `sat` on a problem with an
+  `encoding`. Example: `sat(state(a,tt)) & !qsat(state(a,tt))` says that `a` can be true, but
+  not against every choice of the universal blocks.
 - Comparisons compare ground terms in clingo's order: integers < constants < strings < function
   terms (by arity, then name, then arguments).
 - Every formula variable must be bound by an enclosing quantifier and may be bound only once.
@@ -412,7 +418,10 @@ with n the instances decided on both sides. Timed-out instances are counted and 
 message; if no instance is decided the test is `unknown`. With unimplemented stubs, mode `both`
 runs the abstract level only and says so, and the message names the trusted stubs; mode
 `concrete` is then an error. The message also says when no no-instance (or no yes-instance) was
-among the instances. Tests on quantified problems are `not-checked` (milestone 7).
+among the instances. An instance of a quantified problem is decided by the quantified solver,
+on either side; a quantified target is decided in mode `concrete` only (the default then; L11
+otherwise). An instance whose decision needs more solver calls than the limit is undecided,
+like a timeout, and the message counts such instances.
 
 **Witness maps.** Up to four blocks, each with exactly one answer set per input; all see the
 source instance, `place/2` and the sort facts of both problems.
@@ -436,9 +445,24 @@ instance, otherwise "backward map not a solution". Per yes-instance, up to `witn
 witnesses and as many target witnesses are drawn with randomised heuristics (seed: the sample's
 seed, or 0, plus the instance's index). Witness maps need both problems unquantified (L11).
 
-**Quantified problems (from milestone 7).** With blocks Q1 B1, …, Qk Bk and check C, an
-instance is a yes-instance iff Q1 answer set M1 of B1, …, such that C with all Mi has an answer
-set. Gadgets use the flattened reading (every block existential).
+**Quantified problems.** A problem may replace `encoding` by blocks Q1 B1, …, Qk Bk (each
+`exists` or `forall`, in the order written) and a `check` C. An instance I is a yes-instance
+iff: Q1 answer set M1 of B1 with I, Q2 answer set M2 of B2 with I and M1, …, such that C with I
+and M1, …, Mk has an answer set. So `exists` reads "for some answer set", `forall` "for every
+answer set"; a `forall` block without answer sets makes the rest true, an `exists` block
+without answer sets makes it false.
+
+- Each block sees the instance and the atoms of the earlier blocks as facts. A block passes on
+  the atoms of the predicates its own rules define; do not redefine an earlier block's
+  predicate in a later block.
+- Gadgets over a quantified problem use the **flattened reading**: every block is read as
+  existential, so relations, `sat` and `forced` are about the jointly consistent interface
+  states. Only `qsat` uses the quantified reading.
+- Witness maps and abstract test mode are not available (L11). `instance` blocks of a
+  quantified problem are decided with `gadgetlab decide` or in the app; explore mode is not
+  available for them.
+- A native alternative for the second level: write a saturation (disjunctive) encoding in an
+  ordinary `encoding`; then everything works as for any problem.
 
 **Statuses.**
 
@@ -455,7 +479,7 @@ set. Gadgets use the flattened reading (every block existential).
 | ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
-| not checked | `not-checked` | A test that was left out (`--no-tests`), or a check that arrives in a later milestone |
+| not checked | `not-checked` | A test that was left out (`--no-tests`), or an object that has no check |
 <!-- /generated -->
 
 A sweep's status is Refuted if any binding is refuted; else error; else Unknown; Verified only
@@ -477,6 +501,9 @@ the interface atoms. More rows than the table limit, a timeout or cancellation g
 4. On failure, report the falsifying binding of the outermost `forall` variables, every query
    evaluated under it with its value and source (`table` or `solver`), and a witness for each
    true query: the matching interface state, or the solver model's interface and witness atoms.
+
+A `qsat` query is one quantified decision (below), with its own call budget; its solver calls
+also count towards the property limit.
 
 If the relation exceeds the table limit, every query falls back to a solver call. Reaching the
 solver-call limit gives Unknown. A limit never gives Verified.
@@ -527,9 +554,28 @@ until run explicitly.
 | Timeout per solver call inside a test | 10 s | Unknown for that instance; the test option `timeout` overrides it |
 | Rows in a cached relation table | 100,000 rows | a relation is Unknown; property queries fall back to solver calls |
 | Solver calls per property | 5,000 calls | Unknown |
-| Solver calls per quantified decision | 20,000 calls | Unknown (quantified problems: milestone 7) |
+| Solver calls per quantified decision | 20,000 calls | Unknown for that instance or `qsat` query |
 | Facts from alias expansion in a backward map | 200,000 facts | only representative names are supplied, and the map must use `rep/2` |
 <!-- /generated -->
+
+**Quantified decisions.** The quantified solver is a recursive procedure over the blocks:
+
+1. `exists` level: enumerate the block's answer sets under the current context (the instance
+   and the atoms passed on so far); succeed on the first that makes the rest true.
+2. `forall` level: look for an answer set that makes the rest false; succeed if there is none.
+3. After the last block: one call of `check` under the context.
+4. Shortcut: if the last block is `forall` and the check is deterministic, every constraint
+   `:- B.` of the check becomes `gl_viol :- B.`, and one call of the block with the check and
+   `:- not gl_viol.` looks for a counterexample. The check counts as deterministic when it has
+   only facts, constraints and normal rules without recursion through `not`, aggregates or
+   conditional literals: no choice rule, disjunction, weak constraint or directive other than
+   `#const` and `#defined`. Otherwise the solver enumerates.
+5. Results are memoised on the context, projected onto the predicates that later blocks name.
+   Every solver call counts towards the limit "solver calls per quantified decision" (20,000);
+   past it, or on a timeout of one call, the answer is Unknown. A limit never gives an answer.
+
+The cost is one check call per combination of answer sets of the blocks in the worst case, so
+keep the blocks of test instances small (a handful of quantified variables per block).
 
 ## 8. Lint codes
 
@@ -700,6 +746,7 @@ Fix: every port should occur in some fact (warning).
 ```bash
 gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
 gadgetlab export <project.gdg> <name> [--out <dir>]
+gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 gadgetlab --version
 ```
 
@@ -718,6 +765,16 @@ gadgetlab --version
   `-n 1` for queries, plus `-c` constants) and the expected outcome. For a test it writes the
   generator call and the calls of one instance (the first failing one, else the first), with
   the exact model count and, for seeded draws, `--rand-freq=1 --sign-def=rnd --seed=S`.
+
+- `decide` answers, for every `instance` block or for the named ones, whether it is a
+  yes-instance of its problem: one line per instance (`yes-instance`, `no-instance`, `Unknown:
+  …`). Instances of quantified problems go through the quantified solver, and the line gives
+  the number of solver calls and whether the shortcut applied; `--calls <n>` sets the call
+  limit. Where the outermost block decides the answer, its answer set is printed: a winning
+  choice of a leading `exists` block on a yes-instance, or a choice of a leading `forall` block
+  that the rest cannot answer on a no-instance. `--json` prints
+  `{ instances: [{ name, problem, quantified, answer, message?, move?, witness?, solverCalls?,
+  shortcut? }] }`. Exit code 0 iff every instance is decided.
 
 | Exit code | Meaning |
 | --- | --- |
@@ -1576,6 +1633,10 @@ gadgetlab --version
                     "note": {
                       "type": "string"
                     },
+                    "overBudget": {
+                      "type": "boolean",
+                      "description": "Unknown because a quantified decision ran out of solver calls"
+                    },
                     "timeMs": {
                       "type": "number"
                     }
@@ -1628,8 +1689,8 @@ gadgetlab --version
 ### The worked example: 3-SAT to 3-colouring
 
 With the four witness-map blocks. Expected: `palette`, `varg`, `or2` are `ok` (21 rows for
-`or2`); `varg_bool`, `or2_iff`, `or2_spec` are `verified`; the composite, reduction and test are
-`not-checked` until milestones 5 and 6.
+`or2`); `varg_bool`, `or2_iff`, `or2_spec`, `clause3`, `clause3_iff` are `verified`; the reduction is
+`ok` and the test `tested`.
 
 <!-- generated:worked-example -->
 <!-- Generated by `pnpm gen-help` from core. Do not edit. -->
@@ -1777,9 +1838,14 @@ test small on sat3_to_col3 {
 ```
 <!-- /generated -->
 
-### For-all-exists 3-CNF to 2-colouring extension (quantified, milestone 7)
+### For-all-exists 3-CNF to 2-colouring extension (quantified)
 
-```gdg
+Both problems have quantified blocks. The shipped example (`examples/qcnf2_to_colext2.gdg`)
+takes the four gadgets from an included library file, `include "lib/col3_gadgets_colext2.gdg".`
+A gadget belongs to one problem, so the gadgets of the worked example are repeated over
+`colext2`; under the flattened reading they have the same relations.
+
+```gdg check
 gadgetlab 1
 
 problem qcnf2 {                      % for all X there is Y: a 3-CNF formula holds
@@ -1861,10 +1927,22 @@ reduction qcnf2_to_colext2 : qcnf2 -> colext2 {
     out(edge(u0, at(pal,f))). out(edge(u0, at(pal,base))).
   }
 }
+
+test small on qcnf2_to_colext2 {     % the target is quantified: mode concrete by default
+  instances {
+    avar(a(1..2)).  evar(e(1..2)).  clause(c(1..3)).
+    v(X) :- avar(X).  v(X) :- evar(X).
+    1 { lit(C,I,X,S) : v(X), sign(S) } 1 :- clause(C), I = 1..3.
+  }
+  sample 40 seed 2.
+}
+% expect: or2=ok clause3=verified qcnf2_to_colext2=ok small=tested
 ```
 
 The vertex `u0` is adjacent to `f` and `base`, so its colour is the colour of `t`; a universal
-variable is true iff its `pos` vertex has the colour of `u0`.
+variable is true iff its `pos` vertex has the colour of `u0`. Without `u0` the existential
+player chooses which colour means true, and the test reports no-instances mapped to
+yes-instances.
 
 ## 11. Patterns and pitfalls
 
@@ -1891,6 +1969,12 @@ variable is true iff its `pos` vertex has the colour of `u0`.
   no no-instance at all; the message then says "no no-instance among them, so the no direction
   was not exercised". Add small hand-written no-instances with a second test
   (`instances from …`), or write a generator that forces unsatisfiable cores.
+- **Quantified problems.** Put each player's choices in its own block and everything that is
+  determined by them in `check`. Keep the check free of choice rules when the last block is
+  `forall`: then the shortcut decides that level in one call. A check with a choice (as in
+  `qcnf2`, whose existential variables are chosen in the check) is correct too, and costs one
+  call per answer set of the last block. Use `sat` for local lemmas about gadgets and `qsat`
+  only for a lemma about the alternation itself.
 - **Budgets.** Give the target a `fragment` without the budget constraint and a `summary(cost,…)`;
   write the budget with `out(budget(K))` and check it in `accept` over
   `child(I, summary(cost,C))`. An element shared by two children is counted by both summaries:
@@ -1925,8 +2009,11 @@ Common mistakes and their symptoms:
 | A composite's abstract relation is empty | The own facts mention ports whose states `self` cannot define (a missing palette triangle, or a stub port without its kind fact) |
 | Refinement fails on `summary` rows | `combine` and `observe` compute the summary differently |
 | L06 on `parts` at ground time | The `parts` rules have no or several answer sets |
+| `unknown` with "more than … solver calls (the limit for a quantified decision)" | Too many answer sets in the quantified blocks; shrink the instance or make the check deterministic |
+| `qsat` gives an error on a composite or stub | `qsat` needs facts: use mode `concrete` or `both`, or state the lemma on the concrete gadget |
+| A test on a quantified target fails L11 | It says `mode both` or `mode abstract`; remove the option |
 
 ## 12. Version stamp
 
 GadgetLab 0.0.0, project format 1, clingo-wasm 0.6.0 bundling clingo 5.8.1. This reference
-describes the build of milestone 6.
+describes the build of milestone 7.

@@ -174,6 +174,16 @@ export function overlays(s: Shown): { source: string[]; target: string[]; what: 
     };
   if (f?.derived && f.kind === 'backward-not-solution')
     return { source: f.derived, target: [], what: 'the source witness the backward map derived' };
+  // quantified problems: at most the outermost block's deciding move on each side
+  if (r.source.witnessNote || r.target.witnessNote) {
+    const side = (name: string, x: { witness?: string[]; witnessNote?: string }) =>
+      x.witnessNote ? [`${name}: ${x.witnessNote.replace(/`/g, '')}`] : [];
+    return {
+      source: r.source.witnessNote ? (r.source.witness ?? []) : [],
+      target: r.target.witnessNote ? (r.target.witness ?? []) : [],
+      what: [...side('source', r.source), ...side('target', r.target)].join('; '),
+    };
+  }
   if (r.source.answer === 'yes' && r.target.answer === 'yes')
     return {
       source: r.source.witness ?? [],

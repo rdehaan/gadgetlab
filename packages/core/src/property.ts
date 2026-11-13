@@ -9,11 +9,23 @@
 //    variables, the truth value of each query under it, and a witness for
 //    each true query.
 //
+// `qsat(L1, …, Ln)` uses the quantified reading of a problem with quantified
+// blocks (spec §7): the gadget's facts are decided by the quantified solver,
+// with the observe rules, the `assuming` constraints and the literals added
+// to the check. On a problem without quantified blocks it is `sat`.
+//
 // `forced(L1, …, Ln)` is the conjunction of `!sat(not Li)`. Limits: the
 // solver-call budget per property gives Unknown; hitting the table-row limit
 // makes every query fall back to a solver call. A limit never gives Verified.
 import type { AspEngine } from '@gadgetlab/engine/api';
-import { assembleQuery, mapDiagnostics, type AssembledProgram } from './assemble';
+import {
+  assembleQuery,
+  mapDiagnostics,
+  quantifiedParts,
+  queryLines,
+  type AssembledProgram,
+  type ProgramPart,
+} from './assemble';
 import { gadgetSides, type Side, type SideName } from './compose';
 import {
   compare,
@@ -30,6 +42,7 @@ import {
 import { DEFAULT_LIMITS, type Limits } from './limits';
 import {
   getBlock,
+  isQuantified,
   type Problem,
   type Project,
   type ProjectDiagnostic,
@@ -37,6 +50,7 @@ import {
 } from './model';
 import { assumingMessage, trustedStubs } from './implement';
 import { ComposeError, composeContext, type ComposeContext } from './parts';
+import { decideQuantified } from './quantified';
 import { canonicalRows, relationCall, RelationCache, type SolverCall } from './relation';
 import { combineStatuses } from './status';
 import { showTerm, type Term } from './term';
@@ -107,7 +121,6 @@ export interface PropertyOptions {
 }
 
 class LimitError extends Error {}
-class NotYetError extends Error {}
 /** A query that is not interface-only, on a side that has only a relation table (spec §4). */
 class InterfaceOnlyError extends EvalError {}
 
@@ -304,7 +317,6 @@ async function evaluateBinding(
     return result('refuted', undefined, cex);
   } catch (e) {
     if (e instanceof LimitError) return result('unknown', e.message);
-    if (e instanceof NotYetError) return result('not-checked', e.message);
     if (e instanceof InterfaceOnlyError) return result('error', e.message, undefined, true);
     if (e instanceof EvalError) return result('error', e.message);
     throw e;
@@ -338,6 +350,8 @@ class Evaluator {
   lookups = 0;
   solverCalls = 0;
   private readonly memo = new Map<string, Outcome>();
+  /** The side's program split for the quantified reading, once a `qsat` needs it. */
+  private quantified: { instance: ProgramPart; check: ProgramPart } | undefined;
   /** While building a counterexample: evaluate both sides of connectives, and record queries. */
   private recording: QueryRecord[] | undefined;
 
@@ -404,10 +418,14 @@ class Evaluator {
       case 'cmp':
         return compare(f.op, evalTerm(f.l, this.env(env)), evalTerm(f.r, this.env(env)));
       case 'query': {
-        if (f.kind === 'qsat') throw new NotYetError('`qsat` is evaluated from milestone 7');
         const lits = f.literals.map((l) => this.ground(l, env));
         const display = `${f.kind}(${lits.map((l) => l.text).join(', ')})`;
-        const o = f.kind === 'sat' ? await this.sat(lits) : await this.forced(lits, display);
+        const o =
+          f.kind === 'forced'
+            ? await this.forced(lits, display)
+            : f.kind === 'qsat' && isQuantified(this.problem)
+              ? await this.qsat(lits, display)
+              : await this.sat(lits);
         if (this.recording && !this.recording.some((r) => r.query === display)) {
           if (this.recording.length < MAX_RECORDS)
             this.recording.push({
@@ -457,6 +475,58 @@ class Evaluator {
       o = { value: row !== undefined, via: 'table', ...(row ? { witness: row.atoms } : {}) };
     } else o = await this.solve(lits);
     this.memo.set(key, o);
+    return o;
+  }
+
+  /** The quantified reading (spec §7): one quantified decision, within its own call budget. */
+  private async qsat(lits: GLit[], display: string): Promise<Outcome> {
+    const hit = this.memo.get(display);
+    if (hit) return hit;
+    this.queries++;
+    if (this.tableOnly) {
+      const where = this.tableOnly === 'abstract' ? 'the abstract side of a composite' : 'a stub';
+      throw new InterfaceOnlyError(
+        `\`qsat\` needs the facts of the gadget and cannot be answered on ${where}`,
+      );
+    }
+    if (this.solverCalls >= this.limits.propertyCalls)
+      throw new LimitError(
+        `more than ${this.limits.propertyCalls} solver calls (the property limit)`,
+      );
+    const parts = (this.quantified ??= quantifiedParts(this.base, this.problem));
+    const query = queryLines(lits.map((l) => ({ text: l.text })));
+    const check: ProgramPart = {
+      lines: [...parts.check.lines, ...query],
+      origins: [
+        ...parts.check.origins,
+        ...query.map(() => ({
+          kind: 'generated' as const,
+          label: `query ${display}`,
+          block: this.block,
+        })),
+      ],
+    };
+    const record: SolverCall[] = [];
+    const r = await decideQuantified(this.problem, parts.instance, this.engine, {
+      check,
+      consts: this.base.consts,
+      timeoutMs: this.limits.explicitTimeoutMs,
+      budget: this.limits.quantifiedCalls,
+      block: this.block,
+      record,
+      ...(this.signal ? { signal: this.signal } : {}),
+    });
+    this.solverCalls += r.stats.calls;
+    this.calls.push(...record.map((c) => ({ ...c, label: `${display}: ${c.label}` })));
+    this.diagnostics.push(...r.diagnostics);
+    if (r.answer === 'error') throw new EvalError(`${display}: ${r.message ?? 'error'}`);
+    if (r.answer === 'unknown') throw new LimitError(`${display}: ${r.message ?? 'no result'}`);
+    const o: Outcome = {
+      value: r.answer === 'yes',
+      via: 'solver',
+      ...(r.answer === 'yes' && r.move ? { witness: r.move.atoms } : {}),
+    };
+    this.memo.set(display, o);
     return o;
   }
 

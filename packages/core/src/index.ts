@@ -29,6 +29,7 @@ export * from './view';
 export * from './ground';
 export * from './scene';
 export * from './edits';
+export * from './quantified';
 export * from './witness';
 export * from './parts';
 export * from './flatten';

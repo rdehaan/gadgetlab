@@ -1,0 +1,112 @@
+gadgetlab 1
+
+% Hand-checked instances of the quantified problem qdnf2 of spec §7:
+% there is an assignment to the evar variables such that, for every
+% assignment to the avar variables, some term has all its literals true.
+% Each instance says in a comment why its answer is what it is; the answers
+% are repeated in packages/core/test/quantified.test.ts.
+
+problem qdnf2 {
+  sorts    { sign = {pos, neg}. }
+  instance { evar(elem). avar(elem). term(elem). lit(elem, int, elem, sign). }
+  witness  { true(elem). }
+  exists   { { true(X) } :- evar(X). }
+  forall   { { true(X) } :- avar(X). }
+  check    {
+    off(T) :- lit(T,_,X,pos), not true(X).
+    off(T) :- lit(T,_,X,neg), true(X).
+    holds  :- term(T), not off(T).
+    :- not holds.
+  }
+}
+
+% no: a formula without terms is false
+instance empty : qdnf2 {
+  facts { evar(x). avar(y). }
+}
+
+% yes: a term without literals is true
+instance empty_term : qdnf2 {
+  facts { avar(y). term(t1). }
+}
+
+% yes: x := true satisfies the only term
+instance one_e : qdnf2 {
+  facts { evar(x). term(t1). lit(t1,1,x,pos). }
+}
+
+% no: the universal player sets y := false
+instance one_a : qdnf2 {
+  facts { avar(y). term(t1). lit(t1,1,y,pos). }
+}
+
+% yes: y or not y
+instance taut_a : qdnf2 {
+  facts { avar(y). term(t1). lit(t1,1,y,pos). term(t2). lit(t2,1,y,neg). }
+}
+
+% no: x and not x is the only term
+instance contradiction : qdnf2 {
+  facts { evar(x). term(t1). lit(t1,1,x,pos). lit(t1,2,x,neg). }
+}
+
+% no: (x and y) or (not x and not y). x is chosen before y, and y := not x
+% falsifies both terms. (With the quantifiers swapped it would be yes.)
+instance order_matters : qdnf2 {
+  facts {
+    evar(x). avar(y).
+    term(t1). lit(t1,1,x,pos). lit(t1,2,y,pos).
+    term(t2). lit(t2,1,x,neg). lit(t2,2,y,neg).
+  }
+}
+
+% yes: (x and y) or (x and not y), with x := true
+instance e_covers : qdnf2 {
+  facts {
+    evar(x). avar(y).
+    term(t1). lit(t1,1,x,pos). lit(t1,2,y,pos).
+    term(t2). lit(t2,1,x,pos). lit(t2,2,y,neg).
+  }
+}
+
+% yes, and only with x := true: (y1 and y2) or (not y1 and x) or (not y2 and x).
+% With x false, y1 := false falsifies every term.
+instance needs_x : qdnf2 {
+  facts {
+    evar(x). avar(y1). avar(y2).
+    term(t1). lit(t1,1,y1,pos). lit(t1,2,y2,pos).
+    term(t2). lit(t2,1,y1,neg). lit(t2,2,x,pos).
+    term(t3). lit(t3,1,y2,neg). lit(t3,2,x,pos).
+  }
+}
+
+% no: (y1 and y2) or (not y1 and not y2), with y1 := true and y2 := false
+instance two_a : qdnf2 {
+  facts {
+    avar(y1). avar(y2).
+    term(t1). lit(t1,1,y1,pos). lit(t1,2,y2,pos).
+    term(t2). lit(t2,1,y1,neg). lit(t2,2,y2,neg).
+  }
+}
+
+% yes, and only with x1 = x2 = true: (x1 and y) or (x2 and not y) or
+% (not x1 and not x2 and y). Then y true gives t1 and y false gives t2.
+% With x1 false, y := true leaves only t3, which needs x2 false; and then
+% y := false falsifies every term. With x2 false, y := false does.
+instance two_e : qdnf2 {
+  facts {
+    evar(x1). evar(x2). avar(y).
+    term(t1). lit(t1,1,x1,pos). lit(t1,2,y,pos).
+    term(t2). lit(t2,1,x2,pos). lit(t2,2,y,neg).
+    term(t3). lit(t3,1,x1,neg). lit(t3,2,x2,neg). lit(t3,3,y,pos).
+  }
+}
+
+% no: (x and y) or (not x and y). Whatever x is, y := false falsifies both.
+instance a_blocks : qdnf2 {
+  facts {
+    evar(x). avar(y).
+    term(t1). lit(t1,1,x,pos). lit(t1,2,y,pos).
+    term(t2). lit(t2,1,x,neg). lit(t2,2,y,pos).
+  }
+}

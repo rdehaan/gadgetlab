@@ -90,6 +90,10 @@ added. Abstract mode works with stubs, so a design can be tested before any gadg
 In mode **both**, a disagreement between the two is its own kind of failure. It means the
 contract-level argument is wrong, even if the reduction happens to be right.
 
+If a problem has quantified blocks, its instances are decided by the quantified solver in
+steps 1 and 3. A quantified target is decided in mode `concrete` only, which is then the
+default, and witness maps are not available. See [Quantified problems](quantified.md).
+
 ## Global constraints: `accept`
 
 A budget or a capacity is checked on the whole instance, not inside one gadget. Give the target
@@ -205,6 +209,7 @@ and its image on the right, both read-only.
 gadgetlab check project.gdg --only small     # run one test
 gadgetlab check project.gdg --no-tests       # everything but the tests
 gadgetlab export project.gdg small           # the generator call, and the calls of one instance
+gadgetlab decide project.gdg                 # is each instance block a yes-instance?
 ```
 
 Next: [Writing witness maps](witness-maps.md).

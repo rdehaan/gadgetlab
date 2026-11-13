@@ -3,6 +3,7 @@
 ```bash
 gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
 gadgetlab export <project.gdg> <name> [--out <dir>]
+gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 gadgetlab --version
 ```
 
@@ -147,7 +148,7 @@ An abridged example:
 | ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
-| not checked | `not-checked` | A test that was left out (`--no-tests`), or a check that arrives in a later milestone |
+| not checked | `not-checked` | A test that was left out (`--no-tests`), or an object that has no check |
 <!-- /generated -->
 
 ### Schema
@@ -1003,6 +1004,10 @@ The full schema of the output, as JSON Schema:
                     "note": {
                       "type": "string"
                     },
+                    "overBudget": {
+                      "type": "boolean",
+                      "description": "Unknown because a quantified decision ran out of solver calls"
+                    },
                     "timeMs": {
                       "type": "number"
                     }
@@ -1073,3 +1078,28 @@ SATISFIABLE or UNSATISFIABLE, because the first model found may differ between c
 
 In the workbench, **Show program** in the results panel shows the same files and command lines,
 and exports them.
+
+For an instance of a quantified problem in a test, and for a `qsat` query, the export holds the
+calls of the quantified solver in the order it made them, at most 200 per decision.
+
+## Deciding instances
+
+`gadgetlab decide` answers, for every `instance` block of the project or for the named ones,
+whether it is a yes-instance of its problem.
+
+```text
+instance needs_x : qdnf2: yes-instance (quantified solver, 3 solver calls, shortcut)
+  a winning choice of the first `exists` block: true(x)
+instance two_a : qdnf2: no-instance (quantified solver, 2 solver calls, shortcut)
+```
+
+An instance of a problem with an `encoding` takes one solver call, and one solution is printed.
+An instance of a quantified problem goes through the quantified solver; see
+[Quantified problems](quantified.md) for what the second line shows.
+
+| Option | Effect |
+| --- | --- |
+| `--json` | Print `{ "instances": [ { "name", "problem", "quantified", "answer", … } ] }` |
+| `--calls <n>` | The limit on solver calls per quantified decision (default 20,000) |
+
+The exit code is 0 if every instance is decided, and 1 if an answer is Unknown or an error.

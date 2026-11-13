@@ -35,6 +35,7 @@ pnpm build            # typecheck + production build into packages/ui/dist
 pnpm e2e              # build + Playwright browser tests
 pnpm serve            # build + serve at http://localhost:4173
 pnpm cli check examples/<name>.gdg          # add --no-tests to leave the tests out
+pnpm cli decide <file>.gdg                  # is each instance block a yes-instance?
 pnpm gen-help        # rewrite the generated sections of help/*.md from core
 pnpm --filter @gadgetlab/engine bench   # solver overhead in Node
 ```
@@ -65,6 +66,11 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   pipeline, summaries), `witnessmap.ts` (the four map checks), `reductionView.ts` (data of the
   reduction viewer). They reuse `parts.ts`, `flatten.ts` and `abstract.ts` through a host
   descriptor, so a reduction is flattened and joined exactly as a composite is.
+- Quantified problems (spec §7) live in core's `quantified.ts`: `decideQuantified` is the nested
+  solver with the shortcut, the memo and the call budget (`limits.quantifiedCalls`).
+  `decideInstance` (`witness.ts`), the test pipeline and `qsat` in `property.ts` all go through
+  it. Gadgets over a quantified problem use the flattened reading (`fragmentSubs`).
+- `examples/lib/` holds library files that examples include; they are not examples themselves.
 - A test fans out over the engine pool and streams rows through the scheduler
   (`ObjectState.progress`). Tests never run automatically. The example's test takes about a
   minute: pass `{ tests: false }` to `checkProject` (CLI: `--no-tests`) in checks that are not

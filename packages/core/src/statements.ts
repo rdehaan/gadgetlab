@@ -205,3 +205,55 @@ function readAtom(text: string, masked: string, s: number, e: number): HeadAtom 
   const firstArg = text.slice(args[0]![0], args[0]![1]).trim();
   return { name, arity: args.length, start, firstArg };
 }
+
+const BODY_PREDICATE = /(?<![A-Za-z0-9_'@#])_*[a-z][A-Za-z0-9_']*/g;
+
+/**
+ * True if a program is certainly deterministic: given its input facts it has
+ * at most one answer set, and exactly one once its integrity constraints are
+ * removed (spec §7, the shortcut). The test is conservative. It accepts
+ * facts, integrity constraints and normal rules without recursion through
+ * negation, aggregates or conditional literals; it rejects choice rules,
+ * disjunction, heads it cannot read, weak constraints and every directive
+ * but `#const` and `#defined`.
+ */
+export function isDeterministic(statements: Statement[], masked: string): boolean {
+  const edges: { head: string; body: string; negative: boolean }[] = [];
+  for (const st of statements) {
+    if (st.kind === 'directive') {
+      if (st.directive !== 'const' && st.directive !== 'defined') return false;
+      continue;
+    }
+    if (st.kind === 'weak' || st.choice || st.disjunction) return false;
+    if (st.kind !== 'rule') continue;
+    const m = masked.slice(st.start, st.start + st.text.length);
+    const { ifs } = topLevelOps(m);
+    const head = ifs < 0 ? m : m.slice(0, ifs);
+    // an aggregate or a conditional literal in the head, or a head that was not read
+    if (st.head.length === 0 || /[#:{]/.test(head)) return false;
+    const body = ifs < 0 ? '' : m.slice(ifs + 2);
+    const negative = /\bnot\b|[#{:]/.test(body);
+    for (const p of body.match(BODY_PREDICATE) ?? []) {
+      if (p === 'not') continue;
+      for (const h of st.head) edges.push({ head: h.name, body: p, negative });
+    }
+  }
+  const next = new Map<string, Set<string>>();
+  for (const e of edges) {
+    if (!next.has(e.head)) next.set(e.head, new Set());
+    next.get(e.head)!.add(e.body);
+  }
+  const reaches = (from: string, to: string): boolean => {
+    const seen = new Set<string>();
+    const todo = [from];
+    while (todo.length) {
+      const x = todo.pop()!;
+      if (x === to) return true;
+      if (seen.has(x)) continue;
+      seen.add(x);
+      todo.push(...(next.get(x) ?? []));
+    }
+    return false;
+  };
+  return !edges.some((e) => e.negative && reaches(e.body, e.head));
+}

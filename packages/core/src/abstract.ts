@@ -13,6 +13,7 @@
 // flattened structure. Stubs contribute no kind facts.
 import {
   defaultObserveRules,
+  declareInstance,
   fragmentSubs,
   INTERFACE_SHOW,
   ProgramBuilder,
@@ -165,6 +166,7 @@ export async function selfChildOf(
   }
   const b = new ProgramBuilder();
   b.generated(`sort facts of ${problem.name}`, sortFacts(problem), problem.name);
+  declareInstance(b, problem);
   for (const sub of fragmentSubs(problem)) b.sub(problem, sub);
   b.generated(
     `own facts of ${g.name} (the \`self\` child)`,

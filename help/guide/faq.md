@@ -35,5 +35,12 @@ check as standalone `.lp` files for native clingo. See [Command line](cli.md).
 No: the browser build of clingo has Lua only.
 
 **Why does an include not load?**
-The app resolves `https` includes. Relative includes work in the command-line checker; in the
-app they need an opened folder, which arrives in milestone 8.
+The app resolves `https` includes, and the library files that its own examples include.
+Other relative includes work in the command-line checker; in the app they need an opened
+folder, which arrives in milestone 8.
+
+**Why is a test or a `qsat` query Unknown with "more than 20,000 solver calls"?**
+An instance of a quantified problem is decided by nested solving, and one decision may use at
+most that many solver calls. Make the instances smaller, write the check without choice rules
+so that the shortcut applies, or raise the limit in Settings. See
+[Quantified problems](quantified.md).

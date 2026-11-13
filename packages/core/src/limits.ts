@@ -53,7 +53,7 @@ export const LIMIT_DOCS: Record<keyof Limits, { label: string; unit: string; onR
   quantifiedCalls: {
     label: 'Solver calls per quantified decision',
     unit: 'calls',
-    onReach: 'Unknown (quantified problems: milestone 7)',
+    onReach: 'Unknown for that instance or `qsat` query',
   },
   aliasFacts: {
     label: 'Facts from alias expansion in a backward map',

@@ -36,18 +36,9 @@ import {
   showStart,
   useWb,
 } from './store';
+import { EXAMPLES } from './examples';
 
-const exampleFiles = import.meta.glob('../../../../examples/*.gdg', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>;
-
-export const EXAMPLES = Object.entries(exampleFiles).map(([path, text]) => {
-  const file = path.replace(/^.*\//, '');
-  const first = /^%\s*(.+)$/m.exec(text)?.[1];
-  return { file, text, title: first ?? file };
-});
+export { EXAMPLES };
 
 export function Workbench() {
   const screen = useWb((s) => s.screen);

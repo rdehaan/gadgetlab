@@ -23,6 +23,7 @@ import {
 import type { AspEngine } from '@gadgetlab/engine';
 import { getPool } from '../engine';
 import { setFragmentKey } from '../fragment';
+import { LIBRARY } from './examples';
 import {
   getHandle,
   getLastProjectId,
@@ -220,12 +221,18 @@ async function fetchInclude(url: string): Promise<string> {
   return p;
 }
 
-/** Parses the root text; https includes are fetched, relative ones cannot be resolved yet. */
+/**
+ * Parses the root text. https includes are fetched, and a relative include
+ * of a library file bundled with the examples is taken from the bundle; other
+ * relative includes cannot be resolved yet.
+ */
 export async function parseText(text: string, fileName: string): Promise<Project> {
   if (!/^\s*include\b/m.test(text)) return parseProject(text, fileName);
   return loadProject(fileName, async (path) => {
     if (path === fileName) return text;
     if (/^https:\/\//i.test(path)) return fetchInclude(path);
+    const bundled = LIBRARY.get(path.replace(/^\.\//, ''));
+    if (bundled !== undefined) return bundled;
     throw new Error(
       'a relative include cannot be resolved here: the app has no folder to resolve it against',
     );

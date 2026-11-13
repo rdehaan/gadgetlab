@@ -44,7 +44,7 @@ term     = ground term pattern, with variables and integer + - * ;
 | --- | --- |
 | `sat(L1, …, Ln)` | some solution of the gadget satisfies every literal |
 | `forced(L1, …, Ln)` | every solution satisfies every literal; evaluated as `!sat(not L1) & … & !sat(not Ln)` |
-| `qsat(…)` | the quantified reading, for problems with quantified blocks (checked from milestone 7) |
+| `qsat(L1, …, Ln)` | the gadget's facts are a yes-instance under the quantified reading, with the literals required in the `check`; see [Quantified problems](quantified.md). On a problem with an `encoding` it is `sat` |
 
 `sat()` with no literals asks whether the gadget has any solution. Literals may mention interface
 atoms (`state/2`, `summary/2`), witness atoms, instance facts, comparisons and aggregates.
@@ -120,6 +120,7 @@ the parameter defaults are used.
    `gl_q :- L1, …, Ln.` and `:- not gl_q.`
 3. Quantifiers are expanded by the checker with short-circuiting, and queries are memoised by
    their ground text.
+   A `qsat` query is one decision of the quantified solver, with its own limit on solver calls.
 4. On failure, the report gives the falsifying binding of the outermost `forall` variables, every
    query evaluated under it with its truth value, and a witness for each true query.
 
@@ -132,7 +133,7 @@ the parameter defaults are used.
 | Timeout per solver call inside a test | 10 s | Unknown for that instance; the test option `timeout` overrides it |
 | Rows in a cached relation table | 100,000 rows | a relation is Unknown; property queries fall back to solver calls |
 | Solver calls per property | 5,000 calls | Unknown |
-| Solver calls per quantified decision | 20,000 calls | Unknown (quantified problems: milestone 7) |
+| Solver calls per quantified decision | 20,000 calls | Unknown for that instance or `qsat` query |
 | Facts from alias expansion in a backward map | 200,000 facts | only representative names are supplied, and the map must use `rep/2` |
 <!-- /generated -->
 
@@ -197,7 +198,7 @@ the stub instead (see [Composites and stubs](#composites-and-stubs)).
 | ok | `ok` | A relation was computed: a gadget’s, a stub’s, or a composite’s that is not refined (mode abstract or concrete, or unimplemented stubs); also the exact contract that defines a stub |
 | error | `error` | Clingo or the evaluator reported an error |
 | blocked | `blocked` | Not run, because of errors in the object or in what it depends on |
-| not checked | `not-checked` | A test that was left out (`--no-tests`), or a check that arrives in a later milestone |
+| not checked | `not-checked` | A test that was left out (`--no-tests`), or an object that has no check |
 <!-- /generated -->
 
 Every result carries a fingerprint: a SHA-256 hash of the assembled programs, constants, solve

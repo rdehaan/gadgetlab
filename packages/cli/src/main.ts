@@ -1,13 +1,19 @@
 // The GadgetLab command-line checker (spec §9):
 //   gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
 //   gadgetlab export <project.gdg> <name> [--out <dir>]
+//   gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 // Exit codes: 0 when every check passes, 1 on any error, Unknown or Refuted
-// result, 2 on a usage error or an unreadable project file.
+// result, 2 on a usage error or an unreadable project file. `decide` exits
+// with 0 when every instance is decided, yes or no.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   checkProject,
+  decideInstance,
   exportCheck,
+  isQuantified,
+  lint,
+  moveCaption,
   FORMAT_VERSION,
   loadProject,
   relationTable,
@@ -16,6 +22,8 @@ import {
   statusText,
   VERSION,
   type CheckReport,
+  type Instance,
+  type InstanceDecision,
   type ObjectReport,
   type Project,
   type ProjectDiagnostic,
@@ -25,6 +33,7 @@ import { createNodePool } from '@gadgetlab/engine/node';
 
 const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
        gadgetlab export <project.gdg> <name> [--out <dir>]
+       gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
        gadgetlab --version`;
 
 /** Reads local files from disk and https URLs over the network. */
@@ -166,10 +175,12 @@ function formatTest(o: ObjectReport): string[] {
     `test ${o.name}: ${statusText(o.status, s.decided)}${o.message ? ` (${o.message})` : ''}`,
   ];
   if (s.instances === 0) return [...out, ''];
+  const overBudget = t.rows.filter((r) => r.overBudget).length;
   out.push(
     `  instances: ${s.instances}${s.complete ? ' (all there are)' : ''}; source ${s.source.yes} yes, ${s.source.no} no; ` +
       `target ${s.target.yes} yes, ${s.target.no} no (${s.levels.join(' and ')}); ` +
-      `${s.failures} failing, ${s.timeouts} timed out${s.errors ? `, ${s.errors} with errors` : ''}`,
+      `${s.failures} failing, ${s.timeouts - overBudget} timed out` +
+      `${overBudget ? `, ${overBudget} over the limit on solver calls` : ''}${s.errors ? `, ${s.errors} with errors` : ''}`,
   );
   const maps = Object.entries(s.maps);
   if (maps.length)
@@ -420,6 +431,119 @@ async function exportCommand(args: string[]): Promise<number> {
   }
 }
 
+/**
+ * Decides `instance` blocks: is each a yes-instance of its problem? Instances
+ * of quantified problems are decided by the quantified solver (spec §7).
+ */
+async function decide(args: string[]): Promise<number> {
+  const positional: string[] = [];
+  let json = false;
+  let calls: number | undefined;
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k]!;
+    if (a === '--json') json = true;
+    else if (a === '--calls') {
+      calls = Number(args[++k]);
+      if (!Number.isInteger(calls) || calls < 0) {
+        console.error('gadgetlab decide: --calls needs a number of solver calls');
+        return 2;
+      }
+    } else if (a.startsWith('-')) {
+      console.error(`gadgetlab decide: unknown option ${a}\n${USAGE}`);
+      return 2;
+    } else positional.push(a);
+  }
+  const [file, ...names] = positional;
+  if (file === undefined) {
+    console.error(USAGE);
+    return 2;
+  }
+  let project: Project;
+  try {
+    project = await loadProject(file, load);
+  } catch (e) {
+    console.error(`gadgetlab decide: cannot read ${file}: ${(e as Error).message}`);
+    return 2;
+  }
+  const all = project.blocks.filter((b): b is Instance => b.kind === 'instance');
+  const chosen: Instance[] = [];
+  for (const n of names) {
+    const b = all.find((i) => i.name === n);
+    if (!b) {
+      console.error(`gadgetlab decide: no instance named \`${n}\` in ${file}`);
+      return 2;
+    }
+    chosen.push(b);
+  }
+  const instances = names.length ? chosen : all;
+  const errors = [...project.diagnostics, ...lint(project)].filter((d) => d.severity === 'error');
+  if (errors.length) {
+    for (const d of errors) console.error(formatDiagnostic(d));
+    console.error(`gadgetlab decide: fix the errors in ${file} first`);
+    return 1;
+  }
+  const engine = createNodePool();
+  try {
+    const results: { instance: Instance; quantified: boolean; d: InstanceDecision }[] = [];
+    for (const instance of instances) {
+      const problem = project.byName.get(instance.problem.name);
+      const d = await decideInstance(project, instance, engine, {
+        ...(calls !== undefined ? { limits: { quantifiedCalls: calls } } : {}),
+      });
+      results.push({
+        instance,
+        quantified: problem?.kind === 'problem' && isQuantified(problem),
+        d,
+      });
+    }
+    if (json) {
+      console.log(
+        JSON.stringify(
+          {
+            tool: { name: 'gadgetlab', version: VERSION },
+            file,
+            instances: results.map(({ instance, quantified, d }) => ({
+              name: instance.name,
+              problem: instance.problem.name,
+              quantified,
+              answer: d.answer,
+              ...(d.message ? { message: d.message } : {}),
+              ...(d.move ? { move: d.move } : {}),
+              ...(d.witness ? { witness: d.witness } : {}),
+              ...(d.stats ? { solverCalls: d.stats.calls, shortcut: d.stats.shortcut } : {}),
+            })),
+          },
+          null,
+          2,
+        ),
+      );
+    } else {
+      for (const { instance, d } of results) {
+        const how = d.stats
+          ? ` (quantified solver, ${plural(d.stats.calls, 'solver call')}${d.stats.shortcut ? ', shortcut' : ''})`
+          : '';
+        const answer =
+          d.answer === 'yes' || d.answer === 'no'
+            ? `${d.answer}-instance`
+            : d.answer === 'unknown'
+              ? `Unknown: ${d.message ?? 'no result'}`
+              : `Error: ${d.message ?? 'error'}`;
+        console.log(`instance ${instance.name} : ${instance.problem.name}: ${answer}${how}`);
+        if (d.move && (d.answer === 'yes' || d.answer === 'no'))
+          console.log(
+            `  ${moveCaption(d.move, d.answer)}: ${d.move.atoms.join(' ') || '(no atoms)'}`,
+          );
+        if (d.witness) console.log(`  a solution: ${d.witness.join(' ') || '(no atoms)'}`);
+        for (const x of d.diagnostics) console.log(`  ${formatDiagnostic(x)}`);
+      }
+      if (instances.length === 0) console.log(`${file}: no instance blocks`);
+    }
+    return results.every((r) => r.d.answer === 'yes' || r.d.answer === 'no') ? 0 : 1;
+  } finally {
+    await engine.dispose();
+  }
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === '--version' || command === '-v') {
@@ -430,6 +554,7 @@ export async function main(argv: string[]): Promise<number> {
   }
   if (command === 'check') return check(rest);
   if (command === 'export') return exportCommand(rest);
+  if (command === 'decide') return decide(rest);
   console.error(USAGE);
   return command === undefined || command === '--help' || command === '-h' ? 0 : 2;
 }

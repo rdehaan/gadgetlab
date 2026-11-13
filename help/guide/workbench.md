@@ -23,6 +23,10 @@ A concrete gadget or an instance opens with its canvas above the text; drag the 
 them to resize. The canvas draws the facts and edits the text for you, and **Facts** switches to
 a table of the same facts. See [Drawing a gadget](canvas.md).
 
+An instance of a problem with quantified blocks has no single solution to browse. **Solve**
+shows the answer of the quantified solver and paints, where there is one, the choice of the
+first block that decided it. See [Quantified problems](quantified.md).
+
 A composite opens with its boxes: child instances, their pins, glue and exposures. **Flattened**
 shows the flattened structure instead. A stub shows its ports. See
 [Composing gadgets and using stubs](compose.md).
@@ -95,7 +99,7 @@ realisable*. **Paint** and ◉ show a witness on the canvas.
 | Timeout per solver call inside a test | 10 s | Unknown for that instance; the test option `timeout` overrides it |
 | Rows in a cached relation table | 100,000 rows | a relation is Unknown; property queries fall back to solver calls |
 | Solver calls per property | 5,000 calls | Unknown |
-| Solver calls per quantified decision | 20,000 calls | Unknown (quantified problems: milestone 7) |
+| Solver calls per quantified decision | 20,000 calls | Unknown for that instance or `qsat` query |
 | Facts from alias expansion in a backward map | 200,000 facts | only representative names are supplied, and the map must use `rep/2` |
 <!-- /generated -->
 

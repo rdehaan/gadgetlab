@@ -66,6 +66,18 @@ signature     = { name "(" sort { "," sort } ")" "." } ;   (* sort: elem | int |
 params-body   = { name "=" int "." } ;
 ports-body    = { term "." } ;                             (* ground terms, no strings *)
 table-body    = { ( atom { atom } | "empty" ) "." } ;      (* ground state/2 and summary/2 atoms *)
+view-body     = { viewline "." } ;
+viewline      = "vertex" vatom [ "shape" shape ]
+              | "link" vatom [ "undirected" | "directed" | "from" Var "to" Var ] [ "label" label ]
+              | "attr" vatom [ "label" label ]
+              | "paint" vatom ( "fill" Var [ "palette" "{" { term ":" colour "." } "}" ]
+                              | "ring" | "bold" ) ;
+vatom         = name "(" Var { "," Var } ")" ;             (* a predicate of the signature *)
+label         = "(" Var { "," Var } ")" | ( string | Var ) { string | Var } ;
+shape         = "circle" | "square" | "diamond" | "triangle" | "hexagon" ;
+colour        = "red" | "green" | "blue" | "yellow" | "orange" | "purple" | "pink" | "cyan"
+              | "teal" | "brown" | "grey" | "black" | "white" | /#[0-9a-f]{3}/ | /#[0-9a-f]{6}/ ;
+layout-body   = { "pos" "(" term "," int "," int ")" "." } ;
 ```
 
 ### Formulas
@@ -157,6 +169,50 @@ What each clingo sub-block sees and must derive:
 | `backward abstract` | source instance, `place/2`, `st/2` | source witness atoms | as above |
 | `instances` | sort facts of the source problem | source instance facts | one source instance per answer set |
 | `layout` | nothing | `pos/3` | never affects semantics |
+
+### Drawing: `view` and `layout`
+
+`view` and `layout` never affect a check; an agent can leave both out. The app's canvas draws
+the ground facts of a concrete gadget or an instance, and writes its edits back as text, only
+to `facts`, `ports` and `layout`.
+
+- **`view`** (in a problem) says how predicates are drawn. A `vertex` or `attr` predicate has
+  exactly one `elem` argument. A `link` joins two `elem` arguments (`from X to Y` names them
+  when there are more) and is directed unless `undirected` is written. `paint` colours or
+  marks an element (one `elem` argument) or a line (two); `fill V` takes the colour from the
+  value argument `V`, through the palette or default colours per sort value.
+- **Defaults** for a predicate without a line: unary over `elem`, a vertex; exactly two `elem`
+  arguments, a directed link labelled by the other arguments; one `elem` argument and others,
+  an attribute; three or more `elem` arguments, a hyperedge; no `elem` argument, fact table
+  only. Witness predicates are an overlay: unary, a ring; one `elem` and one value of a
+  declared sort, a fill; two `elem` arguments, a bold line.
+- **`layout`** (in a gadget or an instance) holds `pos(E, X, Y)` facts with integer
+  coordinates, `Y` growing downwards. Elements without one are placed automatically.
+- A mistake in a `view` line is a warning without a lint code; the line is ignored.
+
+```gdg
+gadgetlab 1
+
+problem col3 {
+  sorts    { color = {r, g, b}. }
+  instance { node(elem). edge(elem, elem). }
+  witness  { col(elem, color). }
+  encoding {
+    1 { col(N,C) : color(C) } 1 :- node(N).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+    paint  col(X,C)  fill C palette { r: red. g: green. b: blue. }.
+  }
+}
+
+instance triangle : col3 {
+  facts  { node(a;b;c). edge(a,b). edge(b,c). edge(a,c). }
+  layout { pos(a,0,0). pos(b,80,0). pos(c,40,60). }
+}
+```
 
 ## 4. Names
 
@@ -260,6 +316,15 @@ that mention witness atoms or instance facts).
 - Comparisons compare ground terms in clingo's order: integers < constants < strings < function
   terms (by arity, then name, then arguments).
 - Every formula variable must be bound by an enclosing quantifier and may be bound only once.
+
+**Instances.** An instance is a yes-instance iff the problem's `encoding` together with its
+facts has an answer set. The app decides an instance with its Solve button and paints the
+solutions; the checker reports on instances from milestone 6, with reductions and tests.
+
+**Witnesses and explore (app only).** A witness of an interface state is an answer set whose
+`state/2` and `summary/2` atoms are exactly that state, shown on its witness atoms. Explore
+mode adds pinned ground atoms as constraints and shows the brave consequences (true in some
+answer set: possible) and the cautious consequences (true in every answer set: forced).
   Inside query literals, `_` and variables inside `{ … }` are clingo's own.
 - A gadget parameter name in a term stands for its value. Terms allow integer `+ - *`.
 - `assuming` constraints restrict the answer sets considered by every query.
@@ -1194,6 +1259,9 @@ variable is true iff its `pos` vertex has the colour of `u0`.
 - **Summaries and combine rules for costs.** Expose a cost as `summary(cost, K)` in `observe`,
   and add children's costs in the composite's `combine` (milestone 5).
 - **Symmetry breaking in test generators** is ordinary ASP in `instances` (milestone 6).
+- **Rules in `facts`.** `node(v(1..n)).` and `edge(v(I),v(I+1)) :- I = 1..n-1.` are legal and
+  good for regular structures. On the canvas such facts are read-only until they are
+  materialised into ground facts.
 - **Avoiding grounding blow-up.** Keep integer ranges small; use gadget parameters to test
   scaled-down values; watch the `timeMs` of relations.
 - **Not a functional gadget.** `or2` allows `out` to be true or false with one true input. An
@@ -1215,4 +1283,4 @@ Common mistakes and their symptoms:
 ## 12. Version stamp
 
 GadgetLab 0.0.0, project format 1, clingo-wasm 0.6.0 bundling clingo 5.8.1. This reference
-describes the build of milestone 3.
+describes the build of milestone 4.

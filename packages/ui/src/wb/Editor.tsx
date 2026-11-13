@@ -16,6 +16,7 @@ import {
   defaultKeymap,
   history,
   historyKeymap,
+  isolateHistory,
   indentWithTab,
   redo,
   undo,
@@ -38,6 +39,7 @@ import {
 import { blockAt, completions, type ProjectDiagnostic } from '@gadgetlab/core';
 import { gdgHighlight, gdgLanguage } from './gdgLanguage';
 import { KEYWORD_SUMMARIES } from './help';
+import { selectFromText } from './canvas/state';
 import { openHelp, openTab, setEditorBridge, setText, useWb } from './store';
 
 // ---------------------------------------------------------------------------
@@ -177,6 +179,30 @@ export function diagnosticsForEditor(
 
 // ---------------------------------------------------------------------------
 
+// The facts of the canvas selection are marked in the text
+
+const setMarks = StateEffect.define<{ from: number; to: number }[]>();
+const factMark = Decoration.mark({ class: 'cm-canvasSelection' });
+
+const marksField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) {
+      if (!e.is(setMarks)) continue;
+      const len = tr.state.doc.length;
+      deco = Decoration.set(
+        e.value
+          .filter((r) => r.from < r.to && r.to <= len)
+          .sort((a, b) => a.from - b.from)
+          .map((r) => factMark.range(r.from, r.to)),
+      );
+    }
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 export const baseExtensions: Extension[] = [
   gdgLanguage,
   syntaxHighlighting(gdgHighlight),
@@ -199,6 +225,7 @@ export function Editor() {
           const { project, fileName, active } = useWb.getState();
           const b = blockAt(project, fileName, head);
           if (b && b.name !== active) openTab(b.name, false);
+          selectFromText(head);
         }, 150);
       }
     });
@@ -217,6 +244,7 @@ export function Editor() {
       lintGutter(),
       keywordHover,
       activeBlockField,
+      marksField,
       followCursor,
       keymap.of([
         ...closeBracketsKeymap,
@@ -243,6 +271,16 @@ export function Editor() {
           selection: { anchor: Math.min(offset, view.state.doc.length) + text.length },
           scrollIntoView: true,
         });
+      },
+      apply(changes) {
+        view.dispatch({
+          changes,
+          annotations: isolateHistory.of('full'),
+          userEvent: 'input.canvas',
+        });
+      },
+      mark(ranges) {
+        view.dispatch({ effects: setMarks.of(ranges) });
       },
       reveal(from, to) {
         const len = view.state.doc.length;

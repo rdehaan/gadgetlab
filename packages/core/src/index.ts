@@ -25,3 +25,8 @@ export * from './outline';
 export * from './freeze';
 export * from './docgen';
 export * from './export';
+export * from './view';
+export * from './ground';
+export * from './scene';
+export * from './edits';
+export * from './witness';

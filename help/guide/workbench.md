@@ -14,7 +14,14 @@ checks of the active object run.
   block, and inside a body the predicates of the signature, reserved names, port names and,
   in `parts` and `rules`, gadget names.
 - **Hover** over a block keyword or sub-block name for a one-paragraph summary.
-- **Undo and redo** cover every edit, including Freeze as contract.
+- **Undo and redo** cover every edit, including Freeze as contract and every edit made on the
+  canvas: there is one history.
+
+## Canvas
+
+A concrete gadget or an instance opens with its canvas above the text; drag the bar between
+them to resize. The canvas draws the facts and edits the text for you, and **Facts** switches to
+a table of the same facts. See [Drawing a gadget](canvas.md).
 
 ## Tabs and the project tree
 
@@ -44,6 +51,8 @@ One column per port and per summary (Σ), one row per interface state.
   it.
 - **Inputs and outputs:** tick *inputs/outputs* and mark some columns as inputs. For each input
   combination, the table shows the set of achievable values of every other column.
+- **Witnesses:** click ◉ in front of a row to paint a witness of that state on the canvas. With
+  the button focused, the arrow keys step through further witnesses.
 - **Freeze as contract** writes the current relation into an exact `table` contract after the
   gadget.
 - **Show program** displays the assembled clingo program, its command line, and buttons to copy
@@ -54,7 +63,7 @@ One column per port and per summary (Σ), one row per interface state.
 Each shows its status, run time and a Run button. A failed check opens by itself: a property
 shows the falsifying binding and every query under it with its value and witness; a contract
 shows its diff, with the rows *realisable but not allowed* beside the rows *allowed but not
-realisable*.
+realisable*. **Paint** and ◉ show a witness on the canvas.
 
 ## Console
 

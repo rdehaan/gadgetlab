@@ -52,6 +52,13 @@ export interface EditorBridge {
   load(text: string): void;
   /** Inserts text as an ordinary, undoable edit. */
   insert(offset: number, text: string): void;
+  /**
+   * Applies changes as one undoable edit that is its own step in the history
+   * (a canvas or fact-table edit). The cursor does not move.
+   */
+  apply(changes: { from: number; to: number; insert: string }[]): void;
+  /** Marks ranges of the text (the facts of the canvas selection); an empty list clears them. */
+  mark(ranges: { from: number; to: number }[]): void;
   /** Moves the cursor to an offset (and selects up to `to`), scrolling it into view. */
   reveal(from: number, to?: number): void;
   undo(): void;
@@ -129,7 +136,7 @@ const cache = new IdbResultCache();
 let scheduler: CheckScheduler | undefined;
 const jobsSeen = new Map<number, { name: string; startedAt?: number }>();
 
-function engineFor(priority: keyof typeof PRIORITY_RANK): AspEngine {
+export function engineFor(priority: keyof typeof PRIORITY_RANK): AspEngine {
   const pool = getPool();
   return {
     version: pool.version,
@@ -252,6 +259,12 @@ async function reparse(): Promise<void> {
   await getScheduler().update(project);
   if (seq !== parseSeq) return;
   autoRun();
+}
+
+/** Parses the current text now, without waiting for the pause after an edit (canvas edits). */
+export function reparseNow(): Promise<void> {
+  clearTimeout(parseTimer);
+  return reparse();
 }
 
 /** Runs the active tab's checks as interactive jobs (spec §8, "Live checking"). */
@@ -467,3 +480,7 @@ export function closeHelp(): void {
 export function setSettingsOpen(open: boolean): void {
   set({ settingsOpen: open });
 }
+
+// A small hook for browser tests and for scripting from the console: the
+// project text as the app holds it.
+(globalThis as { gadgetlab?: unknown }).gadgetlab = { text: () => get().text };

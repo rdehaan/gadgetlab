@@ -1,0 +1,336 @@
+/* The canvas and the fact table (spec §8). Colour tokens come from styles.css. */
+.cp {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.cp-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.cp-switch button,
+.cv-tools button,
+.ft-tabs button {
+  border-radius: 4px;
+}
+.cp-switch button.on,
+.cv-tools button.on,
+.ft-tabs button.on,
+.cv-menu button.on {
+  background: var(--accent, #2f5d8a);
+  border-color: var(--accent, #2f5d8a);
+  color: #fff;
+}
+.cp-none {
+  padding: 16px;
+}
+.cp .wb-banner {
+  margin: 0;
+  border-radius: 0;
+}
+
+.cv {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  outline: none;
+}
+.cv:focus-visible .cv-svg {
+  box-shadow: inset 0 0 0 2px var(--accent, #2f5d8a);
+}
+.cv-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 0.85rem;
+}
+.cv-tools button {
+  padding: 2px 8px;
+}
+.cv-svg {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: block;
+  touch-action: none;
+  user-select: none;
+  cursor: default;
+}
+.cv-svg.tool-vertex {
+  cursor: crosshair;
+}
+.cv-svg.tool-pan {
+  cursor: grab;
+}
+.cv-griddot {
+  fill: var(--border);
+}
+.cv-el {
+  cursor: pointer;
+}
+.cv-shape {
+  fill: var(--panel);
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.cv-el.implicit .cv-shape {
+  stroke-dasharray: 3 3;
+}
+.cv-port {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.cv-el.selected .cv-shape,
+.cv-el.selected .cv-port {
+  stroke: var(--accent, #2f5d8a);
+  stroke-width: 3;
+}
+.cv-el.armed .cv-shape {
+  stroke: #e0b400;
+  stroke-width: 3;
+}
+.cv-ring {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 2.5;
+}
+.cv-bold {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 4;
+}
+.cv-dot {
+  stroke: var(--text);
+  stroke-width: 0.8;
+}
+.cv-name,
+.cv-attr,
+.cv-order,
+.cv-lock {
+  font: 11px var(--mono, ui-monospace, monospace);
+  text-anchor: middle;
+  fill: var(--text);
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.cv-el.port .cv-name {
+  font-weight: 700;
+}
+.cv-attr {
+  font-size: 10px;
+  fill: var(--muted, #6a737d);
+}
+.cv-order {
+  font-size: 9px;
+  fill: var(--accent, #2f5d8a);
+}
+.cv-lock {
+  font-size: 9px;
+  stroke: none;
+}
+.cv-link line,
+.cv-link path,
+.cv-hyper line {
+  stroke: var(--text);
+  stroke-width: 1.5;
+  fill: none;
+}
+.cv-link.kind1 line,
+.cv-link.kind1 path {
+  stroke-dasharray: 6 3;
+}
+.cv-link.kind2 line,
+.cv-link.kind2 path {
+  stroke-dasharray: 2 3;
+}
+.cv-link.locked line,
+.cv-link.locked path {
+  opacity: 0.6;
+}
+.cv-link .cv-hit {
+  stroke: transparent;
+  stroke-width: 12;
+  stroke-dasharray: none;
+}
+.cv-link,
+.cv-hyper {
+  cursor: pointer;
+}
+.cv-link.selected line:not(.cv-hit),
+.cv-link.selected path,
+.cv-hyper.selected line,
+.cv-hyper.selected rect {
+  stroke: var(--accent, #2f5d8a);
+  stroke-width: 3;
+}
+.cv-hyper rect {
+  fill: var(--text);
+  stroke: var(--text);
+}
+.cv-arrowhead {
+  fill: var(--text);
+}
+.cv-paintlink line {
+  stroke: var(--text);
+  stroke-width: 5;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.cv-pending {
+  stroke: var(--accent, #2f5d8a);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+.cv-marquee {
+  fill: rgba(47, 93, 138, 0.1);
+  stroke: var(--accent, #2f5d8a);
+  stroke-dasharray: 3 3;
+}
+.cv-empty {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 45%;
+  text-align: center;
+  pointer-events: none;
+}
+.cv-rename {
+  position: absolute;
+  width: 90px;
+  font: 12px var(--mono, ui-monospace, monospace);
+  text-align: center;
+}
+.cv-form,
+.cv-menu {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  font-size: 0.85rem;
+}
+.cv-form label {
+  display: flex;
+  flex-direction: column;
+}
+.cv-form input.num,
+.ft-table input.num {
+  width: 6em;
+}
+.cv-form input[aria-invalid='true'],
+.ft-table input[aria-invalid='true'] {
+  outline: 1px solid #d9534f;
+}
+.cv-menu button {
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 3px 8px;
+}
+.cv-menu button:hover:not(:disabled) {
+  background: var(--row-hover);
+}
+.cv-pins .cv-pinrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cv-pins .cv-pinrow button {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.cv-status {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  flex: 0 0 28px;
+  overflow: hidden;
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+.cv-status button {
+  padding: 0 6px;
+}
+.cv-inspector {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ft {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ft-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 0.85rem;
+}
+.ft-tabs button {
+  padding: 2px 8px;
+}
+.ft-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px;
+}
+.ft-table input[type='text'] {
+  width: 9em;
+  font: 12px var(--mono, ui-monospace, monospace);
+}
+.ft-table tr.selected td {
+  background: var(--row-hover);
+}
+.ft-table tr.ft-new td {
+  border-top: 2px solid var(--border);
+}
+
+.cv-painted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.cv-title {
+  display: inline-block;
+  max-width: 22em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+.cv-inspect {
+  overflow-x: auto;
+}

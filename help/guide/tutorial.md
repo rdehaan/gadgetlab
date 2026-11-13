@@ -48,6 +48,11 @@ now lists the achievable states of `out`. With `a = ff` and `b = ff`, `out` is f
 `ff`. With exactly one true input, `out` is not determined: `or2` is not a functional OR, but it is
 enough for the reduction.
 
+To see why a row exists, click ◉ in front of it: a colouring with that interface state is
+painted on the canvas above the text, and the arrow keys show further ones. Or turn on
+**Explore**, click `a` and `b`, and pin `state(a,ff)` and `state(b,ff)`: the canvas shows that
+`out` can no longer be true. [Drawing a gadget](canvas.md) covers the canvas.
+
 ## 3. Check a property
 
 The property `or2_iff` says that `out` can be true exactly when some input is true:
@@ -90,10 +95,12 @@ It shows **Verified**: all four input combinations were checked against the rela
 
 ## 4. Break it
 
-In the editor, delete `edge(x,y).` from `or2`. After a short pause the relation is recomputed,
+On the canvas, click the edge between `x` and `y` and press Delete (or delete `edge(x,y).` in
+the editor: it is the same edit). After a short pause the relation is recomputed,
 and `or2_iff` turns **Refuted**. Its counterexample shows the binding `A = ff, B = ff`. The
 query `sat(state(a,ff), state(b,ff), state(out,tt))` is now true, and the panel shows a witness:
-an interface state where both inputs are false and the output is true.
+an interface state where both inputs are false and the output is true. **Paint** shows a
+colouring with that state on the canvas.
 
 The contract `or2_spec` is refuted too. Its diff lists the rows that are now realisable but not
 allowed.

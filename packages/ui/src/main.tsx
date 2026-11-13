@@ -5,6 +5,7 @@ import { Workbench } from './wb/Workbench';
 import { readFragment } from './fragment';
 import './styles.css';
 import './wb/workbench.css';
+import './wb/canvas/canvas.css';
 
 /** `#playground` opens the milestone-0 ASP playground; anything else the workbench. */
 function Root() {

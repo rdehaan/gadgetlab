@@ -15,5 +15,32 @@
 | Ctrl+/ | Toggle a line comment (`%`) |
 | Tab, Shift+Tab | Indent, unindent |
 
+## On the canvas
+
+Click the canvas, or reach it with Tab, to give it the keyboard.
+
+| Keys | Action |
+| --- | --- |
+| V | The Select tool |
+| 1, 2, … | The drawing tools, in the order of the toolbar |
+| Enter | With a vertex tool: add an element. With a hyperedge tool: finish the hyperedge |
+| L | Link the two selected elements, in the order they were selected |
+| ] and [ | Select the next or the previous element; with Shift, add it to the selection |
+| Ctrl+A | Select all elements |
+| Arrow keys | Move the selection by one grid step; with Shift, by one unit |
+| Delete, Backspace | Delete the selection |
+| F2 | Rename the selected element |
+| P | Make the selected elements ports, or stop them being ports |
+| Ctrl+D | Duplicate the selection |
+| Ctrl+C, Ctrl+V | Copy and paste, also between blocks of the same problem |
+| F | Fit the drawing in the view |
+| + and - | Zoom in and out |
+| Left and right arrows | With a painted witness: the previous or the next witness |
+| Escape | Cancel a link or a form; back to the Select tool; clear the selection |
+| Ctrl+Z, Ctrl+Shift+Z | Undo and redo, in the one history that canvas and text share |
+
+The [fact table](canvas.md#the-fact-table) does everything the canvas does with Tab, Enter and
+the arrow keys alone.
+
 On macOS, use Cmd in place of Ctrl. Every panel can be reached with Tab; buttons and table cells
 respond to Enter and Space.

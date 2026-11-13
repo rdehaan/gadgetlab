@@ -5,10 +5,12 @@ correctness exhaustively with [clingo](https://potassco.org/clingo/), and compos
 nested designs and full reductions. Everything runs client-side: clingo runs as WebAssembly in
 web workers, and there is no server.
 
-**Status:** milestone 3 of 8, the text-first workbench. The browser app edits `.gdg` projects
-with inline diagnostics, and computes relations and checks properties and contracts live as
-you type. It saves projects in the browser, and opens and saves files. It has a Help area with
-a user guide and an AI reference. The command-line checker runs the same checks:
+**Status:** milestone 4 of 8, the canvas for concrete objects. The browser app edits `.gdg`
+projects as text and by drawing: a graph canvas and a fact table show the facts of a gadget or
+an instance, and every edit on them becomes a small edit of the text, in one undo history. It
+computes relations and checks properties and contracts live, paints witnesses on the canvas,
+and has an explore mode. It saves projects in the browser, opens and saves files, and has a
+Help area with a user guide and an AI reference. The command-line checker runs the same checks:
 `pnpm cli check examples/sat3_to_col3.gdg`. The specification is in
 [`docs/SPEC.md`](docs/SPEC.md), and each milestone note is in
 [`docs/milestones/`](docs/milestones/).

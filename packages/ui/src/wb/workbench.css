@@ -727,4 +727,82 @@
     grid-template-columns: 1fr;
   }
 }
-.wb a { color: var(--accent); }
+.wb a {
+  color: var(--accent);
+}
+
+/* canvas and text split (spec §8: each tab is a resizable split of canvas and text) */
+.wb-split {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wb-split-top {
+  flex: 0 0 55%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.wb-splitter {
+  flex: 0 0 6px;
+  cursor: row-resize;
+  background: var(--border);
+  touch-action: none;
+}
+.wb-splitter:hover,
+.wb-splitter:focus-visible {
+  background: var(--accent, #2f5d8a);
+  outline: none;
+}
+.cm-canvasSelection {
+  background: rgba(240, 180, 40, 0.28);
+  border-radius: 2px;
+}
+.wb-table tr.painted td {
+  background: var(--row-hover);
+}
+.wb-paint {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+.wb-paint:hover,
+.wb-paint:focus-visible {
+  opacity: 1;
+}
+
+/* highlighted code blocks of the help pages */
+.wb-help-content .hl-comment {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+.wb-help-content .hl-string {
+  color: var(--hl-string);
+}
+.wb-help-content .hl-meta {
+  color: var(--hl-meta);
+}
+.wb-help-content .hl-number {
+  color: var(--hl-number);
+}
+.wb-help-content .hl-operator {
+  color: var(--hl-operator);
+}
+.wb-help-content .hl-variable {
+  color: var(--hl-variable);
+}
+.wb-help-content .hl-keyword {
+  color: var(--hl-keyword);
+  font-weight: 600;
+}
+.wb-help-content .hl-definition {
+  color: var(--hl-definition);
+  font-weight: 600;
+}
+.wb-help-content .hl-heading {
+  color: var(--hl-heading);
+  font-weight: 600;
+}
+.wb-help-content .hl-special {
+  color: var(--hl-special);
+}

@@ -21,6 +21,7 @@ const ORDER = [
   'tutorial',
   'concepts',
   'workbench',
+  'canvas',
   'properties',
   'language',
   'lint',

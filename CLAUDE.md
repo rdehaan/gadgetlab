@@ -52,6 +52,10 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
 - `packages/core` receives an `AspEngine` by injection and never imports clingo.
 - `packages/ui/src/wb/` is the workbench. Its store (`store.ts`) drives core's
   `CheckScheduler` on the engine pool; the UI holds no semantics of its own.
+- `packages/ui/src/wb/canvas/` is the canvas and the fact table. They draw core's `Scene` and
+  send core's edit operations (`editBlock` in `packages/core/src/edits.ts`), which turn into one
+  text change applied through the editor. So canvas and text share CodeMirror's undo history,
+  and the canvas never writes text itself.
 - `help/` holds the guide and the AI reference. They are bundled into the app and checked by
   `packages/core/test/docs.test.ts` (see `help/README.md`).
 - Internal packages export their TypeScript sources directly. There is no per-package build:

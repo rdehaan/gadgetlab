@@ -2,8 +2,48 @@
 // and the AI reference as one page with copy and download buttons. It opens
 // from the toolbar, with F1, or by the deep link `#help=<page>`.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { highlightCode, tagHighlighter, tags as t } from '@lezer/highlight';
+import { gdgLanguage } from './gdgLanguage';
 import { AI_REFERENCE, findPage, GUIDE, renderMarkdown, searchGuide } from './help';
 import { closeHelp, download, log, openHelp, useWb } from './store';
+
+/** The classes of highlighted help code; their colours are in workbench.css. */
+const helpHighlighter = tagHighlighter([
+  { tag: t.comment, class: 'hl-comment' },
+  { tag: t.string, class: 'hl-string' },
+  { tag: t.meta, class: 'hl-meta' },
+  { tag: t.number, class: 'hl-number' },
+  { tag: t.operator, class: 'hl-operator' },
+  { tag: t.brace, class: 'hl-operator' },
+  { tag: t.variableName, class: 'hl-variable' },
+  { tag: t.keyword, class: 'hl-keyword' },
+  { tag: t.definition(t.variableName), class: 'hl-definition' },
+  { tag: t.heading, class: 'hl-heading' },
+  { tag: t.special(t.variableName), class: 'hl-special' },
+  { tag: t.atom, class: 'hl-atom' },
+]);
+
+/** Highlights the `gdg` code blocks of a rendered help page, with the editor's tokenizer. */
+function highlightBlocks(root: HTMLElement) {
+  for (const el of root.querySelectorAll<HTMLElement>('pre > code.language-gdg')) {
+    const code = el.textContent ?? '';
+    el.textContent = '';
+    highlightCode(
+      code,
+      gdgLanguage.parser.parse(code),
+      helpHighlighter,
+      (text, classes) => {
+        const node = document.createTextNode(text);
+        if (!classes) return void el.appendChild(node);
+        const span = document.createElement('span');
+        span.className = classes;
+        span.appendChild(node);
+        el.appendChild(span);
+      },
+      () => el.appendChild(document.createTextNode('\n')),
+    );
+  }
+}
 
 export function Help() {
   const page = useWb((s) => s.help) ?? 'guide/getting-started';
@@ -14,6 +54,10 @@ export function Help() {
   const html = useMemo(() => (current ? renderMarkdown(current.markdown) : ''), [current]);
   const hits = useMemo(() => searchGuide(query), [query]);
   const content = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (content.current) highlightBlocks(content.current);
+  }, [html]);
 
   useEffect(() => {
     const el = content.current;

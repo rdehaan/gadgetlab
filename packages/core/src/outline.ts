@@ -254,6 +254,8 @@ export interface RelationView {
   columns: { kind: string; key: string; id: string }[];
   /** Cell texts, one row per distinct projected state. */
   rows: string[][];
+  /** For each row, the index in `table.cells` of the first full row it stands for. */
+  sources: number[];
   /** Rows before projection and filtering. */
   total: number;
 }
@@ -270,8 +272,9 @@ export function relationView(table: RelationTable, opts: RelationViewOptions = {
     ([id, v]) => [ids.indexOf(id), v] as const,
   );
   const rows: string[][] = [];
+  const sources: number[] = [];
   const seen = new Set<string>();
-  for (const cells of table.cells) {
+  for (const [index, cells] of table.cells.entries()) {
     const texts = cells.map(cellText);
     if (filters.some(([k, v]) => k >= 0 && texts[k] !== v)) continue;
     const row = texts.filter((_, k) => keep[k]);
@@ -279,12 +282,20 @@ export function relationView(table: RelationTable, opts: RelationViewOptions = {
     if (seen.has(key)) continue;
     seen.add(key);
     rows.push(row);
+    sources.push(index);
   }
   return {
     columns: table.columns.map((c, k) => ({ ...c, id: ids[k]! })).filter((_, k) => keep[k]),
     rows,
+    sources,
     total: table.cells.length,
   };
+}
+
+/** The interface atoms of one row of a relation table, such as `state(a,tt)`. */
+export function tableRowAtoms(table: RelationTable, row: number): string[] {
+  const cells = table.cells[row] ?? [];
+  return table.columns.flatMap((c, k) => (cells[k] ?? []).map((v) => `${c.kind}(${c.key},${v})`));
 }
 
 export interface IoView {

@@ -193,7 +193,56 @@ exactly one `elem` argument. When both have one, both are used.
 
 ### `view`
 
-Drawing declarations for the canvas (milestone 4). They never affect the semantics.
+Drawing declarations for the canvas: how facts and witnesses of the problem are drawn. They
+never affect the semantics, and every line is optional.
+
+```gdg
+gadgetlab 1
+
+problem sched {
+  sorts    { machine = {m1, m2}. }
+  instance { job(elem). stage(elem). prec(elem, elem). dur(elem, int). uses(elem, int, elem). }
+  witness  { on(elem, machine). first(elem). before(elem, elem). }
+  encoding { 1 { on(J,M) : machine(M) } 1 :- job(J). }
+  view {
+    vertex job(X)      shape circle.
+    vertex stage(X)    shape square.
+    link   prec(X,Y)   directed.
+    link   uses(J,N,S) from J to S label (N).
+    attr   dur(X,D)    label "d=" D.
+    paint  on(X,M)     fill M palette { m1: orange. m2: #3b7dd8. }.
+    paint  first(X)    ring.
+    paint  before(X,Y) bold.
+  }
+}
+```
+
+| Line | Draws |
+| --- | --- |
+| `vertex p(X) [shape S].` | A kind of element, with its own tool. `p` has exactly one `elem` argument. Shapes: `circle`, `square`, `diamond`, `triangle`, `hexagon` |
+| `link p(X,Y) [undirected \| directed] [label …].` | A line between the two `elem` arguments; directed by default |
+| `link p(…) from X to Y [label …].` | The same, for a predicate with more arguments: names the two ends |
+| `attr p(X,…) [label …].` | Text beside the element `X` |
+| `paint p(X,V) fill V [palette { v: colour. … }].` | Colours the element by the value `V`. Without a palette, the values of the sort get default colours |
+| `paint p(X) ring.` and `paint p(X) bold.` | Marks the element. With two `elem` arguments, `paint` marks the line between them |
+
+A label is a list of strings and variables, such as `"d=" D`, or `(I,S)` for the values
+separated by commas. Colours are `red`, `green`, `blue`, `yellow`, `orange`, `purple`, `pink`,
+`cyan`, `teal`, `brown`, `grey`, `black`, `white`, or a hex colour such as `#a0c4ff`.
+
+A predicate without a line gets a default from its signature:
+
+- A unary `elem` predicate is a vertex kind.
+- A predicate with exactly two `elem` arguments is a directed link, labelled with its other
+  arguments.
+- A predicate with one `elem` argument and other arguments is an attribute.
+- A predicate with three or more `elem` arguments is a hyperedge: a small node linked to its
+  members in argument order.
+- A predicate without `elem` arguments is shown in the fact table only.
+- Witness predicates are drawn as an overlay: a unary one as a ring, one with a single value
+  of a declared sort as a fill, one with two `elem` arguments as a bold line.
+
+A mistake in a view line is a warning. The line is ignored and the default applies.
 
 ### `params`
 
@@ -220,7 +269,9 @@ Rules over `child(I, A)` atoms that combine the summaries of a composite's child
 
 ### `layout`
 
-Canvas positions, such as `pos(a, 40, 120).`. Written by the canvas; never affects semantics.
+Canvas positions, such as `pos(a, 40, 120).`: one `pos(Element, X, Y)` fact per element, with
+integer coordinates and `Y` growing downwards. Written by the canvas; never affects semantics,
+and is not part of any fingerprint. Elements without a position are placed automatically.
 
 ### `assuming`
 

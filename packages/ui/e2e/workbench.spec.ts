@@ -149,10 +149,11 @@ test('the relation table projects, filters and shows inputs and outputs', async 
   await page.getByLabel('Columns').getByText('t', { exact: true }).click();
   await page.getByLabel('Columns').getByText('f', { exact: true }).click();
   await page.getByLabel('Columns').getByText('base', { exact: true }).click();
-  await expect(table.locator('thead th')).toHaveText(['a', 'b', 'out']);
+  // the first column holds the button that paints a witness of the row
+  await expect(table.locator('thead th')).toHaveText(['', 'a', 'b', 'out']);
   // 21 rows over the six ports; t, f and base are always tt, ff, bb
   await expect(table.locator('tbody tr')).toHaveCount(21);
-  await table.locator('tbody tr').first().locator('button').first().click();
+  await table.locator('tbody tr').first().locator('button:not(.wb-paint)').first().click();
   await expect(page.getByLabel('Filters')).toBeVisible();
   await page.getByLabel('Columns').getByText('inputs/outputs').click();
   await page.getByLabel('Inputs').getByText('a', { exact: true }).click();

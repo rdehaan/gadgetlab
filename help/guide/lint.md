@@ -28,6 +28,9 @@ Some errors have no code: syntax errors, malformed declarations, unknown block n
 or `on`, and formula errors such as an unbound variable. Grounding-time checks of `parts`,
 `rules` and witness maps arrive with milestones 5 and 6.
 
+Mistakes in a `view` block are warnings without a code: a view never affects a check, so the
+line is ignored and the default drawing applies. See [the `view` sub-block](language.md#view).
+
 Each example below is checked when the documentation is built: it must produce its code.
 
 ### L01

@@ -10,6 +10,7 @@ import {
   freezeContract,
   ioView,
   relationView,
+  tableRowAtoms,
   targetGadget,
   type BindingReport,
   type ContractDiff,
@@ -18,6 +19,7 @@ import {
   type ObjectState,
   type RelationTable,
 } from '@gadgetlab/core';
+import { paintAtoms, paintRow, stepWitness, useCanvas } from './canvas/state';
 import { CodeView } from './CodeView';
 import { StatusBadge } from './StatusBadge';
 import {
@@ -73,6 +75,7 @@ export function Results() {
                 key={c.name}
                 state={byName.get(c.name)}
                 name={c.name}
+                gadget={g.name}
                 focused={c.name === active}
               />
             ))}
@@ -142,6 +145,7 @@ function RelationPanel({ state, gadget }: { state: ObjectState | undefined; gadg
   const [io, setIo] = useState(false);
   const [inputs, setInputs] = useState<string[]>([]);
   const [showProgram, setShowProgram] = useState(false);
+  const painted = useCanvas((s) => s.painted);
 
   const header = (
     <h3>
@@ -176,6 +180,8 @@ function RelationPanel({ state, gadget }: { state: ObjectState | undefined; gadg
 
   const table: RelationTable = rel;
   const view = relationView(table, { hidden, filters });
+  const rowKey = (k: number) => tableRowAtoms(table, k).join(' ');
+  const paintedRow = painted?.block === gadget && painted.row ? painted.row.join(' ') : undefined;
   const iov = io ? ioView(table, inputs, { hidden, filters }) : undefined;
   const toggleHidden = (id: string) => {
     const h = new Set(hidden);
@@ -292,6 +298,7 @@ function RelationPanel({ state, gadget }: { state: ObjectState | undefined; gadg
           <table className="wb-table" data-testid="relation-table">
             <thead>
               <tr>
+                <th aria-label="Witness" />
                 {view.columns.map((c) => (
                   <th key={c.id}>{c.kind === 'summary' ? `Σ ${c.key}` : c.key}</th>
                 ))}
@@ -299,7 +306,29 @@ function RelationPanel({ state, gadget }: { state: ObjectState | undefined; gadg
             </thead>
             <tbody>
               {view.rows.map((r, k) => (
-                <tr key={k}>
+                <tr key={k} className={paintedRow === rowKey(view.sources[k]!) ? 'painted' : ''}>
+                  <td>
+                    <button
+                      className="wb-cell wb-paint"
+                      data-testid={`paint-row-${k}`}
+                      disabled={stale}
+                      title="Paint a witness of this row on the canvas; the arrow keys step through further witnesses"
+                      aria-label={`Paint a witness of row ${k + 1}`}
+                      onClick={() => {
+                        openTab(gadget);
+                        void paintRow(gadget, tableRowAtoms(table, view.sources[k]!));
+                      }}
+                      onKeyDown={(e) => {
+                        if (paintedRow !== rowKey(view.sources[k]!)) return;
+                        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') stepWitness(1);
+                        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') stepWitness(-1);
+                        else return;
+                        e.preventDefault();
+                      }}
+                    >
+                      ◉
+                    </button>
+                  </td>
                   {r.map((v, j) => (
                     <td key={j}>
                       <button
@@ -315,7 +344,7 @@ function RelationPanel({ state, gadget }: { state: ObjectState | undefined; gadg
               ))}
               {view.rows.length === 0 && (
                 <tr>
-                  <td colSpan={Math.max(1, view.columns.length)} className="muted">
+                  <td colSpan={view.columns.length + 1} className="muted">
                     {table.cells.length === 0
                       ? 'The relation is empty: the gadget has no solution.'
                       : 'No row matches.'}
@@ -411,10 +440,12 @@ function ProgramView({ report }: { report: ObjectReport }) {
 function Claim({
   state,
   name,
+  gadget,
   focused,
 }: {
   state: ObjectState | undefined;
   name: string;
+  gadget: string;
   focused: boolean;
 }) {
   const [open, setOpen] = useState<boolean | null>(null);
@@ -457,8 +488,8 @@ function Claim({
             </p>
           )}
           {r?.message && <p className="small">{r.message}</p>}
-          {r?.bindings && <Bindings bindings={r.bindings} />}
-          {r?.contract && <ContractDetails c={r.contract} />}
+          {r?.bindings && <Bindings bindings={r.bindings} gadget={gadget} />}
+          {r?.contract && <ContractDetails c={r.contract} gadget={gadget} />}
           {r?.calls && r.calls.length > 0 && (
             <ProgramToggle report={r} open={showProgram} setOpen={setShowProgram} />
           )}
@@ -469,7 +500,7 @@ function Claim({
   );
 }
 
-function Bindings({ bindings }: { bindings: BindingReport[] }) {
+function Bindings({ bindings, gadget }: { bindings: BindingReport[]; gadget: string }) {
   const sweep = bindings.length > 1 || Object.keys(bindings[0]?.params ?? {}).length > 0;
   return (
     <div>
@@ -491,14 +522,14 @@ function Bindings({ bindings }: { bindings: BindingReport[] }) {
             solver calls
             {b.stats.tableRows !== undefined ? ` · ${b.stats.tableRows} rows` : ''}
           </p>
-          {b.counterexample && <CounterexampleView cx={b.counterexample} />}
+          {b.counterexample && <CounterexampleView cx={b.counterexample} gadget={gadget} />}
         </div>
       ))}
     </div>
   );
 }
 
-function CounterexampleView({ cx }: { cx: Counterexample }) {
+function CounterexampleView({ cx, gadget }: { cx: Counterexample; gadget?: string }) {
   return (
     <div className="wb-cx" data-testid="counterexample">
       <p className="small">
@@ -528,6 +559,22 @@ function CounterexampleView({ cx }: { cx: Counterexample }) {
               <td className={q.value ? 'v-true' : 'v-false'}>{q.value ? 'true' : 'false'}</td>
               <td className="muted">{q.via}</td>
               <td>
+                {q.witness && gadget && (
+                  <button
+                    className="wb-cell wb-paint"
+                    data-testid={`paint-cx-${k}`}
+                    title="Paint this witness on the canvas"
+                    onClick={() => {
+                      openTab(gadget);
+                      // a table lookup gives an interface state: fetch its witnesses
+                      if (q.witness!.every((a) => /^(state|summary)\(/.test(a)))
+                        void paintRow(gadget, q.witness!);
+                      else paintAtoms(gadget, q.witness!, q.query);
+                    }}
+                  >
+                    ◉ Paint
+                  </button>
+                )}{' '}
                 <code className="small">{q.witness?.join(' ') ?? ''}</code>
               </td>
             </tr>
@@ -538,7 +585,13 @@ function CounterexampleView({ cx }: { cx: Counterexample }) {
   );
 }
 
-function ContractDetails({ c }: { c: NonNullable<ObjectReport['contract']> }) {
+function ContractDetails({
+  c,
+  gadget,
+}: {
+  c: NonNullable<ObjectReport['contract']>;
+  gadget: string;
+}) {
   return (
     <div>
       <p className="muted small">
@@ -546,15 +599,15 @@ function ContractDetails({ c }: { c: NonNullable<ObjectReport['contract']> }) {
         {c.realised !== undefined ? ` · ${c.realised} realisable` : ''}
         {c.allowed !== undefined ? ` · ${c.allowed} allowed` : ''}
       </p>
-      {c.diff && <DiffView diff={c.diff} />}
+      {c.diff && <DiffView diff={c.diff} gadget={gadget} />}
     </div>
   );
 }
 
 /** Spec §8, "Contract diff": the two kinds of differing rows, side by side. */
-function DiffView({ diff }: { diff: ContractDiff }) {
+function DiffView({ diff, gadget }: { diff: ContractDiff; gadget: string }) {
   if (diff.notAllowed.length === 0 && diff.notRealisable.length === 0) return null;
-  const col = (title: string, rows: string[][], testid: string) => (
+  const col = (title: string, rows: string[][], testid: string, paint: boolean) => (
     <div className="wb-diff-col" data-testid={testid}>
       <h4>
         {title} ({rows.length})
@@ -565,6 +618,19 @@ function DiffView({ diff }: { diff: ContractDiff }) {
         <ul>
           {rows.map((r, k) => (
             <li key={k}>
+              {paint && (
+                <button
+                  className="wb-cell wb-paint"
+                  title="Paint a witness of this state on the canvas"
+                  aria-label="Paint a witness of this state"
+                  onClick={() => {
+                    openTab(gadget);
+                    void paintRow(gadget, r);
+                  }}
+                >
+                  ◉
+                </button>
+              )}{' '}
               <code>{r.length ? r.join(' ') : 'empty'}</code>
             </li>
           ))}
@@ -574,8 +640,8 @@ function DiffView({ diff }: { diff: ContractDiff }) {
   );
   return (
     <div className="wb-diff">
-      {col('Realisable but not allowed', diff.notAllowed, 'diff-not-allowed')}
-      {col('Allowed but not realisable', diff.notRealisable, 'diff-not-realisable')}
+      {col('Realisable but not allowed', diff.notAllowed, 'diff-not-allowed', true)}
+      {col('Allowed but not realisable', diff.notRealisable, 'diff-not-realisable', false)}
     </div>
   );
 }

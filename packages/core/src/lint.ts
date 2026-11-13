@@ -26,6 +26,7 @@ import {
 } from './schema';
 import { splitStatements, type Statement } from './statements';
 import { containsString, showTerm, type Term } from './term';
+import { viewOf } from './view';
 
 export interface LintCode {
   code: string;
@@ -183,7 +184,11 @@ class Linter {
     for (const b of this.project.blocks) if (b.kind === 'property') this.property(b);
     this.quantified();
     for (const b of this.project.blocks) {
-      if (b.kind === 'problem') this.problemWarnings(b);
+      if (b.kind === 'problem') {
+        this.problemWarnings(b);
+        // a view never affects semantics, so its mistakes are warnings (see view.ts)
+        this.out.push(...viewOf(b).diagnostics);
+      }
       if (b.kind === 'gadget') this.ports(b);
     }
     return this.out;

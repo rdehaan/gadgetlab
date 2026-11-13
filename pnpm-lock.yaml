@@ -256,6 +256,9 @@ importers:
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
+      elkjs:
+        specifier: 0.12.1
+        version: 0.12.1
       marked:
         specifier: 18.2.0
         version: 18.2.0
@@ -962,6 +965,9 @@ packages:
 
   electron-to-chromium@1.5.483:
     resolution: {integrity: sha512-zkGOvf625oaZgK+mhTF4hl3aTAfIOOnR7Jey0e7fUktdJWrB/wsLnzPKvWaqZkMCJ1yzUkAh6IqDJ9GMr3pR2Q==}
+
+  elkjs@0.12.1:
+    resolution: {integrity: sha512-IhMYKHE4S2vtx0QrhBP3lYOIKDeIiJXBrdq9MGYkuB8ZHqhrBnHNfSUndjXFewrX1CPK8chwq+2NA0K0hliYuw==}
 
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
@@ -2166,6 +2172,8 @@ snapshots:
   detect-libc@2.1.2: {}
 
   electron-to-chromium@1.5.483: {}
+
+  elkjs@0.12.1: {}
 
   es-module-lexer@2.3.2: {}
 

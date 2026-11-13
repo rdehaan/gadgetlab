@@ -1,6 +1,6 @@
 // The workbench (spec §8): toolbar, project tree, editor with tabs, results
 // panel and console, plus the start screen, the settings dialog and Help.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_LIMITS,
   LIMIT_DOCS,
@@ -10,6 +10,7 @@ import {
   type OutlineItem,
 } from '@gadgetlab/core';
 import { readFragment } from '../fragment';
+import { CanvasPane, useHasCanvas } from './canvas/CanvasPane';
 import { Console } from './Console';
 import { Editor } from './Editor';
 import { Help } from './Help';
@@ -112,6 +113,7 @@ function contextPage(): string {
   if (screen !== 'workbench' || !active) return 'guide/getting-started';
   const b = project.byName.get(active);
   if (b?.kind === 'property' || b?.kind === 'contract') return 'guide/properties';
+  if (document.activeElement?.closest('.cp')) return 'guide/canvas';
   return 'guide/workbench';
 }
 
@@ -182,10 +184,72 @@ function Main() {
       <section className="wb-centre" aria-label="Editor">
         <Tabs />
         <IncludedNotice />
-        <Editor />
+        <Split />
       </section>
       <Results />
       <Console />
+    </div>
+  );
+}
+
+const SPLIT_KEY = 'gadgetlab.split';
+
+/** The canvas above the text, with a divider that can be dragged or moved with the arrow keys. */
+function Split() {
+  const hasCanvas = useHasCanvas();
+  const host = useRef<HTMLDivElement>(null);
+  const [frac, setFrac] = useState(() => {
+    try {
+      const v = Number(localStorage.getItem(SPLIT_KEY));
+      if (v >= 0.15 && v <= 0.85) return v;
+    } catch {
+      // no storage: the default
+    }
+    return 0.55;
+  });
+  const store = (v: number) => {
+    const f = Math.min(0.85, Math.max(0.15, v));
+    setFrac(f);
+    try {
+      localStorage.setItem(SPLIT_KEY, String(f));
+    } catch {
+      // not persisted
+    }
+  };
+  const onPointerDown = (e: React.PointerEvent) => {
+    const box = host.current!.getBoundingClientRect();
+    const move = (ev: PointerEvent) => store((ev.clientY - box.top) / box.height);
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    e.preventDefault();
+  };
+  return (
+    <div className="wb-split" ref={host}>
+      {hasCanvas && (
+        <>
+          <div className="wb-split-top" style={{ flexBasis: `${frac * 100}%` }}>
+            <CanvasPane />
+          </div>
+          <div
+            className="wb-splitter"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize the canvas and the text"
+            aria-valuenow={Math.round(frac * 100)}
+            tabIndex={0}
+            onPointerDown={onPointerDown}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowUp') store(frac - 0.05);
+              if (e.key === 'ArrowDown') store(frac + 0.05);
+            }}
+          />
+        </>
+      )}
+      <Editor />
     </div>
   );
 }

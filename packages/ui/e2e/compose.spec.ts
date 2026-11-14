@@ -275,3 +275,133 @@ test('a box opens its child; the breadcrumb leads back; the flattened view draws
   await expect(page.getByTestId('box-o1')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// ---------------------------------------------------------------------------
+// Milestone 9: explore mode on a composite, parameters, copy and paste, ports
+
+test('a composite is explored on its flattened view', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(ROOT);
+  await page.getByTestId('example-sat3_to_col3.gdg').click();
+  await page.getByTestId('tree-clause3').click();
+  await expect(page.getByTestId('box-o1')).toBeVisible();
+  await page.getByTestId('mode-flat').click();
+  const el = (id: string) => page.getByTestId(`el-${id}`);
+  await expect(el('at(o1,x)')).toBeVisible();
+  await page.getByTestId('explore').click();
+  await expect(page.getByTestId('explore-status')).toContainText('0 pins');
+  // two false inputs: the third can no longer be false
+  await el('in(1)').click();
+  await page.getByTestId('pin-state(in(1),ff)').click();
+  await el('in(2)').click();
+  await page.getByTestId('pin-state(in(2),ff)').click();
+  await expect(page.getByTestId('explore-status')).toContainText('2 pins');
+  await el('in(3)').click();
+  await expect(page.getByTestId('pin-menu')).toContainText('state(in(3),tt)');
+  await expect(page.getByTestId('pin-menu')).not.toContainText('state(in(3),ff)');
+  await page.getByTestId('pin-menu').getByRole('button', { name: 'Close' }).click();
+  // a pin on an element inside a child: the output of the second OR gadget is true
+  await el('t').click();
+  await page.getByTestId('pin-col(t,r)').click();
+  await expect(el('at(o2,out)')).toHaveAttribute('data-fill', '#d9534f');
+  // explore mode belongs to the flattened view
+  await page.getByTestId('mode-boxes').click();
+  await page.getByTestId('mode-flat').click();
+  await expect(page.getByTestId('explore-status')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+const PARAMS = `gadgetlab 1
+
+problem col3 {
+  sorts    { color = {r, g, b}. }
+  instance { node(elem). edge(elem, elem). }
+  witness  { col(elem, color). }
+  encoding {
+    1 { col(N,C) : color(C) } 1 :- node(N).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  observe { state(P,C) :- port(P), col(P,C). }
+}
+
+gadget chain : col3 {
+  params { n = 2. }
+  ports { a. z. }
+  facts {
+    node(a;z). node(m(1..n)).
+    edge(a,m(1)). edge(m(I),m(I+1)) :- I = 1..n-1. edge(m(n),z).
+  }
+}
+
+gadget c : col3 composite {
+  ports { a. z. }
+  parts {
+    place(chain, k1).   % the first link
+    expose((k1,a), a). expose((k1,z), z).
+  }
+}
+`;
+
+test('parameters, copy and paste of boxes, and a port rename are single text edits', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const errors = collectErrors(page);
+  await openText(page, PARAMS, 'params.gdg');
+  await page.getByTestId('tree-c').click();
+  const box = page.getByTestId('box-k1');
+  await expect(box).toBeVisible();
+
+  // a selected box shows its parameters; a new value is one `param` fact
+  await box.click();
+  const n = page.getByTestId('param-n');
+  await expect(n).toHaveValue('2');
+  await n.fill('5');
+  await n.press('Enter');
+  await expect.poll(() => text(page)).toContain('param(k1, n, 5).');
+  await expect(box).toContainText('n=5');
+  expect(await text(page)).toContain('place(chain, k1).   % the first link');
+
+  // copy and paste: a new instance with the same parameter value
+  await box.click();
+  await page.getByTestId('copy-box').click();
+  await page.getByTestId('paste-box').click();
+  await expect(page.getByTestId('box-c1')).toBeVisible();
+  let now = await text(page);
+  expect(now).toContain('place(chain, c1).');
+  expect(now).toContain('param(c1, n, 5).');
+  await expect(page.getByTestId('box-c1')).toContainText('n=5');
+  // the pasted box is selected; Ctrl+D duplicates it
+  await page.getByTestId('composite-canvas').focus();
+  await page.keyboard.press('Control+d');
+  await expect(page.getByTestId('box-c2')).toBeVisible();
+  // one undo takes the duplicate away again, placement, parameter and position together
+  await page.keyboard.press('Control+z');
+  await expect(page.getByTestId('box-c2')).toHaveCount(0);
+  expect(await text(page)).not.toContain('c2');
+
+  // back to the default: the fact goes
+  await box.click();
+  await page.getByTestId('param-reset-n').click();
+  await expect.poll(() => text(page)).not.toContain('param(k1');
+  await expect(page.getByTestId('param-n')).toHaveValue('2');
+
+  // a port of the frame is renamed in ports and in the exposure
+  await page.getByTestId('pin-:a').click();
+  await page.getByTestId('rename-port-button').click();
+  await page.getByTestId('rename-port').fill('in(1)');
+  await page.getByTestId('rename-port').press('Enter');
+  await expect(page.getByTestId('pin-:in(1)')).toBeVisible();
+  now = await text(page);
+  expect(now).toContain('ports { in(1). z. }');
+  expect(now).toContain('expose((k1,a),in(1)).');
+  // the renamed port stays selected; a name that is taken is refused, and the text stays
+  await expect(page.getByTestId('pin-:in(1)')).toHaveClass(/selected/);
+  await page.getByTestId('composite-canvas').focus();
+  await page.keyboard.press('F2');
+  await page.getByTestId('rename-port').fill('z');
+  await page.getByTestId('rename-port').press('Enter');
+  await expect(page.getByTestId('canvas-message')).toContainText('already exists');
+  expect(await text(page)).toBe(now);
+  expect(errors).toEqual([]);
+});

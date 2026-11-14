@@ -118,12 +118,12 @@ describe('CheckScheduler with clingo', () => {
   it('marks results stale by fingerprint after an edit, and recomputes', async () => {
     const s = new CheckScheduler({ engine });
     await s.update(project());
-    // everything but the test, which takes a minute
+    // everything but the tests: `small` takes a minute
     await s.run(
       s
         .snapshot()
         .objects.map((o) => o.name)
-        .filter((n) => n !== 'small'),
+        .filter((n) => n !== 'small' && n !== 'tiny'),
       'explicit',
     );
     expect(status(s.snapshot(), 'varg_bool').status).toBe('verified');

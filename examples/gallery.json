@@ -72,7 +72,18 @@
         "text": "`clause3` is built from two `or2` boxes. Its relation is computed from the children's relations (abstract) and from the flattened graph (concrete); Verified means the two agree."
       },
       {
-        "title": "Run the end-to-end test",
+        "title": "Run the exhaustive test",
+        "open": "tiny",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "tiny": "tested"
+          }
+        },
+        "text": "The test `tiny` runs the reduction on all 512 formulas with one variable and three clauses and compares the answers on both sides; 42 of them are unsatisfiable, so both directions are exercised. Tests never start by themselves: press **Run test**. It takes a few seconds."
+      },
+      {
+        "title": "Run the sampled test",
         "open": "small",
         "anchor": "results",
         "done": {
@@ -80,7 +91,7 @@
             "small": "tested"
           }
         },
-        "text": "The test `small` runs the reduction on 2,000 sampled formulas and compares the answers on both sides. Tests never start by themselves: press **Run test**. It takes about a minute, and its status then reads Tested, with the number of instances."
+        "text": "The test `small` draws 2,000 larger formulas. A sample is not uniform: all of these are satisfiable, and the status message says so. Press **Run test**; it takes about a minute, and its status then reads Tested, with the number of instances."
       }
     ]
   },

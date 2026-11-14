@@ -5,7 +5,8 @@ correctness exhaustively with [clingo](https://potassco.org/clingo/), and compos
 nested designs and full reductions. Everything runs client-side: clingo runs as WebAssembly in
 web workers, and there is no server.
 
-**Status:** version 0.1.0, the last of the nine milestones of the specification. The browser
+**Status:** version 0.1.0: the nine milestones of the specification, and a tenth that closed
+the items they left open. The browser
 app edits `.gdg` projects as text and by drawing, in one undo history. It computes interface
 relations and checks properties and contracts live, composes gadgets into composites with stubs
 for top-down design, expands reductions, runs bounded end-to-end tests with witness maps, and

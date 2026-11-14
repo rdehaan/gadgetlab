@@ -200,3 +200,82 @@ gadget c : col3 composite {
     expect(sub(t, 'c', 'facts')).toBe(sub(C, 'c', 'facts'));
   });
 });
+
+describe('parameters and ports on the composite canvas', () => {
+  const P = `${COL3}
+gadget chain : col3 {
+  params { n = 2. w = 1. }
+  ports { a. z. }
+  facts { node(a;z). }
+}
+gadget c : col3 composite {
+  ports { a. z. }
+  parts {
+    place(chain, k1). place(chain, k2).
+    param(k1, n, 5).   % long
+    param(k2, w, W) :- W = 3.
+    expose((k1,a), a). expose((k2,z), z).
+  }
+  facts { edge(a, z). edge(at(k1,z), a). }
+}
+property p on c { sat(state(a,tt)). }
+`;
+
+  it('shows each box with its defaults and which parameters a rule sets', async () => {
+    const p = parseProject(P);
+    const r = await compositeView(p, getBlock(p, 'c', 'gadget')!, engine);
+    expect(r.status).toBe('ok');
+    if (r.status !== 'ok') return;
+    expect(r.view.boxes.map((b) => [b.inst, b.params, b.defaults, b.lockedParams])).toEqual([
+      ['k1', { n: 5 }, { n: 2, w: 1 }, []],
+      ['k2', { w: 3 }, { n: 2, w: 1 }, ['w']],
+    ]);
+  });
+
+  it('sets a parameter in place, adds a new fact, and removes one', () => {
+    const changed = edit(P, [{ op: 'setParam', inst: 'k1', name: 'n', value: 7 }]);
+    expect(sub(changed, 'c', 'parts')).toContain('param(k1,n,7).   % long');
+    const added = edit(P, [{ op: 'setParam', inst: 'k2', name: 'n', value: 4 }]);
+    expect(sub(added, 'c', 'parts')).toMatch(/expose\(\(k2,z\), z\)\.\n\s+param\(k2, n, 4\)\.$/);
+    // the rule for w is untouched
+    expect(sub(added, 'c', 'parts')).toContain('param(k2, w, W) :- W = 3.');
+    const gone = edit(P, [{ op: 'setParam', inst: 'k1', name: 'n' }]);
+    expect(sub(gone, 'c', 'parts')).not.toContain('param(k1');
+    expect(sub(gone, 'c', 'parts')).toContain('% long');
+    // the same value again changes nothing
+    expect(editParts(P, 'c', [{ op: 'setParam', inst: 'k1', name: 'n', value: 5 }]).change).toBe(
+      undefined,
+    );
+  });
+
+  it('refuses a parameter of an unknown instance, a bad name and a fraction', () => {
+    const bad = (op: PartsOp) => expect(() => edit(P, [op])).toThrow(EditError);
+    bad({ op: 'setParam', inst: 'nope', name: 'n', value: 1 });
+    bad({ op: 'setParam', inst: 'k1', name: 'N', value: 1 });
+    bad({ op: 'setParam', inst: 'k1', name: 'n', value: 1.5 });
+  });
+
+  it('pastes a box: a new instance with the copied parameter values', async () => {
+    const t = edit(P, [{ op: 'place', gadget: 'chain', params: { n: 5 }, at: { x: 40, y: 60 } }]);
+    expect(sub(t, 'c', 'parts')).toMatch(/place\(chain, c1\)\.\n\s+param\(c1, n, 5\)\.$/);
+    expect(sub(t, 'c', 'layout')).toBe('pos(c1,40,60).');
+    const p = parseProject(t);
+    const r = await compositeView(p, getBlock(p, 'c', 'gadget')!, engine);
+    expect(r.status === 'ok' && r.view.boxes.find((b) => b.inst === 'c1')?.params).toEqual({
+      n: 5,
+    });
+  });
+
+  it('renames a port in ports, exposures and own facts, and nowhere else', () => {
+    const t = edit(P, [{ op: 'renamePort', from: 'a', to: 'in(1)' }]);
+    expect(sub(t, 'c', 'ports')).toBe('in(1). z.');
+    expect(sub(t, 'c', 'parts')).toContain('expose((k1,a),in(1)).');
+    expect(sub(t, 'c', 'facts')).toBe('edge(in(1), z). edge(at(k1,z), in(1)).');
+    // the child's port `a`, the other gadget and the property keep their text
+    expect(sub(t, 'chain', 'ports')).toBe('a. z.');
+    expect(t).toContain('property p on c { sat(state(a,tt)). }');
+    const bad = (op: PartsOp) => expect(() => edit(P, [op])).toThrow(EditError);
+    bad({ op: 'renamePort', from: 'a', to: 'z' });
+    bad({ op: 'renamePort', from: 'nope', to: 'q' });
+  });
+});

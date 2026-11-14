@@ -1,14 +1,20 @@
 // Results of a bounded test and of a reduction (spec §6, "Results"): the
-// summary, the table of instances with failures first, the plot of target
+// summary, the table of instances (failures first; it can be filtered and
+// sorted), the plot of target
 // size against source size, and the row actions that open an instance in the
 // reduction viewer or save it as an `instance` block. A passing test reads
 // "Tested (n instances)", never a bare tick (spec §13).
 import { useMemo, useState } from 'react';
 import {
+  DEFAULT_ROW_SORT,
   failureLabel,
   getBlock,
   statusText,
+  viewRows,
   type InstanceRow,
+  type RowFilter,
+  type RowSort,
+  type RowSortKey,
   type ObjectState,
   type Reduction,
   type Test,
@@ -328,17 +334,22 @@ function Mark({
 
 // ---------------------------------------------------------------------------
 
+const COLUMNS: { key?: RowSortKey; label: string; title: string }[] = [
+  { key: 'index', label: '#', title: 'Position in the family' },
+  { key: 'outcome', label: 'Result', title: 'Failures first' },
+  { key: 'source', label: 'Source', title: 'Is the source a yes-instance?' },
+  { label: 'Target', title: "The target's answer: concrete / abstract" },
+  { key: 'targetSize', label: 'Size', title: 'Target size: elements, facts' },
+  { key: 'time', label: 'ms', title: 'Time for this instance' },
+];
+
 function InstanceTable({ rows, test, red }: { rows: InstanceRow[]; test: Test; red: Reduction }) {
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<number | null>(null);
-  const [only, setOnly] = useState(false);
-  const sorted = useMemo(
-    () =>
-      [...rows]
-        .filter((r) => !only || r.outcome !== 'pass')
-        .sort((a, b) => RANK[a.outcome] - RANK[b.outcome] || a.index - b.index),
-    [rows, only],
-  );
+  const [filter, setFilter] = useState<RowFilter>({});
+  const [sort, setSort] = useState<RowSort>(DEFAULT_ROW_SORT);
+  // filtering and ordering are core's (`viewRows`); the table only pages
+  const sorted = useMemo(() => viewRows(rows, filter, sort), [rows, filter, sort]);
   const title = (r: InstanceRow) => r.name ?? `instance ${r.index + 1} of ${test.name}`;
   const view = (r: InstanceRow, failure?: TestFailure) =>
     showInViewer(test.name, red.name, r.facts, title(r), failure);
@@ -353,25 +364,110 @@ function InstanceTable({ rows, test, red }: { rows: InstanceRow[]; test: Test; r
         : `instance ${r.index + 1} of test ${test.name}`,
     );
   const bad = rows.filter((r) => r.outcome !== 'pass').length;
+  const only = filter.outcome === 'not-pass';
+  const filtered = sorted.length !== rows.length;
+  const sortBy = (key: RowSortKey) =>
+    setSort(sort.key === key ? { key, descending: !sort.descending } : { key });
   return (
     <section className="wb-section" aria-label="Instances">
       <h3>
         Instances{' '}
         <label className="wb-chip">
-          <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> only
-          the {bad} that did not pass
+          <input
+            type="checkbox"
+            checked={only}
+            onChange={(e) =>
+              setFilter({ ...filter, outcome: e.target.checked ? 'not-pass' : 'all' })
+            }
+          />{' '}
+          only the {bad} that did not pass
         </label>
       </h3>
+      <div className="tr-filters small" role="group" aria-label="Filter the instances">
+        <label>
+          Result{' '}
+          <select
+            value={filter.outcome ?? 'all'}
+            onChange={(e) =>
+              setFilter({ ...filter, outcome: e.target.value as RowFilter['outcome'] })
+            }
+            data-testid="filter-outcome"
+          >
+            <option value="all">all</option>
+            <option value="not-pass">did not pass</option>
+            <option value="fail">failed</option>
+            <option value="unknown">not decided</option>
+            <option value="error">error</option>
+            <option value="pass">passed</option>
+          </select>
+        </label>
+        <label>
+          Source{' '}
+          <select
+            value={filter.source ?? 'all'}
+            onChange={(e) =>
+              setFilter({ ...filter, source: e.target.value as RowFilter['source'] })
+            }
+            data-testid="filter-source"
+          >
+            <option value="all">all</option>
+            <option value="yes">yes-instances</option>
+            <option value="no">no-instances</option>
+            <option value="unknown">not decided</option>
+          </select>
+        </label>
+        <label>
+          Containing{' '}
+          <input
+            type="search"
+            value={filter.text ?? ''}
+            placeholder="a fact, such as lit(c(1)"
+            onChange={(e) => setFilter({ ...filter, text: e.target.value })}
+            data-testid="filter-text"
+          />
+        </label>
+        <span className="muted" data-testid="filter-count" aria-live="polite">
+          {filtered ? `${sorted.length} of ${rows.length} instances` : `${rows.length} instances`}
+        </span>
+        {(filtered || sort.key !== DEFAULT_ROW_SORT.key || sort.descending) && (
+          <button
+            className="link"
+            onClick={() => (setFilter({}), setSort(DEFAULT_ROW_SORT))}
+            data-testid="filter-clear"
+          >
+            Clear
+          </button>
+        )}
+      </div>
       <div className="wb-table-wrap">
         <table className="wb-table" data-testid="instance-table">
           <thead>
             <tr>
-              <th>#</th>
-              <th>Result</th>
-              <th title="Is the source a yes-instance?">Source</th>
-              <th title="The target's answer: concrete / abstract">Target</th>
-              <th title="Target size: elements, facts">Size</th>
-              <th>ms</th>
+              {COLUMNS.map((c) => {
+                const key = c.key;
+                const on = key !== undefined && sort.key === key;
+                return (
+                  <th
+                    key={c.label}
+                    title={c.title}
+                    aria-sort={on ? (sort.descending ? 'descending' : 'ascending') : undefined}
+                  >
+                    {key ? (
+                      <button
+                        className="tr-sort"
+                        onClick={() => sortBy(key)}
+                        data-testid={`sort-${key}`}
+                        title={`${c.title}. Click to sort.`}
+                      >
+                        {c.label}
+                        {on ? (sort.descending ? ' ▼' : ' ▲') : ''}
+                      </button>
+                    ) : (
+                      c.label
+                    )}
+                  </th>
+                );
+              })}
               <th></th>
             </tr>
           </thead>
@@ -389,6 +485,11 @@ function InstanceTable({ rows, test, red }: { rows: InstanceRow[]; test: Test; r
           </tbody>
         </table>
       </div>
+      {sorted.length === 0 && (
+        <p className="muted small" data-testid="filter-empty">
+          No instance matches the filter.
+        </p>
+      )}
       {sorted.length > limit && (
         <p className="small">
           Showing {limit} of {sorted.length}.{' '}

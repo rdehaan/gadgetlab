@@ -300,3 +300,77 @@ test('a running test can be cancelled', async ({ page }) => {
   await expect(page.getByTestId('run-test')).toBeEnabled();
   expect(errors).toEqual([]);
 });
+
+// ---------------------------------------------------------------------------
+// Milestone 9: filters and sorting of the instance table, explore mode in the viewer
+
+test('the instance table filters and sorts, and both sides of the viewer can be explored', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const errors = collectErrors(page);
+  await openText(page, EXAMPLE, 'sat3_to_col3.gdg');
+  await runTest(page, 'tiny', 'tested', 200_000);
+  await expect(page.getByTestId('results').getByTestId('status-tiny')).toHaveText(
+    'Tested (512 instances)',
+  );
+  await expect(page.getByTestId('test-summary')).toContainText('470 yes, 42 no');
+  const count = page.getByTestId('filter-count');
+  const rows = page.getByTestId('instance-table').locator('tbody tr.tr-row');
+  await expect(count).toHaveText('512 instances');
+
+  // the 42 unsatisfiable formulas; among them those whose first literal is positive
+  await page.getByTestId('filter-source').selectOption('no');
+  await expect(count).toHaveText('42 of 512 instances');
+  await expect(rows).toHaveCount(42);
+  await page.getByTestId('filter-text').fill('lit(c(1),1,x,pos)');
+  await expect(count).toContainText(/^\d+ of 512 instances$/);
+  expect(await rows.count()).toBeLessThan(42);
+  await page.getByTestId('filter-text').fill('no such fact');
+  await expect(page.getByTestId('filter-empty')).toBeVisible();
+  await page.getByTestId('filter-clear').click();
+  await expect(count).toHaveText('512 instances');
+
+  // a column header sorts; a second click reverses
+  await page.getByTestId('sort-index').click();
+  await expect(rows.first()).toHaveAttribute('data-testid', 'instance-row-0');
+  await page.getByTestId('sort-index').click();
+  await expect(rows.first()).toHaveAttribute('data-testid', 'instance-row-511');
+  await expect(
+    page.getByTestId('instance-table').locator('th[aria-sort="descending"]'),
+  ).toHaveCount(1);
+
+  // a no-instance in the viewer: explore mode says there is nothing to pin
+  await page.getByTestId('filter-source').selectOption('no');
+  await rows.first().getByRole('button', { name: 'View' }).click();
+  const viewer = page.getByTestId('reduction-viewer');
+  const source = viewer.getByTestId('viewer-source');
+  const target = viewer.getByTestId('viewer-target');
+  await expect(viewer.getByTestId('target-answer')).toContainText('no-instance');
+  await target.getByTestId('explore').click();
+  await expect(target.getByTestId('explore-status')).toContainText('there is no solution');
+  await target.getByTestId('explore').click();
+
+  // a yes-instance: pin the variable on the source, then a colour on the target
+  await page.getByTestId('filter-source').selectOption('yes');
+  await rows.first().getByRole('button', { name: 'View' }).click();
+  await expect(viewer.getByTestId('target-answer')).toContainText('yes-instance');
+  await source.getByTestId('explore').click();
+  await expect(source.getByTestId('explore-status')).toContainText('0 pins');
+  await source.getByTestId('el-x').click();
+  await expect(source.getByTestId('pin-menu')).toContainText('true(x)');
+  await source.getByTestId('pin-menu').getByRole('button', { name: 'Close' }).click();
+  // explore mode is on for one canvas at a time
+  await target.getByTestId('explore').click();
+  await expect(source.getByTestId('explore-status')).toHaveCount(0);
+  await expect(target.getByTestId('explore-status')).toContainText('0 pins');
+  await target.getByTestId('el-at(pal,t)').click();
+  await target.getByTestId('pin-col(at(pal,t),r)').click();
+  await expect(target.getByTestId('explore-status')).toContainText('1 pin');
+  await expect(target.getByTestId('el-at(pal,t)')).toHaveAttribute('data-fill', '#d9534f');
+  // leaving the tab ends it
+  await page.getByTestId('tree-or2').click();
+  await page.getByTestId('tree-tiny').click();
+  await expect(target.getByTestId('explore-status')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

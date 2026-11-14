@@ -22,6 +22,7 @@ describe('block parser', () => {
       'property clause3_iff',
       'reduction sat3_to_col3',
       'test small',
+      'test tiny',
     ]);
   });
 

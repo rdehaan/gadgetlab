@@ -120,3 +120,13 @@ what is still possible and what is forced:
 
 Port states such as `state(a,ff)` can be pinned too. If no solution satisfies the pins, the
 status line says so. **Clear pins** starts again.
+
+Explore works on every graph canvas, one at a time:
+
+- A concrete gadget or an instance, as above.
+- A composite, in its **Flattened** view: the pins are over the flattened elements, such as
+  `col(at(o1,x),r)`, and over the composite's port states.
+- Either side of the [reduction viewer](reductions.md#the-reduction-viewer): the source
+  instance, or its image under the reduction.
+
+Instances of [quantified problems](quantified.md) cannot be explored.

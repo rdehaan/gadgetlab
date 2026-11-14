@@ -599,6 +599,6 @@ test('help covers the canvas, with highlighted examples', async ({ page }) => {
   await expect(help.locator('h1')).toHaveText('Drawing a gadget');
   await expect(help.locator('pre code.language-gdg .hl-keyword').first()).toHaveText('gadgetlab');
   // the view section of the language page is linked from it
-  await help.getByRole('link', { name: 'view' }).click();
+  await help.getByRole('link', { name: 'view', exact: true }).click();
   await expect(help).toHaveAttribute('data-page', 'guide/language');
 });

@@ -45,6 +45,7 @@ import {
   togglePin,
   undo,
   useCanvas,
+  type ExploreRunner,
 } from './state';
 
 const R = 13;
@@ -116,6 +117,7 @@ export function GraphCanvas({
   groups,
   viewKey,
   overlay: overlayAtoms,
+  explore: exploreRun,
 }: {
   block: FactBlock;
   problem: Problem;
@@ -126,11 +128,14 @@ export function GraphCanvas({
   /**
    * For the reduction viewer, which shows two read-only canvases at once:
    * the key of this canvas's automatic layout, instead of the block's name.
-   * Such a canvas has no Solve and no Explore; its overlay comes from `overlay`.
+   * Such a canvas has no Solve; its overlay comes from `overlay`, and it has
+   * Explore only when `explore` is given.
    */
   viewKey?: string;
   /** Witness atoms to paint, instead of the shared painted witness. */
   overlay?: string[];
+  /** With `viewKey`: what explore mode solves for the facts this canvas shows. */
+  explore?: ExploreRunner;
 }) {
   const tool = useCanvas((s) => s.tool);
   const selection = useCanvas((s) => s.selection);
@@ -140,7 +145,7 @@ export function GraphCanvas({
   const painted = useCanvas((s) =>
     !viewKey && s.painted?.block === block.name ? s.painted : null,
   );
-  const exploring = useCanvas((s) => s.exploring);
+  const exploring = useCanvas((s) => s.exploring === slot);
   const explored = useCanvas((s) => s.explored);
   const pins = useCanvas((s) => s.pins);
   const snap = useCanvas((s) => s.snap);
@@ -724,9 +729,9 @@ export function GraphCanvas({
 
   // ------------------------------------------------------------- overlay
   const overlay: Overlay | null = useMemo(() => {
+    if (exploring) return explored?.status === 'ok' ? buildOverlay(view, explored.forced) : null;
     if (overlayAtoms) return overlayAtoms.length ? buildOverlay(view, overlayAtoms) : null;
     if (painted) return buildOverlay(view, painted.atoms);
-    if (exploring && explored?.status === 'ok') return buildOverlay(view, explored.forced);
     return null;
   }, [overlayAtoms, painted, exploring, explored, view]);
   const maybe = useMemo(
@@ -964,10 +969,11 @@ export function GraphCanvas({
             Solve
           </button>
         )}
-        {!groups && !viewKey && (
+        {(!viewKey || exploreRun) && (
           <button
             className={exploring ? 'on' : ''}
-            onClick={() => setExploring(!exploring)}
+            aria-pressed={exploring}
+            onClick={() => setExploring(!exploring, slot, exploreRun)}
             data-testid="explore"
             title="Explore: pin values and see what stays possible and what is forced"
           >
@@ -1284,7 +1290,9 @@ export function GraphCanvas({
           <span data-testid="explore-status">
             Explore:{' '}
             {explored?.status === 'unsat'
-              ? 'no solution satisfies the pins'
+              ? pins.length
+                ? 'no solution satisfies the pins'
+                : 'there is no solution, so nothing to pin'
               : explored?.status === 'ok'
                 ? `${pins.length} pin${pins.length === 1 ? '' : 's'}; click an element to pin a value`
                 : busy

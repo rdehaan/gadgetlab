@@ -172,6 +172,10 @@ The results panel of a test shows:
 - **The table of instances**, failures first. **View** opens a row in the reduction viewer.
   **Save** writes the source instance into the project as an `instance` block, so a
   counterexample becomes a permanent regression case.
+- **Filters** above the table: by result, by the source's answer, and by text. The text filter
+  keeps the rows in which every word occurs in a fact of the source instance, in its name or in
+  a failure. A click on a column header sorts by that column, and a second click reverses the
+  order. **Clear** brings back all rows, failures first.
 
 Read the message under the status. It says when a direction was never exercised, for example
 "no no-instance among them": a family with only yes-instances cannot show that no-instances map
@@ -200,6 +204,9 @@ and its image on the right, both read-only.
   elements.
 - When both sides are yes-instances, one solution is painted on each. For a witness-map
   failure, the input witness is painted on one side and the derived atoms on the other.
+- [**Explore**](canvas.md#explore) on either side treats that side as an instance of its
+  problem: pin a value and see what the other elements can still be. It is on for one side at a
+  time, and it replaces the painted witnesses of that side while it is on.
 - **Save source** and **Save target** write either side as an `instance` block, which you can
   then draw, solve and edit like any other.
 

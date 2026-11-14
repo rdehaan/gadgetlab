@@ -355,7 +355,9 @@ solutions. The checker has no report for an instance of its own; tests decide in
 **Witnesses and explore (app only).** A witness of an interface state is an answer set whose
 `state/2` and `summary/2` atoms are exactly that state, shown on its witness atoms. Explore
 mode adds pinned ground atoms as constraints and shows the brave consequences (true in some
-answer set: possible) and the cautious consequences (true in every answer set: forced).
+answer set: possible) and the cautious consequences (true in every answer set: forced). It runs
+on a concrete gadget, on an instance, on a composite's flattened program (over flattened
+element names), and on either side of an expanded reduction, read as an instance of its problem.
 
 **Contracts.** S is the set of projected answer sets of `spec` (with sort facts and `port/1`
 added), or the rows of `table`. `assuming` restricts both R and S. `exact`: R = S. `sound`:
@@ -511,6 +513,23 @@ without answer sets makes it false.
 
 A sweep's status is Refuted if any binding is refuted; else error; else Unknown; Verified only
 if every binding is Verified.
+
+What success looks like, by kind of object:
+
+| Object | Status when all is well |
+| --- | --- |
+| Concrete gadget, stub | `ok`: the relation was computed (a stub's is its exact contract) |
+| Composite in mode `both` with every stub implemented | `verified`: the refinement check holds |
+| Composite in mode `abstract` or `concrete`, or with unimplemented stubs | `ok` |
+| Property, contract | `verified`, or `verified-assuming-stubs` when it rests on a stub taken on trust |
+| The exact contract that defines a stub | `ok`: there is nothing to compare it with |
+| `implement` statement | `verified` |
+| Reduction | `ok`, with the names of its tests in the message |
+| Test | `tested`, with the number of instances; never `verified` |
+| Problem, instance | no status: they have no check of their own |
+
+So a project is in order when no object is `refuted`, `error`, `blocked` or `unknown`; `ok` is
+not a weaker `verified`, it is the success status of objects that state no claim.
 
 ## 7. Evaluation
 
@@ -1881,6 +1900,18 @@ test small on sat3_to_col3 {
   expect equivalent.
   mode both.
 }
+
+% a sample is not uniform: all 2000 instances of `small` are satisfiable. This test runs
+% every formula with one variable and three clauses: 512 instances, 42 of them unsatisfiable
+test tiny on sat3_to_col3 {
+  instances {
+    var(x).  clause(c(1..3)).
+    1 { lit(C,I,x,S) : sign(S) } 1 :- clause(C), I = 1..3.
+  }
+  limit 1000.
+  expect equivalent.
+  mode both.
+}
 ```
 <!-- /generated -->
 
@@ -2120,6 +2151,18 @@ The fragment encoding and the observe rules of the Hamiltonian Cycle example:
   proof as properties over witness atoms (`sat(next(in,a), not next(a,b), next(b,out))`), and
   give composites and tests `mode concrete.` The reduction then has no `accept` and only the
   concrete witness maps.
+- **A port condition that depends on neighbours outside the gadget** (maximal independent
+  set, dominating set: a node left out needs a chosen neighbour, which may lie in another
+  gadget). Two rules follow. First, do not enforce the condition at ports in `fragment`: a
+  gadget cannot see the port's other neighbours, so restrict the constraint to inner elements
+  (`not port(X)` in its body) and keep the full constraint in `encoding`, which decides whole
+  instances. Second, a port's `state` must be a function of the shared element's own witness
+  atoms (chosen or not), because glued ports must agree on their state. "Left out and already
+  dominated from inside" differs between two gadgets that share the port, so as a state it makes
+  the abstract side reject correct combinations: the refinement check fails, or a test reports
+  "abstract and concrete answers differ". State such lemmas as properties over witness atoms,
+  and use `mode concrete.` for the composites and tests that depend on them, as for non-local
+  targets above.
 - **Exhaustive tiny families.** A generator whose answer sets are few (below `limit`) is run
   completely, and the status says "all the instances there are". One variable and three clauses
   give 512 formulas, 42 of them unsatisfiable: both answers, no sampling bias.

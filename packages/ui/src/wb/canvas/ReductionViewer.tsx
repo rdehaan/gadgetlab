@@ -1,21 +1,24 @@
 // The reduction viewer (spec §6, "Results"): a source instance on the left,
 // its expansion on the right, with the gadget instances of the target as
-// groups that collapse to one node. Both sides are read-only graph canvases.
+// groups that collapse to one node. Both sides are read-only graph canvases;
+// each can be explored (spec §4) as an instance of its problem.
 // A reduction's tab picks a source `instance` block; a test's tab opens rows
 // of its results table here.
 import { useMemo } from 'react';
 import {
   collapseGroups,
+  exploreFacts,
   getBlock,
+  isQuantified,
   overlayAtoms,
   type FactBlock,
   type Problem,
   type Provenance,
   type Reduction,
 } from '@gadgetlab/core';
-import { openHelp, useWb } from '../store';
+import { engineFor, openHelp, useWb } from '../store';
 import { GraphCanvas } from './Canvas';
-import { select } from './state';
+import { select, type ExploreRunner } from './state';
 import {
   closeViewer,
   collapseAll,
@@ -84,6 +87,33 @@ export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
     [target, tab],
   );
   const sourceProblem = getBlock(project, red.source.name, 'problem');
+  // explore mode on a side: its facts as an instance of its problem; not for quantified problems
+  const sourceFacts = shown?.facts;
+  const exploreSource = useMemo<ExploreRunner | undefined>(
+    () =>
+      shownSource && sourceFacts && !isQuantified(shownSource)
+        ? (pins) =>
+            exploreFacts(shownSource, sourceFacts, pins, engineFor('interactive'), {
+              label: 'source instance',
+              block: red.name,
+            })
+        : undefined,
+    [shownSource, sourceFacts, red.name],
+  );
+  const exploreTarget = useMemo<ExploreRunner | undefined>(
+    () =>
+      target && !isQuantified(target.problem)
+        ? (pins) =>
+            exploreFacts(
+              target.problem,
+              target.facts.map((f) => f.key),
+              pins,
+              engineFor('interactive'),
+              { label: `target instance: the expansion of ${red.name}`, block: red.name },
+            )
+        : undefined,
+    [target, red.name],
+  );
 
   return (
     <section className="cp rv" aria-label="Reduction viewer" data-testid="reduction-viewer">
@@ -204,6 +234,7 @@ export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
               editable={false}
               viewKey={`${tab}:source:${shown.facts.join(' ')}`}
               overlay={paint.source}
+              {...(exploreSource ? { explore: exploreSource } : {})}
             />
           </div>
           {target && targetBlock && drawn && (
@@ -227,6 +258,7 @@ export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
                 groups={groups}
                 viewKey={`${tab}:target:${shown.facts.join(' ')}`}
                 overlay={targetOverlay}
+                {...(exploreTarget ? { explore: exploreTarget } : {})}
               />
             </div>
           )}

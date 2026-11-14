@@ -9,7 +9,8 @@
     "clause3": "verified",
     "clause3_iff": "verified",
     "sat3_to_col3": "ok",
-    "small": "tested"
+    "small": "tested",
+    "tiny": "tested"
   },
   "relations": {
     "palette": ["state(base,bb) state(f,ff) state(t,tt)"],
@@ -130,20 +131,74 @@
     "small": {
       "instances": 2000,
       "decided": 2000,
-      "source": { "yes": 2000, "no": 0 },
-      "target": { "yes": 2000, "no": 0 },
+      "source": {
+        "yes": 2000,
+        "no": 0
+      },
+      "target": {
+        "yes": 2000,
+        "no": 0
+      },
       "failures": 0,
       "timeouts": 0,
       "errors": 0,
       "kinds": {},
       "maps": {
-        "forward concrete": { "checked": 11076, "failed": 0 },
-        "backward concrete": { "checked": 40000, "failed": 0 },
-        "forward abstract": { "checked": 11076, "failed": 0 },
-        "backward abstract": { "checked": 11076, "failed": 0 }
+        "forward concrete": {
+          "checked": 11076,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 40000,
+          "failed": 0
+        },
+        "forward abstract": {
+          "checked": 11076,
+          "failed": 0
+        },
+        "backward abstract": {
+          "checked": 11076,
+          "failed": 0
+        }
       },
       "levels": ["concrete", "abstract"],
       "complete": false
+    },
+    "tiny": {
+      "instances": 512,
+      "decided": 512,
+      "source": {
+        "yes": 470,
+        "no": 42
+      },
+      "target": {
+        "yes": 470,
+        "no": 42
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 686,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 9400,
+          "failed": 0
+        },
+        "forward abstract": {
+          "checked": 686,
+          "failed": 0
+        },
+        "backward abstract": {
+          "checked": 686,
+          "failed": 0
+        }
+      },
+      "levels": ["concrete", "abstract"],
+      "complete": true
     }
   }
 }

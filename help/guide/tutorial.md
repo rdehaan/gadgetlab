@@ -119,12 +119,17 @@ The gadgets are pieces; the reduction puts them together. Click **sat3_to_col3**
 tree. Its `rules` block places one `varg` per variable and one `clause3` per clause, and glues
 them along the literals.
 
-Now click the test **small**, and press **Run test**. Tests never run by themselves, and this
-one takes about a minute: it runs the reduction on 2,000 sampled formulas, decides the formula
-and the graph, and compares the answers. Its status then reads **Tested (2000 instances)**. That
-wording is deliberate: a test is evidence, not proof.
+Now click the test **tiny**, and press **Run test**. Tests never run by themselves. This one
+runs the reduction on all 512 formulas with one variable and three clauses, decides the formula
+and the graph, and compares the answers; 42 of the formulas are unsatisfiable, so both
+directions are exercised. It takes a few seconds, and its status then reads
+**Tested (512 instances)**. That wording is deliberate: a test is evidence, not proof.
 
-To see a test fail, delete `edge(x,y).` from `or2` again and run the test once more. It is
+The test **small** draws 2,000 larger formulas and takes about a minute. A sample is not
+uniform: all 2,000 are satisfiable, and the status message says that the no direction was not
+exercised.
+
+To see a test fail, delete `edge(x,y).` from `or2` again and run `small` once more. It is
 Refuted, with the instances that went wrong listed first; each opens in the reduction viewer
 and can be saved as an `instance` block. Undo to repair the gadget.
 

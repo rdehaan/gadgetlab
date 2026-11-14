@@ -55,7 +55,9 @@ Click the canvas, or reach it with Tab, to give it the keyboard.
 | -------------------- | ------------------------------------------------------------ |
 | ] and [              | Select the next or the previous box                          |
 | Enter                | Open the selected box                                        |
-| F2                   | Rename the selected instance                                 |
+| F2                   | Rename the selected instance, or the selected port           |
+| Ctrl+C, Ctrl+V       | Copy the selected box, and paste it as a new instance        |
+| Ctrl+D               | Duplicate the selected box                                   |
 | Arrow keys           | Move the selected box by one grid step                       |
 | Delete, Backspace    | Remove the selected box, glue or exposure                    |
 | Escape               | Clear the selection                                          |

@@ -35,6 +35,10 @@ export interface CompositeBox {
   ports: string[];
   /** Parameter values that differ from the gadget's defaults. */
   params: Record<string, number>;
+  /** The gadget's parameters with their default values, in declaration order. */
+  defaults: Record<string, number>;
+  /** Parameters whose value comes from a rule, not a ground `param` fact: not editable on the canvas. */
+  lockedParams: string[];
   /** Placed by a rule, not a ground fact: not editable on the canvas. */
   locked: boolean;
 }
@@ -119,6 +123,10 @@ function boxView(
       ...(impl ? { implementedBy: impl.gadget.name } : {}),
       ports: p.gadget.ports.map((x) => x.key),
       params,
+      defaults,
+      lockedParams: Object.keys(params).filter(
+        (k) => !written.has(`param(${p.key},${k},${params[k]})`),
+      ),
       locked: !written.has(`place(${p.gadget.name},${p.key})`),
     };
   });

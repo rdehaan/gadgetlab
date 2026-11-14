@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeRelation,
   explore,
+  exploreFacts,
   getBlock,
   instanceWitnesses,
   parseProject,
@@ -108,5 +109,78 @@ describe('explore mode on a gadget', () => {
     );
     expect(r.status).toBe('unsat');
     await expect(explore(project, or2, [{ atom: 'a :- b' }], engine)).rejects.toThrow();
+  });
+});
+
+describe('explore mode on a composite', () => {
+  const clause3 = getBlock(project, 'clause3', 'gadget')!;
+
+  it('explores the flattened facts, over flattened names', async () => {
+    const free = await explore(project, clause3, [], engine);
+    expect(free.status).toBe('ok');
+    expect(free.forced).toEqual(
+      expect.arrayContaining(['state(base,bb)', 'state(f,ff)', 'state(t,tt)']),
+    );
+    expect(free.possible.some((a) => a.startsWith('col(at(o1,x),'))).toBe(true);
+    // three false inputs cannot be: the clause gadget forces a true input
+    const allFalse = ['state(in(1),ff)', 'state(in(2),ff)', 'state(in(3),ff)'];
+    const none = await explore(
+      project,
+      clause3,
+      allFalse.map((atom) => ({ atom })),
+      engine,
+    );
+    expect(none.status).toBe('unsat');
+    // with two inputs false, the third is forced to be true or base
+    const two = await explore(
+      project,
+      clause3,
+      allFalse.slice(0, 2).map((atom) => ({ atom })),
+      engine,
+    );
+    expect(two.status).toBe('ok');
+    expect(two.possible).not.toContain('state(in(3),ff)');
+    // a pin on an inner element of a child
+    const inner = await explore(project, clause3, [{ atom: 'col(at(o2,out),r)' }], engine);
+    expect(inner.forced).toContain('col(at(o2,out),r)');
+    expect(inner.forced).toContain('col(t,r)');
+  });
+
+  it('refuses a stub', async () => {
+    const p = parseProject(`${COL3}
+gadget s : col3 stub { ports { t. } }`);
+    const r = await explore(p, getBlock(p, 's', 'gadget')!, [], engine);
+    expect(r.status).toBe('error');
+  });
+});
+
+describe('explore mode on ground facts', () => {
+  const col3 = getBlock(project, 'col3', 'problem')!;
+  const tri = ['node(a)', 'node(b)', 'node(c)', 'edge(a,b)', 'edge(b,c)', 'edge(a,c)'];
+
+  it('gives possible and forced witness atoms under pins', async () => {
+    const r = await exploreFacts(col3, tri, [{ atom: 'col(a,r)' }], engine);
+    expect(r.status).toBe('ok');
+    expect(r.forced).toEqual(['col(a,r)']);
+    expect(r.possible).toEqual(['col(a,r)', 'col(b,b)', 'col(b,g)', 'col(c,b)', 'col(c,g)']);
+    const two = await exploreFacts(col3, tri, [{ atom: 'col(a,r)' }, { atom: 'col(b,g)' }], engine);
+    expect(two.forced).toEqual(['col(a,r)', 'col(b,g)', 'col(c,b)']);
+  });
+
+  it('reports a no-instance and pins that cannot be met as unsat', async () => {
+    const k4 = [...tri, 'node(d)', 'edge(a,d)', 'edge(b,d)', 'edge(c,d)'];
+    expect((await exploreFacts(col3, k4, [], engine)).status).toBe('unsat');
+    const r = await exploreFacts(col3, tri, [{ atom: 'col(a,r)' }, { atom: 'col(b,r)' }], engine);
+    expect(r.status).toBe('unsat');
+  });
+
+  it('refuses a quantified problem', async () => {
+    const q = example('qcnf2_to_colext2');
+    const problem = q.blocks.find((b) => b.kind === 'problem' && b.name === 'colext2');
+    expect(problem?.kind).toBe('problem');
+    if (problem?.kind !== 'problem') return;
+    const r = await exploreFacts(problem, [], [], engine);
+    expect(r.status).toBe('error');
+    expect(r.message).toContain('quantified');
   });
 });

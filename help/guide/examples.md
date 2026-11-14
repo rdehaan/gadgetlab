@@ -21,6 +21,10 @@ example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see
 gadget, [Composing gadgets and using stubs](compose.md) through its clause gadget, and
 [Writing a reduction and a test](reductions.md) through its reduction.
 
+It has two tests. `tiny` runs all 512 formulas with one variable and three clauses, 42 of them
+unsatisfiable. `small` samples 2,000 formulas with three variables and three clauses; all of
+them are satisfiable, so `small` alone would say nothing about the no direction.
+
 ## 3-SAT to Vertex Cover
 
 Vertex Cover asks for a cover of at most `budget` nodes. A budget is a constraint on the whole

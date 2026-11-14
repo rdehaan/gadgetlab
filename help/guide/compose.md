@@ -153,10 +153,20 @@ A composite opens with its **box view** above the text.
   same from the keyboard.
 - Select a box or a wire and press Delete to remove it. F2 renames an instance, in `parts`, in
   `at(I, P)` terms of `facts`, and in `layout`.
+- A selected box shows the **parameters** of its gadget below the canvas. A new value is written
+  as a `param(I, K, V)` fact; **reset** removes the fact, so the gadget's default applies. A
+  value that a rule sets shows a lock.
+- **Copy** and **Paste** (Ctrl+C, Ctrl+V) place a new instance of the same gadget with the same
+  parameter values, also in another composite of the same problem. Ctrl+D does both. Glue and
+  exposures are not copied.
+- Click a port on the frame and press F2, or **Rename port**, to rename it in `ports`, in the
+  `expose` facts and in the composite's own `facts`. Properties and contracts are other blocks:
+  they keep the old name until you change them.
 - Double-click a box, or select it and press Enter, to open the child. A breadcrumb above the
   canvas shows the nesting path and leads back.
 - **Flattened** shows the flattened structure, read-only, with each element ringed in the colour
-  of its instance. A witness of a row of the concrete relation is painted there.
+  of its instance. A witness of a row of the concrete relation is painted there, and
+  [**Explore**](canvas.md#explore) works there as on a concrete gadget.
 
 Every canvas action is one edit of `parts`, `ports` or `layout`, so Undo works across the canvas
 and the text, as it does for [concrete gadgets](canvas.md).

@@ -640,7 +640,14 @@ export type PartsPort = [inst: string, port: string];
  */
 export type PartsOp =
   /** Place an instance of a gadget; `inst` defaults to a fresh name from the gadget's first letter. */
-  | { op: 'place'; gadget: string; inst?: string; at?: { x: number; y: number } }
+  | {
+      op: 'place';
+      gadget: string;
+      inst?: string;
+      at?: { x: number; y: number };
+      /** Parameter values of the new instance (pasting a copied box). */
+      params?: Record<string, number>;
+    }
   /** Remove an instance with its glue, exposures, parameters and position. */
   | { op: 'removeInstance'; inst: string }
   | { op: 'glue'; a: PartsPort; b: PartsPort }
@@ -650,6 +657,14 @@ export type PartsOp =
   | { op: 'unexpose'; from: PartsPort; to: string }
   /** Rename an instance in `parts`, in `at(I, P)` terms of `facts`, and in `layout`. */
   | { op: 'renameInstance'; from: string; to: string }
+  /** Set a parameter of an instance as a `param(I, name, V)` fact; without a value, remove that fact. */
+  | { op: 'setParam'; inst: string; name: string; value?: number }
+  /**
+   * Rename a port of the composite: in `ports`, in the `expose` facts and in
+   * the composite's own `facts`. Properties and contracts are other blocks
+   * and keep the old name.
+   */
+  | { op: 'renamePort'; from: string; to: string }
   /** Set box positions in `layout`. */
   | { op: 'move'; positions: { element: string; x: number; y: number }[] };
 
@@ -714,7 +729,71 @@ function runParts(d: Draft, op: PartsOp) {
       if (it === 'self') throw new EditError('`self` is reserved for the composite’s own facts');
       if (taken.has(it)) throw new EditError(`an instance named \`${it}\` already exists`);
       d.apply(insertInto(d, 'parts', [`place(${showTerm(g)}, ${it}).`]));
+      for (const [name, value] of Object.entries(op.params ?? {}))
+        runParts(d, { op: 'setParam', inst: it, name, value });
       if (op.at) runParts(d, { op: 'move', positions: [{ element: it, ...op.at }] });
+      return;
+    }
+    case 'setParam': {
+      const inst = showTerm(term(op.inst, 'instance name'));
+      if (!/^[a-z][A-Za-z0-9_]*$/.test(op.name))
+        throw new EditError(`\`${op.name}\` is not a parameter name`);
+      if (op.value !== undefined && !Number.isInteger(op.value))
+        throw new EditError(`the value of \`${op.name}\` must be an integer`);
+      const mine = (a: Term) =>
+        a.t === 'fun' &&
+        a.name === 'param' &&
+        a.args.length === 3 &&
+        showTerm(a.args[0]!) === inst &&
+        showTerm(a.args[1]!) === op.name;
+      const value = op.value;
+      // an existing fact takes the new value in its place
+      rewrite(d, 'parts', (a) => {
+        if (!mine(a) || a.t !== 'fun') return a;
+        if (value === undefined) return undefined;
+        const now = a.args[2]!;
+        return now.t === 'num' && now.v === value
+          ? a
+          : { ...a, args: [a.args[0]!, a.args[1]!, { t: 'num', v: value }] };
+      });
+      const found = (factStatements(d, 'parts')?.list ?? []).some((fs) =>
+        fs.keys.includes(`param(${inst},${op.name},${value})`),
+      );
+      if (value !== undefined && !found) {
+        if (!placedNames(d).has(inst))
+          throw new EditError(`no instance named \`${inst}\` is placed by a fact`);
+        d.apply(insertInto(d, 'parts', [`param(${inst}, ${op.name}, ${value}).`]));
+      }
+      return;
+    }
+    case 'renamePort': {
+      const from = showTerm(term(op.from, 'port name'));
+      const toTerm = term(op.to, 'port name');
+      const to = showTerm(toTerm);
+      if (from === to) return;
+      const block = d.block;
+      if (block.kind !== 'gadget' || !block.ports.some((p) => p.key === from))
+        throw new EditError(`\`${from}\` is not a port of \`${block.name}\``);
+      if (block.ports.some((p) => p.key === to))
+        throw new EditError(`a port named \`${to}\` already exists`);
+      const problem = d.problem;
+      rewrite(
+        d,
+        'ports',
+        (a) => (showTerm(a) === from ? toTerm : a),
+        (_, fs, next) => (fs.raw.length === 1 && next.length === 1 ? to : undefined),
+      );
+      rewrite(d, 'parts', (a) =>
+        a.t === 'fun' && a.name === 'expose' && a.args.length === 2 && showTerm(a.args[1]!) === from
+          ? { ...a, args: [a.args[0]!, toTerm] }
+          : a,
+      );
+      rewrite(
+        d,
+        'facts',
+        (a) => renameIn(problem, a, from, toTerm),
+        (sub, fs, next) => renameInText(problem, sub, fs, from, to, next),
+      );
       return;
     }
     case 'removeInstance': {
@@ -803,11 +882,11 @@ export function editParts(
   text: string,
   blockName: string,
   ops: PartsOp[],
-  opts: { fileName?: string } = {},
+  opts: { fileName?: string; problem?: Problem } = {},
 ): EditResult {
   const fileName = opts.fileName ?? 'project.gdg';
   const original = new SourceFile(fileName, text).text;
-  const d = new Draft(original, fileName, blockName, undefined, true);
+  const d = new Draft(original, fileName, blockName, opts.problem, true);
   if (d.block.readOnly) throw new EditError(`\`${blockName}\` comes from an included file`);
   for (const op of ops) runParts(d, op);
   const change = diffText(original, d.text);

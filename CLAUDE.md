@@ -5,8 +5,10 @@ whole before starting a milestone.
 
 ## How work proceeds
 
-- The build ran in the nine milestones of spec §12, one per session. All nine are done; the
-  notes in `docs/milestones/` say what each built, deferred and deviated from.
+- The build ran in the nine milestones of spec §12 (M0 to M8), one per session. All nine are
+  done; the notes in `docs/milestones/` say what each built, deferred and deviated from.
+- Work after that has no milestone in the spec. Its scope is agreed with the user first, and it
+  is numbered on: M9 closed the items that M5 to M8 left open.
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -83,10 +85,15 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   `llms.txt` (text from core's `llms.ts`), the examples, and the service worker `sw.js` with
   the list of files to cache. Browser tests run on the production build, also as the unzipped
   release archive served by `python3 -m http.server` (Playwright project `archive`).
+- Explore mode is core's `explore` (a block; a composite is explored on its flattened program)
+  and `exploreFacts` (ground facts as an instance: the two sides of the reduction viewer). The
+  canvas state holds one explored canvas at a time (`exploring` is its slot).
+- The instance table of a test is filtered and sorted by core's `viewRows` (`rowsView.ts`).
 - A test fans out over the engine pool and streams rows through the scheduler
   (`ObjectState.progress`). Tests never run automatically. The example's test takes about a
   minute: pass `{ tests: false }` to `checkProject` (CLI: `--no-tests`) in checks that are not
-  about it.
+  about it. Many core tests rewrite the worked example's text with `replace`; they rely on
+  `test small` standing directly after the reduction, which is why `test tiny` comes last.
 - `help/` holds the guide and the AI reference. They are bundled into the app and checked by
   `packages/core/test/docs.test.ts` (see `help/README.md`).
 - Internal packages export their TypeScript sources directly. There is no per-package build:

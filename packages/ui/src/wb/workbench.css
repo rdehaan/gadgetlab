@@ -1076,3 +1076,24 @@
     background-color: rgba(111, 163, 214, 0.28);
   }
 }
+
+/* the instance table of a test: filters, and column headers that sort */
+.tr-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  margin: 4px 0;
+}
+.tr-filters input[type='search'] {
+  width: 14em;
+}
+.tr-sort {
+  all: unset;
+  cursor: pointer;
+  font-weight: inherit;
+}
+.tr-sort:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

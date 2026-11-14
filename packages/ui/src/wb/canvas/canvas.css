@@ -549,3 +549,26 @@ path.cc-wire.draft {
     max-height: 120px;
   }
 }
+
+/* the selected box's parameters, and the selected port of the frame */
+.cc-params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  margin: 0;
+  padding: 4px 8px;
+  border-top: 1px solid var(--border);
+}
+.cc-params input {
+  width: 5.5em;
+}
+.cc-params label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cc-pin.port.selected rect {
+  stroke: var(--text);
+  stroke-width: 3;
+}

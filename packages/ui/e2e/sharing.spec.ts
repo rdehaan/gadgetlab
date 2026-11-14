@@ -1,5 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname, join, normalize, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -267,7 +272,7 @@ test('the tour of the worked example: watch the relation, break a property, fix 
   await page.goto('./');
   await page.getByTestId('tour-sat3_to_col3.gdg').click();
   const tour = page.getByTestId('tour');
-  await expect(tour.getByTestId('tour-progress')).toHaveText('Tour · step 1 of 7');
+  await expect(tour.getByTestId('tour-progress')).toHaveText('Tour · step 1 of 8');
   await expect(tour.getByTestId('tour-title')).toHaveText('A project is one text file');
   await expect(page.locator('.wb')).toHaveAttribute('data-tour-anchor', 'tree');
   await tour.getByTestId('tour-next').click();
@@ -453,4 +458,174 @@ test('no serious accessibility violations on the main screens', async ({ page })
   await check('workbench, dark theme');
   await page.getByRole('button', { name: 'New' }).click();
   await check('start screen, dark theme');
+});
+
+// ---------------------------------------------------------------------------
+// Milestone 9: the folder for relative includes, and updating the service worker
+
+test('a relative include is read from the chosen folder, and again after a reload', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  // the browser's folder dialog cannot be driven; it is replaced by one that answers with a
+  // real directory handle, of the origin's private file system
+  await page.addInitScript(() => {
+    const write = async (dir: FileSystemDirectoryHandle, name: string, body: string) => {
+      const file = await dir.getFileHandle(name, { create: true });
+      const w = await file.createWritable();
+      await w.write(body);
+      await w.close();
+    };
+    (window as unknown as { showDirectoryPicker: () => Promise<unknown> }).showDirectoryPicker =
+      async () => {
+        const root = await navigator.storage.getDirectory();
+        const proj = await root.getDirectoryHandle('proj', { create: true });
+        const mine = await proj.getDirectoryHandle('mine', { create: true });
+        await write(
+          mine,
+          'lib.gdg',
+          'gadgetlab 1\nproblem pick {\n  instance { item(elem). }\n  witness { in(elem). }\n' +
+            '  encoding { { in(X) } :- item(X). }\n}\n',
+        );
+        return proj;
+      };
+  });
+  const project =
+    'gadgetlab 1\ninclude "mine/lib.gdg".\ninstance two : pick {\n  facts { item(a;b). }\n}\n';
+  await openText(page, project, 'local.gdg');
+  await page.getByRole('tab', { name: /Problems/ }).click();
+  await expect(page.locator('.wb-console-body')).toContainText('cannot load include');
+  await expect(page.getByTestId('tree-pick')).toHaveCount(0);
+
+  await page.getByTestId('choose-folder').click();
+  await expect(page.getByTestId('choose-folder')).toContainText('Folder: proj');
+  await expect(page.getByTestId('includes')).toContainText('from the folder proj');
+  await expect(page.getByTestId('tree-pick')).toBeVisible();
+  await expect(page.locator('.wb-console-body')).not.toContainText('cannot load include');
+  // the included problem is in use: the instance grounds against it
+  await page.getByTestId('tree-two').click();
+  await expect(page.getByTestId('fact-count')).toContainText('2 facts');
+
+  // the folder is remembered with the project
+  await page.reload();
+  await expect(page.getByTestId('file-name')).toContainText('local.gdg');
+  await expect(page.getByTestId('choose-folder')).toContainText('Folder: proj');
+  await expect(page.getByTestId('tree-pick')).toBeVisible();
+
+  // a file that the folder does not have is reported with the folder's name
+  await page.locator('.cm-content').click();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('End');
+  await page.keyboard.type('\ninclude "mine/absent.gdg".');
+  await page.getByRole('tab', { name: /Problems/ }).click();
+  await expect(page.locator('.wb-console-body')).toContainText('not found in the folder `proj`');
+  expect(errors).toEqual([]);
+});
+
+/** The build, served with a switch that makes it a second build: another cache name and help text. */
+function twoBuilds(): Promise<{ server: Server; url: string; next: () => void }> {
+  const root = resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
+  const types: Record<string, string> = {
+    '.html': 'text/html; charset=utf-8',
+    '.js': 'text/javascript',
+    '.css': 'text/css',
+    '.wasm': 'application/wasm',
+    '.svg': 'image/svg+xml',
+    '.json': 'application/json',
+    '.md': 'text/markdown; charset=utf-8',
+    '.txt': 'text/plain; charset=utf-8',
+  };
+  let second = false;
+  const server = createServer((req, res) => {
+    void (async () => {
+      const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
+      let file = normalize(join(root, path));
+      if (file !== root && !file.startsWith(root + sep)) return res.writeHead(403).end();
+      try {
+        if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
+        let body: Buffer | string = await readFile(file);
+        if (second && path === '/sw.js')
+          body = body
+            .toString('utf8')
+            .replace(/const CACHE = '[^']+';/, "const CACHE = 'gadgetlab-second';");
+        if (second && path === '/llms.txt') body = `second build\n${body.toString('utf8')}`;
+        res.writeHead(200, {
+          'content-type': types[extname(file)] ?? 'application/octet-stream',
+          'cache-control': 'no-cache',
+        });
+        res.end(body);
+      } catch {
+        res.writeHead(404).end('not found');
+      }
+    })();
+  });
+  return new Promise((done) =>
+    server.listen(0, 'localhost', () =>
+      done({
+        server,
+        url: `http://localhost:${(server.address() as AddressInfo).port}/`,
+        next: () => {
+          second = true;
+        },
+      }),
+    ),
+  );
+}
+
+test('a new build replaces the installed service worker and its cache', async ({
+  page,
+  context,
+}) => {
+  const errors = collectErrors(page);
+  const { server, url, next } = await twoBuilds();
+  try {
+    await page.goto(url);
+    const cacheNames = () =>
+      page.evaluate(async () => (await caches.keys()).filter((k) => k.startsWith('gadgetlab-')));
+    const activated = () =>
+      page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg.active?.state !== 'activated')
+          await new Promise<void>((done) =>
+            reg.active!.addEventListener('statechange', () => {
+              if (reg.active!.state === 'activated') done();
+            }),
+          );
+      });
+    await activated();
+    const first = await cacheNames();
+    expect(first).toHaveLength(1);
+    expect(first[0]).not.toBe('gadgetlab-second');
+    const llms = () => page.evaluate(() => fetch('./llms.txt').then((r) => r.text()));
+    await page.reload();
+    expect(await llms()).not.toContain('second build');
+
+    // the server now has another build: the browser finds the new worker on its next check
+    next();
+    await page.evaluate(async () => {
+      const reg = await navigator.serviceWorker.ready;
+      const taken = new Promise<void>((done) =>
+        navigator.serviceWorker.addEventListener('controllerchange', () => done(), { once: true }),
+      );
+      await reg.update();
+      await taken;
+    });
+    await activated();
+    // the old cache is gone, and files come from the new one
+    expect(await cacheNames()).toEqual(['gadgetlab-second']);
+    expect(await llms()).toContain('second build');
+
+    // the app still starts from the new cache, without a network
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByTestId('example-sat3_to_col3.gdg').click();
+    await page.getByTestId('tree-or2').click();
+    await expect(page.getByTestId('relation-rows')).toHaveText('21 rows', { timeout: 30_000 });
+    expect(await llms()).toContain('second build');
+    await context.setOffline(false);
+    expect(errors).toEqual([]);
+  } finally {
+    await context.setOffline(false);
+    server.close();
+  }
 });

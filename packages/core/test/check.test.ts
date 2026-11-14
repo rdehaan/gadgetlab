@@ -24,7 +24,7 @@ describe('checkProject', () => {
         name: 'sat3_to_col3',
         kind: 'reduction',
         status: 'ok',
-        message: 'checked by its test: small',
+        message: 'checked by its tests: small, tiny',
       },
     ]);
     const skipped = await checkProject(p, engine, { only: 'small', tests: false });

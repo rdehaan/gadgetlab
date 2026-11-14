@@ -1,12 +1,15 @@
 // The canvas for composites (spec §8): child instances are boxes with their
 // ports as pins; dragging between pins adds glue; dragging a pin onto a port
 // of the frame, or onto empty space, exposes it; double-click (or Enter)
-// opens a child. Every action becomes one text edit through core's
+// opens a child. A selected box shows its parameters, which are written as
+// `param/3` facts; boxes are copied and pasted with their parameter values;
+// a port of the frame is renamed with F2. Every action becomes one text edit through core's
 // `editParts`, so the canvas shares the editor's undo history. Atoms written
 // by rules are drawn locked and cannot be edited here.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   freshName,
+  kindPrefix,
   type CompositeBox,
   type CompositeView,
   type Gadget,
@@ -14,7 +17,15 @@ import {
   type Point,
 } from '@gadgetlab/core';
 import { openHelp, revealBlock } from '../store';
-import { applyPartsOps, openBox, redo, setMessage, undo } from './state';
+import {
+  applyPartsOps,
+  openBox,
+  redo,
+  setBoxClipboard,
+  setMessage,
+  undo,
+  useCanvas,
+} from './state';
 
 const BOX_W = 150;
 const PIN_GAP = 22;
@@ -153,7 +164,80 @@ type Drag =
   | { kind: 'pan'; from: Point; t0: { x: number; y: number } };
 
 type Sel =
-  { kind: 'box'; inst: string } | { kind: 'glue'; k: number } | { kind: 'expose'; k: number };
+  | { kind: 'box'; inst: string }
+  | { kind: 'glue'; k: number }
+  | { kind: 'expose'; k: number }
+  | { kind: 'port'; port: string };
+
+/** The parameters of the selected box: one number field each, written as `param/3` facts. */
+function ParamForm({
+  box,
+  editable,
+  setParam,
+}: {
+  box: CompositeBox;
+  editable: boolean;
+  setParam: (name: string, value: number | undefined) => void;
+}) {
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const names = Object.keys(box.defaults);
+  const commit = (name: string) => {
+    const text = draft[name];
+    if (text === undefined) return;
+    setDraft(({ [name]: _done, ...rest }) => rest);
+    const value = Number(text);
+    const now = box.params[name] ?? box.defaults[name]!;
+    if (text.trim() === '' || !Number.isInteger(value))
+      return setMessage(`The value of \`${name}\` must be an integer.`);
+    if (value === now) return;
+    // the default value needs no fact
+    setParam(name, value === box.defaults[name] ? undefined : value);
+  };
+  return (
+    <form
+      className="cc-params small"
+      data-testid="box-params"
+      aria-label={`Parameters of ${box.inst}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        names.forEach(commit);
+      }}
+    >
+      <strong>{box.inst}</strong> <span className="muted">{box.gadget}</span>
+      {names.map((name) => {
+        const locked = box.locked || box.lockedParams.includes(name);
+        const set = name in box.params;
+        return (
+          <label key={name} title={locked ? 'Set by a rule; edit the text instead' : undefined}>
+            {name}{' '}
+            <input
+              type="number"
+              step={1}
+              value={draft[name] ?? String(box.params[name] ?? box.defaults[name])}
+              disabled={!editable || locked}
+              data-testid={`param-${name}`}
+              onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+              onBlur={() => commit(name)}
+            />
+            {locked ? ' 🔒' : ''}
+            {set && !locked && (
+              <button
+                type="button"
+                className="link"
+                disabled={!editable}
+                onClick={() => setParam(name, undefined)}
+                data-testid={`param-reset-${name}`}
+                title={`Back to the default, ${box.defaults[name]}`}
+              >
+                reset
+              </button>
+            )}
+          </label>
+        );
+      })}
+    </form>
+  );
+}
 
 export function CompositeCanvas({
   g,
@@ -176,7 +260,12 @@ export function CompositeCanvas({
   const setMoved = (at: Record<string, Point>) => setMovedFor({ view, at });
   const [drag, setDrag] = useState<Drag | null>(null);
   const [sel, setSel] = useState<Sel | null>(null);
-  const [renaming, setRenaming] = useState<{ inst: string; value: string } | null>(null);
+  const [renaming, setRenaming] = useState<{
+    kind: 'inst' | 'port';
+    name: string;
+    value: string;
+  } | null>(null);
+  const boxClipboard = useCanvas((s) => s.boxClipboard);
   const [t, setT] = useState({ x: 140, y: 70, k: 1 });
   const [place, setPlace] = useState('');
   const [glueA, setGlueA] = useState('');
@@ -278,7 +367,10 @@ export function CompositeCanvas({
     const wire = target.closest('[data-wire]')?.getAttribute('data-wire');
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     if (pin) {
-      if (lay.pins.get(pin)?.kind === 'self') return;
+      const p = lay.pins.get(pin);
+      if (!p || p.kind === 'self') return;
+      // a port of the frame is also selected, so that F2 can rename it
+      if (p.kind === 'port') setSel({ kind: 'port', port: p.port });
       setDrag({ kind: 'wire', pin, to: toWorld(e.clientX, e.clientY) });
     } else if (box) {
       setSel({ kind: 'box', inst: box });
@@ -324,8 +416,45 @@ export function CompositeCanvas({
     }
   };
 
+  const copyBox = (): boolean => {
+    if (sel?.kind !== 'box') return false;
+    const b = lay.boxes.find((x) => x.box.inst === sel.inst);
+    if (!b) return false;
+    setBoxClipboard({
+      problem: g.problem.name,
+      gadget: b.box.gadget,
+      params: b.box.params,
+      from: { composite: g.name, at: b.at },
+    });
+    setMessage(null);
+    return true;
+  };
+
+  const pasteBox = () => {
+    const c = useCanvas.getState().boxClipboard;
+    if (!c) return;
+    if (c.problem !== g.problem.name)
+      return setMessage(`\`${c.gadget}\` is a gadget of ${c.problem}, not of ${g.problem.name}.`);
+    if (!gadgets.includes(c.gadget))
+      return setMessage(`\`${c.gadget}\` cannot be placed in \`${g.name}\`.`);
+    const taken = new Set(view.boxes.map((b) => b.inst));
+    const inst = freshName(kindPrefix(c.gadget), taken);
+    // beside the original, moved on while that spot is taken
+    let at: Point | undefined;
+    if (c.from.composite === g.name) {
+      at = { x: c.from.at.x + 2 * GRID, y: c.from.at.y + 2 * GRID };
+      const spot = at;
+      while (lay.boxes.some((b) => b.at.x === spot.x && b.at.y === spot.y)) {
+        spot.x += 2 * GRID;
+        spot.y += 2 * GRID;
+      }
+    }
+    if (apply([{ op: 'place', gadget: c.gadget, inst, params: c.params, ...(at ? { at } : {}) }]))
+      setSel({ kind: 'box', inst });
+  };
+
   const removeSelection = () => {
-    if (!sel) return;
+    if (!sel || sel.kind === 'port') return;
     if (sel.kind === 'box') {
       const b = view.boxes.find((x) => x.inst === sel.inst);
       if (b?.locked) return setMessage(`\`${b.inst}\` is placed by a rule; edit the text instead.`);
@@ -352,7 +481,12 @@ export function CompositeCanvas({
       if (e.shiftKey) redo();
       else undo();
     } else if (mod && e.key === 'y') redo();
-    else if (e.key === 'Delete' || e.key === 'Backspace') removeSelection();
+    else if (mod && e.key === 'c') {
+      if (!copyBox()) return;
+    } else if (mod && e.key === 'v') pasteBox();
+    else if (mod && e.key === 'd') {
+      if (copyBox()) pasteBox();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') removeSelection();
     else if (e.key === ']' || e.key === '[') {
       if (!insts.length) return;
       const k =
@@ -360,7 +494,9 @@ export function CompositeCanvas({
       setSel({ kind: 'box', inst: insts[k]! });
     } else if (e.key === 'Enter' && sel?.kind === 'box') openBox(sel.inst);
     else if (e.key === 'F2' && sel?.kind === 'box') {
-      if (guard()) setRenaming({ inst: sel.inst, value: sel.inst });
+      if (guard()) setRenaming({ kind: 'inst', name: sel.inst, value: sel.inst });
+    } else if (e.key === 'F2' && sel?.kind === 'port') {
+      if (guard()) setRenaming({ kind: 'port', name: sel.port, value: sel.port });
     } else if (e.key.startsWith('Arrow') && sel?.kind === 'box') {
       const b = lay.boxes.find((x) => x.box.inst === sel.inst);
       if (!b) return;
@@ -387,6 +523,7 @@ export function CompositeCanvas({
     ]);
   };
 
+  const selBox = sel?.kind === 'box' ? view.boxes.find((b) => b.inst === sel.inst) : undefined;
   const childPins = [...lay.pins.values()].filter((p) => p.kind === 'child');
   const portPins = [...lay.pins.values()].filter((p) => p.kind === 'port');
   const wireTarget = (a: string, b: string) => {
@@ -485,8 +622,36 @@ export function CompositeCanvas({
           Fit
         </button>
         <button
+          onClick={copyBox}
+          disabled={sel?.kind !== 'box'}
+          title="Copy the selected box with its parameter values (Ctrl+C)"
+          data-testid="copy-box"
+        >
+          Copy
+        </button>
+        <button
+          onClick={pasteBox}
+          disabled={!editable || !boxClipboard}
+          title="Paste the copied box as a new instance (Ctrl+V)"
+          data-testid="paste-box"
+        >
+          Paste
+        </button>
+        <button
+          onClick={() =>
+            sel?.kind === 'port' &&
+            guard() &&
+            setRenaming({ kind: 'port', name: sel.port, value: sel.port })
+          }
+          disabled={!editable || sel?.kind !== 'port'}
+          title="Rename the selected port of the composite (F2)"
+          data-testid="rename-port-button"
+        >
+          Rename port
+        </button>
+        <button
           onClick={removeSelection}
-          disabled={!editable || !sel}
+          disabled={!editable || !sel || sel.kind === 'port'}
           title="Delete the selected box or wire (Delete)"
           data-testid="delete-selection"
         >
@@ -645,7 +810,11 @@ export function CompositeCanvas({
                 key={p.id}
                 data-pin={p.id}
                 data-testid={`pin-${p.id}`}
-                className={`cc-pin ${p.kind}`}
+                className={`cc-pin ${p.kind}${
+                  p.kind === 'port' && sel?.kind === 'port' && sel.port === p.port
+                    ? ' selected'
+                    : ''
+                }`}
                 transform={`translate(${at.x},${at.y})`}
               >
                 <circle className="hit" r={10} />
@@ -672,21 +841,23 @@ export function CompositeCanvas({
             e.preventDefault();
             const r = renaming;
             setRenaming(null);
-            if (
-              r.value &&
-              r.value !== r.inst &&
-              apply([{ op: 'renameInstance', from: r.inst, to: r.value }])
-            )
-              setSel({ kind: 'box', inst: r.value });
+            if (r.value && r.value !== r.name) {
+              if (r.kind === 'inst') {
+                if (apply([{ op: 'renameInstance', from: r.name, to: r.value }]))
+                  setSel({ kind: 'box', inst: r.value });
+              } else if (apply([{ op: 'renamePort', from: r.name, to: r.value }]))
+                setSel({ kind: 'port', port: r.value.replace(/\s+/g, '') });
+            }
             hostRef.current?.focus();
           }}
         >
           <label className="small">
-            Rename <code>{renaming.inst}</code> to{' '}
+            Rename {renaming.kind === 'port' ? 'port ' : ''}
+            <code>{renaming.name}</code> to{' '}
             <input
               autoFocus
               value={renaming.value}
-              data-testid="rename-instance"
+              data-testid={renaming.kind === 'port' ? 'rename-port' : 'rename-instance'}
               onChange={(e) => setRenaming({ ...renaming, value: e.target.value })}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') {
@@ -698,9 +869,27 @@ export function CompositeCanvas({
           </label>
         </form>
       )}
+      {selBox && Object.keys(selBox.defaults).length > 0 && (
+        <ParamForm
+          key={selBox.inst}
+          box={selBox}
+          editable={editable}
+          setParam={(name, value) =>
+            apply([
+              {
+                op: 'setParam',
+                inst: selBox.inst,
+                name,
+                ...(value !== undefined ? { value } : {}),
+              },
+            ])
+          }
+        />
+      )}
       <p className="cc-hint muted small">
         Drag between pins to glue; drag a pin onto a port of the frame, or onto empty space, to
-        expose it. Double-click a box to open it.
+        expose it. Double-click a box to open it. Select a box to set its parameters, or a port of
+        the frame to rename it (F2).
       </p>
     </div>
   );

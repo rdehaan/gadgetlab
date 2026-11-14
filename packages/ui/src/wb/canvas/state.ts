@@ -57,6 +57,15 @@ export interface Clipboard {
   positions: Record<string, Point>;
 }
 
+/** A copied box of a composite: the gadget and the parameter values that differ from its defaults. */
+export interface BoxClipboard {
+  problem: string;
+  gadget: string;
+  params: Record<string, number>;
+  /** Where it was copied from, to paste beside it in the same composite. */
+  from: { composite: string; at: Point };
+}
+
 export interface CanvasState {
   mode: 'graph' | 'table';
   /** `select`, `pan`, or `<kind>:<pred>/<arity>` for a drawing tool. */
@@ -70,12 +79,17 @@ export interface CanvasState {
   /** Positions of elements that have none in the `layout` block, per block. */
   auto: Record<string, Record<string, Point>>;
   painted: Painted | null;
-  exploring: boolean;
+  /**
+   * The canvas explore mode is on for: a block's name, or the key of one side
+   * of the reduction viewer. Null when it is off.
+   */
+  exploring: string | null;
   pins: Pin[];
   explored: ExploreResult | null;
   busy: boolean;
   snap: boolean;
   clipboard: Clipboard | null;
+  boxClipboard: BoxClipboard | null;
   message: string | null;
   /** For a composite: the box view or the flattened view (spec §8). */
   compMode: 'boxes' | 'flat';
@@ -95,12 +109,13 @@ export const useCanvas = create<CanvasState>(() => ({
   ground: null,
   auto: {},
   painted: null,
-  exploring: false,
+  exploring: null,
   pins: [],
   explored: null,
   busy: false,
   snap: true,
   clipboard: null,
+  boxClipboard: null,
   message: null,
   compMode: 'boxes',
   comp: null,
@@ -185,7 +200,8 @@ useWb.subscribe((s) => {
   if (activeChanged) set({ tool: 'select', message: null });
   // a painted witness belongs to the text it was computed for
   if (get().painted && (projectChanged || activeChanged)) set({ painted: null });
-  if (activeChanged && get().exploring) set({ exploring: false, pins: [], explored: null });
+  // explore mode belongs to one canvas; a viewer's side also to the text it was expanded from
+  if (get().exploring && (activeChanged || (projectChanged && exploreRunner))) stopExploring();
   void refreshGround().then(() => {
     if (get().exploring) void runExplore();
     markSelection();
@@ -283,7 +299,8 @@ export function selectFromText(offset: number): void {
 
 /** Paints atoms on the canvas of a block (a counterexample's witness). */
 export function paintAtoms(block: string, atoms: string[], title: string): void {
-  set({ painted: { block, atoms, title }, exploring: false });
+  stopExploring();
+  set({ painted: { block, atoms, title } });
 }
 
 /** Paints the witnesses of one row of a gadget's relation; arrow keys step through them. */
@@ -309,9 +326,9 @@ export async function paintRow(gadget: string, row: string[]): Promise<void> {
         complete: r.complete,
         row,
       },
-      exploring: false,
       message: null,
     });
+    stopExploring();
   } finally {
     set({ busy: false });
   }
@@ -343,9 +360,9 @@ export async function paintInstance(): Promise<void> {
               row: [],
             }
           : null,
-        exploring: false,
         message: answer,
       });
+      stopExploring();
     } else if (q && q.answer === 'unknown') {
       set({ painted: null, message: `Unknown: ${q.message ?? 'no result'}.` });
     } else if (r.status === 'none') {
@@ -363,9 +380,9 @@ export async function paintInstance(): Promise<void> {
           complete: r.complete,
           row: [],
         },
-        exploring: false,
         message: null,
       });
+      stopExploring();
     }
   } finally {
     set({ busy: false });
@@ -389,14 +406,30 @@ export function clearPainted(): void {
 
 let exploreSeq = 0;
 
+/** What explore mode solves for a canvas that shows no block: one side of the reduction viewer. */
+export type ExploreRunner = (pins: Pin[]) => Promise<ExploreResult>;
+let exploreRunner: ExploreRunner | null = null;
+
+function stopExploring(): void {
+  exploreSeq++;
+  exploreRunner = null;
+  if (get().exploring) set({ exploring: null, pins: [], explored: null });
+}
+
 async function runExplore(): Promise<void> {
   const seq = ++exploreSeq;
   const { project } = useWb.getState();
-  const found = activeFactBlock();
-  if (!found) return;
+  const runner = exploreRunner;
+  // a composite is explored on its flattened facts (spec §5)
+  const composite = activeComposite();
+  const block =
+    activeFactBlock()?.block ?? (composite?.variant === 'composite' ? composite : undefined);
+  if (!runner && !block) return;
   set({ busy: true });
   try {
-    const r = await explore(project, found.block, get().pins, engineFor('interactive'));
+    const r = runner
+      ? await runner(get().pins)
+      : await explore(project, block!, get().pins, engineFor('interactive'));
     if (seq !== exploreSeq) return;
     set({ explored: r });
   } catch (e) {
@@ -406,9 +439,18 @@ async function runExplore(): Promise<void> {
   }
 }
 
-export function setExploring(on: boolean): void {
-  set({ exploring: on, painted: null, ...(on ? {} : { pins: [], explored: null }) });
-  if (on) void runExplore();
+/**
+ * Turns explore mode on for one canvas, or off. `slot` names the canvas (the
+ * active block by default); a canvas that shows no block gives its `runner`.
+ */
+export function setExploring(on: boolean, slot?: string, runner?: ExploreRunner): void {
+  stopExploring();
+  if (!on) return;
+  const name = slot ?? useWb.getState().active;
+  if (!name) return;
+  exploreRunner = runner ?? null;
+  set({ exploring: name, painted: null });
+  void runExplore();
 }
 
 /** Pins an atom true or false; pinning it the same way again removes the pin. */
@@ -447,6 +489,9 @@ export function setAuto(block: string, positions: Record<string, Point>): void {
 }
 export function setClipboard(clipboard: Clipboard): void {
   set({ clipboard });
+}
+export function setBoxClipboard(boxClipboard: BoxClipboard): void {
+  set({ boxClipboard });
 }
 export function setMessage(message: string | null): void {
   set({ message });
@@ -502,6 +547,8 @@ async function refreshFlat(seq = ++compSeq): Promise<void> {
 }
 
 export function setCompMode(mode: CanvasState['compMode']): void {
+  // explore mode is drawn on the flattened view only
+  if (mode !== 'flat') stopExploring();
   set({ compMode: mode });
   if (mode === 'flat') void refreshFlat();
 }
@@ -517,7 +564,8 @@ export function applyPartsOps(ops: PartsOp[]): boolean {
   }
   const { text, fileName } = useWb.getState();
   try {
-    const r = editParts(text, g.name, ops, { fileName });
+    const problem = getBlock(useWb.getState().project, g.problem.name, 'problem');
+    const r = editParts(text, g.name, ops, { fileName, ...(problem ? { problem } : {}) });
     if (r.change) {
       editor.apply([r.change]);
       void reparseNow();

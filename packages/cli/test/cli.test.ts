@@ -53,7 +53,7 @@ describe('gadgetlab CLI', () => {
     expect(r.stdout).toContain(
       'contract or2_spec: Verified (exact; 6 rows realisable, 6 rows allowed)',
     );
-    expect(r.stdout).toContain('reduction sat3_to_col3: ok (checked by its test: small)');
+    expect(r.stdout).toContain('reduction sat3_to_col3: ok (checked by its tests: small, tiny)');
     expect(r.stdout).toContain(
       'test small: not checked (not run: tests were left out of this check)',
     );

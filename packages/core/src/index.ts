@@ -41,6 +41,7 @@ export * from './reduction';
 export * from './witnessmap';
 export * from './testrun';
 export * from './reductionView';
+export * from './rowsView';
 export * from './share';
 export * from './fragmentFile';
 export * from './gallery';

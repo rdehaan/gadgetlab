@@ -380,55 +380,60 @@ export interface ExploreResult {
   programs: { label: string; program: AssembledProgram; request: SolveRequest }[];
 }
 
+/** The pins of explore mode as constraints. */
+const pinLines = (pins: Pin[]) =>
+  pins.map((p) => `:- ${p.negated ? '' : 'not '}${groundAtom(p.atom)}.`);
+
 /** The program explore mode solves: the block's program, the pins, and the witness projection. */
 export function assembleExplore(project: Project, block: FactBlock, pins: Pin[]): AssembledProgram {
   const problem = problemOf(project, block);
   if (!problem) throw new Error(`unknown problem \`${block.problem.name}\``);
   const base =
     block.kind === 'gadget' ? assembleGadget(project, block) : assembleInstance(project, block);
-  const lines = pins.map((p) => `:- ${p.negated ? '' : 'not '}${groundAtom(p.atom)}.`);
-  if (block.kind === 'gadget') lines.push(witnessShow(problem));
+  return withPins(base, problem, pins, block.kind === 'gadget', block.name);
+}
+
+function withPins(
+  base: AssembledProgram,
+  problem: Problem,
+  pins: Pin[],
+  show: boolean,
+  block: string,
+): AssembledProgram {
+  const lines = pinLines(pins);
+  if (show) lines.push(witnessShow(problem));
   return extendProgram(
     base,
     lines.filter((l) => l !== ''),
     'pins of explore mode',
-    block.name,
+    block,
   );
 }
 
-/**
- * Explore mode (spec §4): the brave and the cautious consequences of the
- * block's program under the pins, over witness and interface atoms.
- */
-export async function explore(
-  project: Project,
-  block: FactBlock,
-  pins: Pin[],
+const emptyExplore = (): ExploreResult => ({
+  status: 'ok',
+  possible: [],
+  forced: [],
+  diagnostics: [],
+  programs: [],
+});
+
+const NOT_QUANTIFIED =
+  'explore mode is not available for instances of quantified problems: their solutions are not the answer sets of one program';
+
+/** The brave and the cautious consequences of a program. */
+async function consequences(
+  program: AssembledProgram,
+  block: string,
+  consts: Record<string, number>,
   engine: AspEngine,
-  opts: Omit<WitnessOptions, 'count'> = {},
+  opts: Omit<WitnessOptions, 'count'>,
 ): Promise<ExploreResult> {
-  const out: ExploreResult = {
-    status: 'ok',
-    possible: [],
-    forced: [],
-    diagnostics: [],
-    programs: [],
-  };
-  const problem = problemOf(project, block);
-  if (!problem)
-    return { ...out, status: 'error', message: `unknown problem \`${block.problem.name}\`` };
-  if (block.kind === 'instance' && isQuantified(problem))
-    return {
-      ...out,
-      status: 'error',
-      message:
-        'explore mode is not available for instances of quantified problems: their solutions are not the answer sets of one program',
-    };
-  const program = assembleExplore(project, block, pins);
+  const out = emptyExplore();
   for (const mode of ['brave', 'cautious'] as const) {
     const request: SolveRequest = {
       program: program.text,
-      consts: paramValues(block, opts.params),
+      consts,
       models: 0,
       enumMode: mode,
       timeoutMs: opts.timeoutMs ?? DEFAULT_LIMITS.explicitTimeoutMs,
@@ -436,7 +441,7 @@ export async function explore(
     out.programs.push({ label: `${mode} consequences`, program, request });
     const r = await engine.solve(request, opts.signal);
     if (mode === 'brave')
-      out.diagnostics = mapDiagnostics(program, r.diagnostics, block.name).filter(
+      out.diagnostics = mapDiagnostics(program, r.diagnostics, block).filter(
         (d) => d.severity !== 'info',
       );
     if (r.status === 'error')
@@ -454,4 +459,66 @@ export async function explore(
     else out.forced = atoms;
   }
   return out;
+}
+
+/**
+ * Explore mode (spec §4): the brave and the cautious consequences of the
+ * block's program under the pins, over witness and interface atoms. For a
+ * composite the program is that of its flattened facts (spec §5), so the
+ * atoms are over the flattened element names.
+ */
+export async function explore(
+  project: Project,
+  block: FactBlock,
+  pins: Pin[],
+  engine: AspEngine,
+  opts: Omit<WitnessOptions, 'count'> = {},
+): Promise<ExploreResult> {
+  const out = emptyExplore();
+  const problem = problemOf(project, block);
+  if (!problem)
+    return { ...out, status: 'error', message: `unknown problem \`${block.problem.name}\`` };
+  if (block.kind === 'instance' && isQuantified(problem))
+    return { ...out, status: 'error', message: NOT_QUANTIFIED };
+  const consts = paramValues(block, opts.params);
+  if (block.kind === 'gadget' && block.variant !== 'concrete') {
+    if (block.variant === 'stub')
+      return { ...out, status: 'error', message: 'a stub has nothing to explore: it has no facts' };
+    const ctx = composeContext(project, engine, {
+      ...(opts.signal ? { signal: opts.signal } : {}),
+      ...(opts.timeoutMs ? { limits: { explicitTimeoutMs: opts.timeoutMs } } : {}),
+    });
+    let base: AssembledProgram;
+    try {
+      base = assembleFlattened(ctx, block, await flatten(block, consts, ctx), consts);
+    } catch (e) {
+      if (!(e instanceof ComposeError)) throw e;
+      return { ...out, status: 'error', message: e.message, diagnostics: e.diagnostics };
+    }
+    return consequences(
+      withPins(base, problem, pins, true, block.name),
+      block.name,
+      consts,
+      engine,
+      opts,
+    );
+  }
+  return consequences(assembleExplore(project, block, pins), block.name, consts, engine, opts);
+}
+
+/**
+ * Explore mode on ground facts read as an instance of a problem: the two
+ * sides of the reduction viewer, which are not blocks of the project.
+ */
+export async function exploreFacts(
+  problem: Problem,
+  facts: string[],
+  pins: Pin[],
+  engine: AspEngine,
+  opts: Omit<WitnessOptions, 'count' | 'params'> & { label?: string; block?: string } = {},
+): Promise<ExploreResult> {
+  if (isQuantified(problem)) return { ...emptyExplore(), status: 'error', message: NOT_QUANTIFIED };
+  const block = opts.block ?? problem.name;
+  const base = assembleDecision(problem, facts, opts.label ?? 'instance', block);
+  return consequences(withPins(base, problem, pins, false, block), block, {}, engine, opts);
 }

@@ -4,6 +4,7 @@ const Playground = lazy(() => import('./Playground').then((m) => ({ default: m.P
 import { Workbench } from './wb/Workbench';
 import { readFragment } from './fragment';
 import { initTheme } from './theme';
+import './fonts.css';
 import './styles.css';
 import './wb/workbench.css';
 import './wb/canvas/canvas.css';

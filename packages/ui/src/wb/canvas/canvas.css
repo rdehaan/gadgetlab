@@ -17,15 +17,15 @@
 .cp-switch button,
 .cv-tools button,
 .ft-tabs button {
-  border-radius: 4px;
+  border-radius: 2px;
 }
 .cp-switch button.on,
 .cv-tools button.on,
 .ft-tabs button.on,
 .cv-menu button.on {
-  background: var(--accent, #2f5d8a);
-  border-color: var(--accent, #2f5d8a);
-  color: var(--accent-text, #fff);
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--ink-text);
 }
 .cp-none {
   padding: 16px;
@@ -227,8 +227,8 @@
   padding: 8px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  border-radius: 2px;
+  box-shadow: 3px 3px 0 rgba(28, 27, 24, 0.15);
   font-size: 0.85rem;
 }
 .cv-form label {
@@ -259,7 +259,7 @@
 }
 .cv-pins .cv-pinrow button {
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 2px;
 }
 .cv-status {
   display: flex;
@@ -475,7 +475,7 @@ path.cc-wire.draft {
   background: var(--panel);
   border: 1px solid var(--border);
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: 2px;
 }
 .cc-hint {
   margin: 0;

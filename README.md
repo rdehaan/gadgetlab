@@ -111,3 +111,5 @@ workflow runs every check, including the gallery against the unzipped archive, a
 ## Licence
 
 MIT, for the tool and the example library. See [`LICENSE`](LICENSE).
+The bundled fonts, Source Serif 4 and Source Code Pro, are under the SIL Open Font License;
+see [`packages/ui/public/fonts-LICENSE.txt`](packages/ui/public/fonts-LICENSE.txt).

@@ -7,6 +7,7 @@
 export const GUIDE_ORDER: readonly string[] = [
   'getting-started',
   'tutorial',
+  'exercise',
   'concepts',
   'workbench',
   'canvas',

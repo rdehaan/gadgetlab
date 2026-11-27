@@ -9,7 +9,9 @@ whole before starting a milestone.
   done; the notes in `docs/milestones/` say what each built, deferred and deviated from.
 - Work after that has no milestone in the spec. Its scope is agreed with the user first, and it
   is numbered on: M9 closed the items that M5 to M8 left open; M10 added the colour theme, a
-  documentation pass and usability fixes; M11 added three examples without tours.
+  documentation pass and usability fixes; M11 added three examples without tours;
+  M12 added the guide's exercise, `help/guide/exercise.md`, whose solution is
+  `examples/nae3_to_col3.gdg`: its code blocks are excerpts of that file.
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what

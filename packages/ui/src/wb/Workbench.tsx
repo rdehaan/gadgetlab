@@ -647,7 +647,8 @@ function StartScreen() {
         </div>
         <p className="small">
           New here? Read <a href="#help=guide/getting-started">Getting started</a> and the{' '}
-          <a href="#help=guide/tutorial">tutorial</a>. For language models there is the{' '}
+          <a href="#help=guide/tutorial">tutorial</a>, then build a reduction yourself in the{' '}
+          <a href="#help=guide/exercise">exercise</a>. For language models there is the{' '}
           <a href="#help=ai">AI reference</a>, also at{' '}
           <a href="./ai-reference.md">ai-reference.md</a> and <a href="./llms.txt">llms.txt</a>. A
           plain ASP playground is at <a href="#playground">#playground</a>.

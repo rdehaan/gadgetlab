@@ -2024,7 +2024,7 @@ yes-instances.
 
 ### Further gallery examples
 
-Seven more complete projects ship in `examples/` and are published beside this file (see
+Eight more complete projects ship in `examples/` and are published beside this file (see
 section 9, "Files and links"). They are golden tests: each has its relations, statuses and test
 summaries checked in.
 
@@ -2037,6 +2037,7 @@ summaries checked in.
 | `examples/sat3_to_is.gdg`          | 3-SAT to Independent Set: target edges written with `out/1`, which the contract level sees in the implicit child `self`; a deliberately broken second reduction tested with `expect yes_to_yes` |
 | `examples/clique_to_mcclique.gdg`  | Clique to Multicoloured Clique: an fpt-reduction (the parameter is copied); no gadgets, only `out/1`; concrete witness maps |
 | `examples/qbf_to_acol.gdg`         | QBF with any prefix to an alternating colouring game, both PSPACE-complete: each encoding evaluates its game tree bottom-up over bit-vector assignments (`**`, `&`); gadgets from `examples/lib/col3_gadgets_acol.gdg` |
+| `examples/nae3_to_col3.gdg`        | NAE-3-SAT to 3-colouring, the solution of the user guide's exercise: a clause is a triangle joined to its literal nodes; a `spec` contract with `assuming`; abstract witness maps |
 
 The budget of the Vertex Cover example, at both levels:
 

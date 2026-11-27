@@ -148,5 +148,5 @@ to repair the gadget.
 The same steps are a guided tour: on the start screen, press **Take the tour** on the first
 example.
 
-Next: [Properties and contracts](properties.md), or
-[Writing a reduction and a test](reductions.md).
+Next: [Exercise: a reduction from scratch](exercise.md), which builds a new reduction from a
+blank project, or [Properties and contracts](properties.md).

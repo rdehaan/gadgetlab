@@ -36,5 +36,7 @@ is saved, and what `Save` writes to a `.gdg` file.
 - [Concepts](concepts.md): problems, gadgets, relations and statuses.
 - [Properties and contracts](properties.md): how to state what a gadget does.
 - [The workbench](workbench.md): every panel and what it does.
-- [The example gallery](examples.md): eight complete reductions, five of them with a tour.
+- [Exercise: a reduction from scratch](exercise.md): build a reduction yourself, from a blank
+  project, and learn the recipe for your own.
+- [The example gallery](examples.md): nine complete reductions, five of them with a tour.
 - [Sharing and including files](sharing.md): links, library files, fragments, offline use.

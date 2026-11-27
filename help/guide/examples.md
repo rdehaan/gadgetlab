@@ -1,8 +1,9 @@
 # The example gallery
 
-The start screen lists eight complete projects. Each opens with **Open**; the first five also
+The start screen lists nine complete projects. Each opens with **Open**; the first five also
 have **Take the tour**: a panel that walks through the project in a handful of steps, in the
-real workbench. The last three have no tour; they are there to play with.
+real workbench. The next three have no tour; they are there to play with. The last is the solution of the
+[exercise](exercise.md).
 A step says what to do and shows **Done ✓** once the check results say that it happened; **Do
 it for me** makes the step's edit for you, as an ordinary edit that Undo takes back. Every
 example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see

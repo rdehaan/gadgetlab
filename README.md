@@ -11,7 +11,7 @@ app edits `.gdg` projects as text and by drawing, in one undo history. It comput
 relations and checks properties and contracts live, composes gadgets into composites with stubs
 for top-down design, expands reductions, runs bounded end-to-end tests with witness maps, and
 decides quantified problems with a nested solver. Projects are shared by link, include library
-files, and work offline. A gallery of eight reductions, five of them with guided tours, and a Help area
+files, and work offline. A gallery of nine reductions, five of them with guided tours, and a Help area
 holds a user guide and an AI reference. The command-line checker runs the same checks:
 `pnpm cli check examples/sat3_to_col3.gdg`. The specification is in
 [`docs/SPEC.md`](docs/SPEC.md), and each milestone note is in
@@ -33,8 +33,10 @@ Every example opens by link, `<app>/?src=examples/<name>.gdg`; add `#tour` for i
 | `sat3_to_is.gdg`          | 3-SAT to Independent Set: conflict edges with `out/1`, the `self` child, and a deliberately broken reduction |
 | `clique_to_mcclique.gdg`  | Clique to Multicoloured Clique: an fpt-reduction, with no gadgets                                            |
 | `qbf_to_acol.gdg`         | QBF to the alternating colouring game: PSPACE-complete, game trees evaluated in a plain encoding             |
+| `nae3_to_col3.gdg`        | NAE-3-SAT to 3-colouring: the solution of the guide's exercise                                               |
 
-The last three have no tour; they are there to play with.
+The last four have no tour: three are there to play with, and `nae3_to_col3.gdg` is the solution
+of the guide's exercise, "A reduction from scratch".
 
 For language models, the app publishes its AI reference raw at `<app>/ai-reference.md`, with
 `<app>/llms.txt` linking to it, to the guide pages and to the examples. The sources are in

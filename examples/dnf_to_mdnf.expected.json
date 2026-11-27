@@ -1,0 +1,61 @@
+{
+  "statuses": {
+    "dnf_to_mdnf": "ok",
+    "pairs": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "pairs": {
+      "instances": 256,
+      "decided": 256,
+      "source": {
+        "yes": 156,
+        "no": 100
+      },
+      "target": {
+        "yes": 156,
+        "no": 100
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 192,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 192,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": true,
+      "depends": [
+        {
+          "text": "depends var on var",
+          "groups": 1,
+          "compared": 1,
+          "failed": 0
+        },
+        {
+          "text": "depends term, has on term, lit, var",
+          "groups": 64,
+          "compared": 64,
+          "failed": 0
+        },
+        {
+          "text": "depends val on val, var",
+          "groups": 4,
+          "compared": 4,
+          "failed": 0
+        }
+      ]
+    }
+  }
+}

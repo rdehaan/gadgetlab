@@ -1,0 +1,45 @@
+{
+  "statuses": {
+    "unsat_to_ci": "ok",
+    "fixed_part": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "fixed_part": {
+      "instances": 300,
+      "decided": 300,
+      "source": {
+        "yes": 13,
+        "no": 287
+      },
+      "target": {
+        "yes": 13,
+        "no": 287
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [
+        "concrete"
+      ],
+      "complete": false,
+      "depends": [
+        {
+          "text": "depends var, clause, lit on dim",
+          "groups": 2,
+          "compared": 2,
+          "failed": 0
+        },
+        {
+          "text": "depends query on clause, lit",
+          "groups": 288,
+          "compared": 12,
+          "failed": 0
+        }
+      ]
+    }
+  }
+}

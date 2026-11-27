@@ -15,6 +15,7 @@ export const GUIDE_ORDER: readonly string[] = [
   'compose',
   'reductions',
   'witness-maps',
+  'reduction-kinds',
   'quantified',
   'sharing',
   'examples',

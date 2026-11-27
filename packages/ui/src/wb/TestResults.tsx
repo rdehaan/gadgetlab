@@ -105,7 +105,18 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
       )}
       {showProgram && report && <ProgramView report={report} />}
       {summary && summary.instances > 0 && (
-        <Summary s={summary} overBudget={rows.filter((r) => r.overBudget).length} />
+        <Summary
+          s={summary}
+          overBudget={rows.filter((r) => r.overBudget).length}
+          counted={
+            rows.filter(
+              (r) =>
+                r.source === 'yes' &&
+                r.counts?.source !== undefined &&
+                r.counts.target !== undefined,
+            ).length
+          }
+        />
       )}
       {rows.length > 0 && red && (
         <>
@@ -117,7 +128,16 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
   );
 }
 
-function Summary({ s, overBudget }: { s: TestSummary; overBudget: number }) {
+function Summary({
+  s,
+  overBudget,
+  counted,
+}: {
+  s: TestSummary;
+  overBudget: number;
+  /** Yes-instances whose solutions were counted on both sides (`expect parsimonious`). */
+  counted: number;
+}) {
   const maps = Object.entries(s.maps);
   return (
     <section className="wb-section" aria-label="Summary" data-testid="test-summary">
@@ -169,6 +189,29 @@ function Summary({ s, overBudget }: { s: TestSummary; overBudget: number }) {
               <th>{name}</th>
               <td className={m.failed ? 'v-false' : ''}>
                 {m.checked - m.failed} of {m.checked} witnesses pass
+              </td>
+            </tr>
+          ))}
+          {counted > 0 && (
+            <tr data-testid="summary-counts">
+              <th title="expect parsimonious: the numbers of solutions of source and image">
+                Solutions counted
+              </th>
+              <td className={s.kinds['count-mismatch'] ? 'v-false' : ''}>
+                {counted} yes-instances, {counted - (s.kinds['count-mismatch'] ?? 0)} with equal
+                numbers
+              </td>
+            </tr>
+          )}
+          {(s.depends ?? []).map((d) => (
+            <tr key={d.text} data-testid="summary-depends">
+              <th title="Instances that agree on the source predicates must have images that agree on the target predicates">
+                <code>{d.text}</code>
+              </th>
+              <td className={d.failed ? 'v-false' : d.compared ? '' : 'muted'}>
+                {d.compared
+                  ? `${d.compared} of ${d.groups} groups compared, ${d.failed} instances differ`
+                  : 'not exercised: no two instances agree on its source predicates'}
               </td>
             </tr>
           ))}
@@ -537,8 +580,14 @@ function Row({
           {r.overBudget ? 'over the call limit' : OUTCOME[r.outcome]}
           {r.failures[0] && r.outcome === 'fail' ? `: ${failureLabel(r.failures[0].kind)}` : ''}
         </td>
-        <td>{answer(r.source)}</td>
-        <td>{target.join(' / ') || '–'}</td>
+        <td title={r.counts?.source !== undefined ? 'with its number of solutions' : undefined}>
+          {answer(r.source)}
+          {r.counts?.source !== undefined ? ` (${r.counts.source})` : ''}
+        </td>
+        <td title={r.counts?.target !== undefined ? 'with its number of solutions' : undefined}>
+          {target.join(' / ') || '–'}
+          {r.counts?.target !== undefined ? ` (${r.counts.target})` : ''}
+        </td>
         <td>{r.targetSize ? `${r.targetSize.elements}, ${r.targetSize.facts}` : '–'}</td>
         <td>{r.timeMs.toFixed(0)}</td>
         <td className="tr-actions">
@@ -547,7 +596,7 @@ function Row({
             onClick={() =>
               view(
                 r,
-                r.failures.find((f) => f.input),
+                r.failures.find((f) => f.input && f.kind !== 'dependency'),
               )
             }
             data-testid={`view-row-${r.index}`}
@@ -579,17 +628,17 @@ function Row({
                   {f.level ? ` (${f.level})` : ''}
                 </strong>
                 : {f.message}
-                {f.input && (
+                {f.input && f.kind !== 'dependency' && (
                   <p>
                     witness: <code>{f.input.join(' ') || '(empty)'}</code>
                   </p>
                 )}
-                {f.derived && (
+                {f.derived && f.kind !== 'dependency' && (
                   <p>
                     derived: <code>{f.derived.join(' ') || '(nothing)'}</code>
                   </p>
                 )}
-                {f.input && (
+                {f.input && f.kind !== 'dependency' && (
                   <button onClick={() => view(r, f)} data-testid="paint-failure">
                     ◉ Paint in the viewer
                   </button>
@@ -627,6 +676,18 @@ export function ReductionPanel({ red, state }: { red: Reduction; state: ObjectSt
         {maps.length ? ` Witness maps: ${maps.join(', ')}.` : ' It has no witness maps.'}
         {red.subs.some((s) => s.name === 'accept') ? ' It has an accept block.' : ''}
       </p>
+      {red.depends.length > 0 && (
+        <p className="small muted" data-testid="reduction-depends">
+          Its tests check {red.depends.length === 1 ? 'the statement' : 'the statements'}{' '}
+          {red.depends.map((d, k) => (
+            <span key={k}>
+              {k ? ', ' : ''}
+              <code>{d.text}</code>
+            </span>
+          ))}
+          .
+        </p>
+      )}
       <section className="wb-section" aria-label="Tests">
         <h3>Tests</h3>
         {tests.length === 0 && (

@@ -45,6 +45,8 @@ function term(x: FTerm): string {
       return `[${term(x.l)}${x.op}${term(x.r)}]`;
     case 'minus':
       return `-${term(x.x)}`;
+    case 'count':
+      return `count[${x.literals.map((l) => l.text).join(' | ')}]`;
   }
 }
 
@@ -62,6 +64,15 @@ describe('formula parser', () => {
         ),
       ),
     ).toBe('forall A,B in set: (sat[state(a,A) | state(b,B) | state(out,tt)] <-> (A=tt | B=tt))');
+  });
+
+  it('parses count(literals) as a term of comparisons', () => {
+    expect(show(parse('forall A in {tt, ff}: count(state(a,A), not x) = 1'))).toBe(
+      'forall A in set: count[state(a,A) | not x]=1',
+    );
+    expect(show(parse('2 * count(p) >= count(q) + 1'))).toBe('[2*count[p]]>=[count[q]+1]');
+    // a predicate named count is still an atom inside literals
+    expect(show(parse('sat(count(3))'))).toBe('sat[count(3)]');
   });
 
   it('follows the precedence of spec §4: ! & | -> <->', () => {

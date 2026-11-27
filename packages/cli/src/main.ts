@@ -187,6 +187,15 @@ function formatTest(o: ObjectReport): string[] {
     out.push(
       `  witness maps: ${maps.map(([name, m]) => `${name} ${m.checked - m.failed}/${m.checked}`).join(', ')}`,
     );
+  for (const d of s.depends ?? [])
+    out.push(
+      `  ${d.text}: ${d.compared} of ${d.groups} groups with two or more instances, ${d.failed} instances failing`,
+    );
+  const counted = t.rows.filter((r) => r.counts?.source !== undefined);
+  if (counted.length)
+    out.push(
+      `  solutions counted: ${counted.length} instances, at most ${Math.max(...counted.map((r) => r.counts!.source!))} per source instance`,
+    );
   const sizes = t.rows.flatMap((r) => (r.targetSize ? [r.targetSize] : []));
   if (sizes.length) {
     const max = (f: (x: { elements: number; facts: number }) => number) =>
@@ -199,9 +208,12 @@ function formatTest(o: ObjectReport): string[] {
       `  instance ${r.index + 1}${r.name ? ` (${r.name})` : ''}: ${r.facts.map((f) => `${f}.`).join(' ')}`,
     );
     for (const f of r.failures) {
+      // these kinds say what they found only in their message
+      const told = ['error', 'count-mismatch', 'no-solution', 'dependency'].includes(f.kind);
       out.push(
-        `    ${failureLabel(f.kind)}${f.level ? ` (${f.level})` : ''}${f.kind === 'error' ? `: ${f.message}` : ''}`,
+        `    ${failureLabel(f.kind)}${f.level ? ` (${f.level})` : ''}${told ? `: ${f.message}` : ''}`,
       );
+      if (f.kind === 'dependency') continue;
       if (f.input) out.push(`      witness: ${f.input.join(' ') || '(empty)'}`);
       if (f.derived) out.push(`      derived: ${f.derived.join(' ') || '(nothing)'}`);
     }

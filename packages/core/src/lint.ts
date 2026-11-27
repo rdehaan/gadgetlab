@@ -81,7 +81,7 @@ export const LINT_CODES: LintCode[] = [
   { code: 'L10', rule: 'A stub without exactly one `exact` contract', severity: 'error' },
   {
     code: 'L11',
-    rule: 'Witness maps or abstract test mode on a problem with quantified blocks',
+    rule: 'Witness maps, abstract test mode, or `expect parsimonious`, `levin` or `pls` on a problem with quantified blocks',
     severity: 'error',
   },
   {
@@ -95,6 +95,16 @@ export const LINT_CODES: LintCode[] = [
     severity: 'warning',
   },
   { code: 'L14', rule: 'A declared port occurs in no fact', severity: 'warning' },
+  {
+    code: 'L15',
+    rule: 'A `depends` statement names a predicate that is not in the instance signature of its problem',
+    severity: 'error',
+  },
+  {
+    code: 'L16',
+    rule: '`expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract',
+    severity: 'error',
+  },
 ];
 
 /** The statements of a clingo sub-block, split once and cached. */
@@ -184,6 +194,7 @@ class Linter {
     this.stubs();
     for (const b of this.project.blocks) if (b.kind === 'property') this.property(b);
     this.quantified();
+    this.reductionKinds();
     for (const b of this.project.blocks) {
       if (b.kind === 'problem') {
         this.problemWarnings(b);
@@ -797,6 +808,19 @@ class Linter {
       if (b.kind === 'test') {
         const r = getBlock(this.project, b.reduction.name, 'reduction');
         const mode = b.options.find((o) => o.name === 'mode');
+        const strong = b.options
+          .find((o) => o.name === 'expect')
+          ?.args.find((v) => v === 'parsimonious' || v === 'levin' || v === 'pls');
+        if (r && strong && (q(r.source.name) || q(r.target.name))) {
+          const o = b.options.find((x) => x.name === 'expect')!;
+          this.at(
+            b,
+            o.span.start,
+            o.span.end,
+            'L11',
+            `\`expect ${strong}\` needs solutions of both problems, which are not available when a problem has quantified blocks`,
+          );
+        }
         if (r && mode && mode.args[0] !== 'concrete' && q(r.target.name)) {
           this.at(
             b,
@@ -807,6 +831,54 @@ class Linter {
           );
         }
       }
+    }
+  }
+
+  /** L15 and L16: `depends` statements, and what `expect` needs of its reduction. */
+  private reductionKinds() {
+    for (const b of this.project.blocks) {
+      if (b.kind === 'reduction') {
+        for (const d of b.depends) {
+          for (const [refs, problem] of [
+            [d.targets, b.target.name],
+            [d.sources, b.source.name],
+          ] as const) {
+            const p = getBlock(this.project, problem, 'problem');
+            if (!p) continue;
+            for (const ref of refs) {
+              if (!p.instanceSig.some((x) => x.name === ref.name))
+                this.at(
+                  b,
+                  ref.span.start,
+                  ref.span.end,
+                  'L15',
+                  `\`${ref.name}\` is not an instance predicate of \`${problem}\``,
+                );
+            }
+          }
+        }
+      }
+      if (b.kind !== 'test') continue;
+      const r = getBlock(this.project, b.reduction.name, 'reduction');
+      const expect = b.options.find((o) => o.name === 'expect');
+      if (!r || !expect) continue;
+      const has = (name: string) => r.subs.some((s) => s.name === name);
+      const flag = (message: string) =>
+        this.at(b, expect.span.start, expect.span.end, 'L16', message);
+      const mode = b.options.find((o) => o.name === 'mode')?.args[0];
+      if (expect.args.includes('levin') && !(has('forward concrete') && has('backward concrete')))
+        flag(
+          `\`expect levin\` needs \`forward concrete\` and \`backward concrete\` in reduction \`${r.name}\``,
+        );
+      if (expect.args.includes('pls') && !has('backward concrete') && !has('backward abstract'))
+        flag(
+          `\`expect pls\` needs a backward map (\`backward concrete\` or \`backward abstract\`) in reduction \`${r.name}\``,
+        );
+      const concreteOnly = expect.args.find((v) => v === 'parsimonious' || v === 'levin');
+      if (concreteOnly && mode === 'abstract')
+        flag(
+          `\`expect ${concreteOnly}\` is checked at the concrete level, so it needs mode concrete or both`,
+        );
     }
   }
 

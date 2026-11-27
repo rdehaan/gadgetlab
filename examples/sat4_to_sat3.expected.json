@@ -1,0 +1,122 @@
+{
+  "statuses": {
+    "vg": "ok",
+    "copy3": "ok",
+    "split4": "ok",
+    "split4_clause": "verified",
+    "split4_unique": "verified",
+    "split4_unique_signs": "verified",
+    "naive4": "ok",
+    "naive4_clause": "verified",
+    "naive4_not_unique": "verified",
+    "sat4_to_sat3": "ok",
+    "naive_split": "ok",
+    "counts": "tested",
+    "naive": "tested"
+  },
+  "relations": {
+    "vg": [
+      "state(x,ff)",
+      "state(x,tt)"
+    ],
+    "copy3": [
+      "state(in(1),ff) state(in(2),ff) state(in(3),tt)",
+      "state(in(1),ff) state(in(2),tt) state(in(3),ff)",
+      "state(in(1),ff) state(in(2),tt) state(in(3),tt)",
+      "state(in(1),tt) state(in(2),ff) state(in(3),ff)",
+      "state(in(1),tt) state(in(2),ff) state(in(3),tt)",
+      "state(in(1),tt) state(in(2),tt) state(in(3),ff)",
+      "state(in(1),tt) state(in(2),tt) state(in(3),tt)"
+    ],
+    "split4": [
+      "state(in(1),ff) state(in(2),ff) state(in(3),ff) state(in(4),tt)",
+      "state(in(1),ff) state(in(2),ff) state(in(3),tt) state(in(4),ff)",
+      "state(in(1),ff) state(in(2),ff) state(in(3),tt) state(in(4),tt)",
+      "state(in(1),ff) state(in(2),tt) state(in(3),ff) state(in(4),ff)",
+      "state(in(1),ff) state(in(2),tt) state(in(3),ff) state(in(4),tt)",
+      "state(in(1),ff) state(in(2),tt) state(in(3),tt) state(in(4),ff)",
+      "state(in(1),ff) state(in(2),tt) state(in(3),tt) state(in(4),tt)",
+      "state(in(1),tt) state(in(2),ff) state(in(3),ff) state(in(4),ff)",
+      "state(in(1),tt) state(in(2),ff) state(in(3),ff) state(in(4),tt)",
+      "state(in(1),tt) state(in(2),ff) state(in(3),tt) state(in(4),ff)",
+      "state(in(1),tt) state(in(2),ff) state(in(3),tt) state(in(4),tt)",
+      "state(in(1),tt) state(in(2),tt) state(in(3),ff) state(in(4),ff)",
+      "state(in(1),tt) state(in(2),tt) state(in(3),ff) state(in(4),tt)",
+      "state(in(1),tt) state(in(2),tt) state(in(3),tt) state(in(4),ff)",
+      "state(in(1),tt) state(in(2),tt) state(in(3),tt) state(in(4),tt)"
+    ],
+    "naive4": [
+      "state(in(1),ff) state(in(2),ff) state(in(3),ff) state(in(4),tt)",
+      "state(in(1),ff) state(in(2),ff) state(in(3),tt) state(in(4),ff)",
+      "state(in(1),ff) state(in(2),ff) state(in(3),tt) state(in(4),tt)",
+      "state(in(1),ff) state(in(2),tt) state(in(3),ff) state(in(4),ff)",
+      "state(in(1),ff) state(in(2),tt) state(in(3),ff) state(in(4),tt)",
+      "state(in(1),ff) state(in(2),tt) state(in(3),tt) state(in(4),ff)",
+      "state(in(1),ff) state(in(2),tt) state(in(3),tt) state(in(4),tt)",
+      "state(in(1),tt) state(in(2),ff) state(in(3),ff) state(in(4),ff)",
+      "state(in(1),tt) state(in(2),ff) state(in(3),ff) state(in(4),tt)",
+      "state(in(1),tt) state(in(2),ff) state(in(3),tt) state(in(4),ff)",
+      "state(in(1),tt) state(in(2),ff) state(in(3),tt) state(in(4),tt)",
+      "state(in(1),tt) state(in(2),tt) state(in(3),ff) state(in(4),ff)",
+      "state(in(1),tt) state(in(2),tt) state(in(3),ff) state(in(4),tt)",
+      "state(in(1),tt) state(in(2),tt) state(in(3),tt) state(in(4),ff)",
+      "state(in(1),tt) state(in(2),tt) state(in(3),tt) state(in(4),tt)"
+    ]
+  },
+  "sides": {},
+  "tests": {
+    "counts": {
+      "instances": 300,
+      "decided": 300,
+      "source": {
+        "yes": 281,
+        "no": 19
+      },
+      "target": {
+        "yes": 281,
+        "no": 19
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 492,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 492,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": false
+    },
+    "naive": {
+      "instances": 300,
+      "decided": 300,
+      "source": {
+        "yes": 281,
+        "no": 19
+      },
+      "target": {
+        "yes": 281,
+        "no": 19
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": false
+    }
+  }
+}

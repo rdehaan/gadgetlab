@@ -5,6 +5,7 @@
 //              | '!' formula  |  '(' formula ')'
 //              | ('sat' | 'forced' | 'qsat') '(' literals ')'
 //              | term ('=' | '!=' | '<' | '<=' | '>' | '>=') term
+//   term     ::= … | 'count' '(' literals ')'   % the number of solutions satisfying the literals
 //   domain   ::= '{' term {',' term} '}'  |  term '..' term  |  sortname
 //
 // Precedence, from tightest: `!`, `&`, `|`, `->` (right-associative), `<->`,
@@ -27,7 +28,9 @@ export type FTerm =
   /** Constants and functions; tuples have the name ''. */
   | { t: 'fun'; name: string; args: FTerm[] }
   | { t: 'arith'; op: '+' | '-' | '*'; l: FTerm; r: FTerm }
-  | { t: 'minus'; x: FTerm };
+  | { t: 'minus'; x: FTerm }
+  /** `count(literals)`: the number of solutions, projected to the witness signature, satisfying the literals. */
+  | { t: 'count'; literals: Literal[]; start: number; end: number };
 
 export interface VarRef {
   name: string;
@@ -170,6 +173,8 @@ class Parser {
   constructor(
     private readonly file: SourceFile,
     private readonly toks: Tok[],
+    /** `count(…)` is a term of formulas only: not of domains, and not inside literals. */
+    private readonly countAllowed = false,
   ) {}
 
   private peek(ahead = 0): Tok {
@@ -346,21 +351,26 @@ class Parser {
     return { f: 'cmp', op: op.v as CmpOp, l, r, start, end: this.toks[this.p - 1]!.end };
   }
 
-  private query(): Formula {
-    const kw = this.next();
-    const open = this.next();
-    // find the matching parenthesis among the tokens
+  /** The token that closes `open`, the `(` after `kw`; moves past it. */
+  private closing(open: Tok, kw: string): Tok {
     let depth = 1;
     let k = this.p;
     for (; k < this.toks.length; k++) {
       const t = this.toks[k]!;
-      if (t.k === 'end') this.fail(open, `\`(\` of \`${kw.v}\` is never closed`);
+      if (t.k === 'end') this.fail(open, `\`(\` of \`${kw}\` is never closed`);
       if (t.k === 'p' && (t.v === '(' || t.v === '{')) depth++;
       if (t.k === 'p' && (t.v === ')' || t.v === '}')) depth--;
       if (depth === 0) break;
     }
     const close = this.toks[k]!;
     this.p = k + 1;
+    return close;
+  }
+
+  private query(): Formula {
+    const kw = this.next();
+    const open = this.next();
+    const close = this.closing(open, kw.v);
     const literals = parseLiterals(this.file, open.end, close.start);
     return {
       f: 'query',
@@ -410,6 +420,16 @@ class Parser {
         return { t: 'var', name: t.v, start: t.start, end: t.end };
       case 'id':
         if (t.v.startsWith('#')) this.fail(t, `unexpected \`${t.v}\` in a term`);
+        if (t.v === 'count' && this.isP('(') && this.countAllowed) {
+          const open = this.next();
+          const close = this.closing(open, 'count');
+          return {
+            t: 'count',
+            literals: parseLiterals(this.file, open.end, close.start),
+            start: t.start,
+            end: close.end,
+          };
+        }
         if (this.isP('(')) {
           this.next();
           return { t: 'fun', name: t.v, args: this.args() };
@@ -509,7 +529,7 @@ function parseLiteral(file: SourceFile, a: number, b: number): Literal {
 
 /** Parses the formula in [from, to) of a file. Throws FormulaError. */
 export function parseFormula(file: SourceFile, from: number, to: number): Formula {
-  const p = new Parser(file, tokenize(file, from, to));
+  const p = new Parser(file, tokenize(file, from, to), true);
   const f = p.formula();
   p.expectEnd();
   return f;
@@ -559,6 +579,8 @@ export function evalTerm(x: FTerm, env: TermEnv): Term {
       if (v.t === 'fun' && v.name !== '') return { ...v, neg: !v.neg };
       throw new EvalError(`\`-\` applies only to integers and functions, not \`${showTerm(v)}\``);
     }
+    case 'count':
+      throw new EvalError('`count(…)` must be evaluated by the property checker');
     case 'arith': {
       const l = evalTerm(x.l, env);
       const r = evalTerm(x.r, env);
@@ -636,6 +658,11 @@ export function termVars(x: FTerm, out: VarRef[] = []): VarRef[] {
       break;
     case 'minus':
       termVars(x.x, out);
+      break;
+    case 'count':
+      for (const l of x.literals)
+        for (const v of l.vars)
+          if (v.name !== '_' && !v.inBraces) out.push({ name: v.name, start: v.start, end: v.end });
       break;
     default:
       break;

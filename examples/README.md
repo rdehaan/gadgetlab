@@ -4,23 +4,29 @@ One `.gdg` file per gallery example, each with a golden file `<name>.expected.js
 The core test `packages/core/test/golden.test.ts` checks every example against its golden file,
 and CI runs `gadgetlab check` over every example.
 
-| Example                                              | Shows                                                                                                                                         |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`sat3_to_col3.gdg`](sat3_to_col3.gdg)               | 3-SAT to 3-colouring, the worked example of spec §11, with the witness maps of §6                                                             |
-| [`sat3_to_vc.gdg`](sat3_to_vc.gdg)                   | 3-SAT to Vertex Cover: a budget, a cost summary, a fragment encoding, combine rules and an `accept` block                                     |
-| [`partition_to_sched2.gdg`](partition_to_sched2.gdg) | Partition to two-machine scheduling: numeric parameters, `param/3` in the reduction, the fact table as the main editor                        |
-| [`sat3_to_hamcycle.gdg`](sat3_to_hamcycle.gdg)       | 3-SAT to Hamiltonian Cycle: a non-local target, hand-written observe rules over a witness with two `elem` arguments, tests in mode `concrete` |
-| [`qcnf2_to_colext2.gdg`](qcnf2_to_colext2.gdg)       | For-all-exists 3-CNF to 2-colouring extension (spec §7): quantified blocks, the quantified solver, and an included library file               |
-| [`sat3_to_is.gdg`](sat3_to_is.gdg)                   | 3-SAT to Independent Set: conflict edges with `out/1`, the `self` child at the contract level, and a deliberately broken reduction            |
-| [`clique_to_mcclique.gdg`](clique_to_mcclique.gdg)   | Clique to Multicoloured Clique: an fpt-reduction with no gadgets                                                                              |
-| [`qbf_to_acol.gdg`](qbf_to_acol.gdg)                 | QBF to the alternating colouring game: a PSPACE-complete source, game trees evaluated in a plain encoding, an included library file           |
-| [`nae3_to_col3.gdg`](nae3_to_col3.gdg)               | NAE-3-SAT to 3-colouring: the solution of the user guide's exercise, "A reduction from scratch"; its blocks are quoted there as excerpts      |
+| Example                                              | Shows                                                                                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`sat3_to_col3.gdg`](sat3_to_col3.gdg)               | 3-SAT to 3-colouring, the worked example of spec §11, with the witness maps of §6                                                                                   |
+| [`sat3_to_vc.gdg`](sat3_to_vc.gdg)                   | 3-SAT to Vertex Cover: a budget, a cost summary, a fragment encoding, combine rules and an `accept` block                                                           |
+| [`partition_to_sched2.gdg`](partition_to_sched2.gdg) | Partition to two-machine scheduling: numeric parameters, `param/3` in the reduction, the fact table as the main editor                                              |
+| [`sat3_to_hamcycle.gdg`](sat3_to_hamcycle.gdg)       | 3-SAT to Hamiltonian Cycle: a non-local target, hand-written observe rules over a witness with two `elem` arguments, tests in mode `concrete`                       |
+| [`qcnf2_to_colext2.gdg`](qcnf2_to_colext2.gdg)       | For-all-exists 3-CNF to 2-colouring extension (spec §7): quantified blocks, the quantified solver, and an included library file                                     |
+| [`sat3_to_is.gdg`](sat3_to_is.gdg)                   | 3-SAT to Independent Set: conflict edges with `out/1`, the `self` child at the contract level, and a deliberately broken reduction                                  |
+| [`clique_to_mcclique.gdg`](clique_to_mcclique.gdg)   | Clique to Multicoloured Clique: an fpt-reduction with no gadgets                                                                                                    |
+| [`qbf_to_acol.gdg`](qbf_to_acol.gdg)                 | QBF to the alternating colouring game: a PSPACE-complete source, game trees evaluated in a plain encoding, an included library file                                 |
+| [`nae3_to_col3.gdg`](nae3_to_col3.gdg)               | NAE-3-SAT to 3-colouring: the solution of the user guide's exercise, "A reduction from scratch"; its blocks are quoted there as excerpts                            |
+| [`sat4_to_sat3.gdg`](sat4_to_sat3.gdg)               | A parsimonious reduction, 4-SAT to 3-SAT: `count` properties for unique extensions, `expect parsimonious, levin`, and the textbook split, which is not parsimonious |
+| [`sat3_to_col3_levin.gdg`](sat3_to_col3_levin.gdg)   | A Levin reduction, 3-SAT to 3-colouring: a total forward map that colours every vertex, checked by `expect levin`                                                   |
+| [`naeflip_to_cutflip.gdg`](naeflip_to_cutflip.gdg)   | A PLS reduction, positive NAE-Max-3SAT/flip to Max-Cut/flip: local optima as solutions, `expect pls` and `witnesses all`                                            |
+| [`unsat_to_ci.gdg`](unsat_to_ci.gdg)                 | A compilability reduction, \*-3UNSAT to clause inference: `depends` statements for the fixed part, quantified problems                                              |
+| [`dnf_to_mdnf.gdg`](dnf_to_mdnf.gdg)                 | A prediction-preserving (PAC) reduction, DNF to monotone DNF: `depends` statements for concepts and examples                                                        |
 
-The last four have no guided tour (`tour` may be left out of a gallery entry); three are there to play with, and
-the last is the exercise's solution.
+The examples from `sat3_to_is.gdg` on have no guided tour (`tour` may be left out of a gallery
+entry). `nae3_to_col3.gdg` is the exercise's solution, and the last five show the kinds of
+reduction of the guide page "Kinds of reductions".
 
 [`gallery.json`](gallery.json) is the gallery of the start screen: a title, a blurb, feature
-tags and, for most examples, a guided tour. Core validates it (`packages/core/src/gallery.ts`), and
+tags and, for some examples, a guided tour. Core validates it (`packages/core/src/gallery.ts`), and
 `packages/core/test/gallery.test.ts` replays every tour against the solver: each step's edit is
 applied and its condition must then hold. The build publishes this directory beside the app, so
 an example opens by link: `?src=examples/<name>.gdg`.

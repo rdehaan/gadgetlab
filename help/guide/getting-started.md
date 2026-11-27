@@ -38,5 +38,7 @@ is saved, and what `Save` writes to a `.gdg` file.
 - [The workbench](workbench.md): every panel and what it does.
 - [Exercise: a reduction from scratch](exercise.md): build a reduction yourself, from a blank
   project, and learn the recipe for your own.
-- [The example gallery](examples.md): nine complete reductions, five of them with a tour.
+- [The example gallery](examples.md): fourteen complete reductions, five of them with a tour.
+- [Kinds of reductions](reduction-kinds.md): parsimonious, Levin, PLS, compilability and
+  prediction-preserving reductions, and how to test each.
 - [Sharing and including files](sharing.md): links, library files, fragments, offline use.

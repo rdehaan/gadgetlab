@@ -85,4 +85,5 @@ extendable (abstract)" with the derived `st` atoms.
 
 Witness maps are not available when either problem has quantified blocks (lint L11).
 
-Next: [Command line](cli.md).
+Next: [Kinds of reductions](reduction-kinds.md): Levin, parsimonious, PLS, compilability and
+prediction-preserving reductions.

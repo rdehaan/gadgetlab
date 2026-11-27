@@ -45,6 +45,10 @@ Inside `F`, `at(I, P)` names port `P` of instance `I`, and any other constant is
 Numbers are ordinary clingo: `param(j(X), d, 2*W) :- weight(X,W).` or
 `out(budget(N+1)) :- N = #count { X : var(X) }.`
 
+A reduction may also hold `depends` statements, such as `depends var, clause on dim.`: the
+image over the first predicates depends only on the source over the others. They serve
+compilability and prediction-preserving reductions; see [Kinds of reductions](reduction-kinds.md).
+
 Name instances after the source elements they come from, as `v(X)` and `c(C)` above. The name
 is what the viewer shows, and what witness maps refer to.
 
@@ -65,9 +69,9 @@ A test names its instances in one of two ways:
 | `limit N.` | 1000 | Take the first `N` answer sets, in solver order |
 | `sample N seed S.` | off | Take `N` answer sets with randomised solver heuristics. This is not a uniform sample. It replaces `limit` |
 | `timeout T.` | 10 | Seconds per solver call |
-| `expect E.` | `equivalent` | `equivalent`, `yes_to_yes` or `no_to_no`: the direction to check |
+| `expect E.` | `equivalent` | `equivalent`, `yes_to_yes` or `no_to_no`: the direction to check. Further values, also several separated by commas: `parsimonious`, `levin`, `pls`; see [Kinds of reductions](reduction-kinds.md) |
 | `mode M.` | `both` | `concrete`, `abstract` or `both`: how the target is decided |
-| `witnesses N.` | 20 | Witnesses tried per yes-instance and per witness-map block |
+| `witnesses N.` | 20 | Witnesses tried per yes-instance and per witness-map block; `witnesses all.` tries every one |
 
 Breaking symmetries in the generator is ordinary ASP, and worth it: fewer instances that differ
 only by renaming means more coverage per second.
@@ -190,6 +194,10 @@ to no-instances.
 | abstract and concrete answers differ | The contract-level argument is wrong for this instance |
 | forward map not extendable | See [witness maps](witness-maps.md) |
 | backward map not a solution | See [witness maps](witness-maps.md) |
+| forward map not a solution | `expect levin`: see [Kinds of reductions](reduction-kinds.md#levin-reductions) |
+| numbers of solutions differ | `expect parsimonious`: see [Kinds of reductions](reduction-kinds.md#parsimonious-reductions) |
+| source instance without a solution | `expect pls`: see [Kinds of reductions](reduction-kinds.md#pls-reductions-and-other-total-search-problems) |
+| image depends on more than declared | A `depends` statement: see [Kinds of reductions](reduction-kinds.md#compilability-reductions) |
 
 An instance that runs out of time is counted as a timeout, not as a pass. A test in which no
 instance is decided is Unknown.

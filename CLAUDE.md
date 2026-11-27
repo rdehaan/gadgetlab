@@ -11,7 +11,9 @@ whole before starting a milestone.
   is numbered on: M9 closed the items that M5 to M8 left open; M10 added the colour theme, a
   documentation pass and usability fixes; M11 added three examples without tours;
   M12 added the guide's exercise, `help/guide/exercise.md`, whose solution is
-  `examples/nae3_to_col3.gdg`: its code blocks are excerpts of that file.
+  `examples/nae3_to_col3.gdg`: its code blocks are excerpts of that file; M13 added kinds of
+  reductions beyond Karp (`expect parsimonious, levin, pls`, `witnesses all`, `depends`,
+  `count(…)`), five examples and `help/guide/reduction-kinds.md`.
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -78,7 +80,7 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   `decideInstance` (`witness.ts`), the test pipeline and `qsat` in `property.ts` all go through
   it. Gadgets over a quantified problem use the flattened reading (`fragmentSubs`).
 - `examples/lib/` holds library files that examples include; they are not examples themselves.
-- `examples/gallery.json` is the gallery, with a guided tour for most examples (`tour` may be
+- `examples/gallery.json` is the gallery, with a guided tour for some examples (`tour` may be
   left out: the start screen then offers only Open). Core's `gallery.ts`
   validates it and decides when a tour step is done; `gallery.test.ts` replays every tour.
 - Sharing lives in core too: `share.ts` (the `#p=` codec and its limits) and `fragmentFile.ts`
@@ -96,6 +98,11 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   and `exploreFacts` (ground facts as an instance: the two sides of the reduction viewer). The
   canvas state holds one explored canvas at a time (`exploring` is its slot).
 - The instance table of a test is filtered and sorted by core's `viewRows` (`rowsView.ts`).
+- Kinds of reductions live in `testrun.ts` too: solution counts (`expect parsimonious`), the
+  total forward map (`expect levin`, in `witnessmap.ts`), `expect pls`, and `checkDependencies`
+  for a reduction's `depends` statements, run over the whole family after its instances.
+- E2E tests place the editor cursor with the helpers of `packages/ui/e2e/editor.ts`, never with
+  Home or End: the editor wraps lines, and where depends on the machine's fonts.
 - A test fans out over the engine pool and streams rows through the scheduler
   (`ObjectState.progress`). Tests never run automatically. The example's test takes about a
   minute: pass `{ tests: false }` to `checkProject` (CLI: `--no-tests`) in checks that are not

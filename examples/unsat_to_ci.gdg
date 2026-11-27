@@ -1,0 +1,106 @@
+gadgetlab 1
+
+% A compilability reduction, after Cadoli, Donini, Liberatore and Schaerf
+% ("Preprocessing of intractable problems", 2002): the problems are sets of
+% pairs (x, y), where x is the fixed part, known in advance and open to
+% preprocessing of any cost, and y is the varying part. A nu-comp reduction
+% maps (x, y) to (f1(x, |y|), g(f2(x, |y|), y)): the fixed part of the image
+% may depend only on the fixed part of the source and the size of the
+% varying part. If the target can be compiled to a polynomial-size structure
+% that answers queries fast, so can the source.
+%
+% The source is *-3UNSAT with its size bound made explicit: the fixed part is
+% only the number n of variables (`dim`), and the varying part is a CNF over
+% variables 1..n with up to three literals per clause. The target is clause
+% inference: the fixed part is a CNF F, the varying part a clause q, and the
+% question is whether F entails q (coNP-complete; compiling F does not help
+% unless the polynomial hierarchy collapses, which is what this reduction shows).
+%
+% The reduction: F_n has, for every clause p of up to three literals over n
+% variables, the clause (c_p | p) with a new variable c_p. A CNF G becomes the
+% query clause q = OR { c_p : p in G }. Then F_n & -q forces every p in G to
+% hold, so F_n entails q iff G is unsatisfiable. F_n depends only on n.
+%
+% The statement `depends var, clause, lit on dim.` says so, and every test
+% checks it: any two instances that agree on `dim` must have images that agree
+% on `var`, `clause` and `lit`. The second statement says that the query is
+% computed from G alone. Change the reduction so that F_n reads G, for
+% example by leaving out the patterns that G does not use, and the test fails
+% with "image depends on more than declared".
+
+problem unsat3 {                    % is the CNF over variables 1..n unsatisfiable?
+  sorts    { sign = {pos, neg}. }
+  % lit(C, I, V, S): literal I of clause C is variable V (1..n) with sign S
+  instance { dim(int). clause(elem). lit(elem, int, int, sign). }
+  witness  { true(int). }
+  forall   { { true(V) } :- dim(N), V = 1..N. }
+  check {
+    ok(C) :- lit(C,_,V,pos), true(V).
+    ok(C) :- lit(C,_,V,neg), not true(V).
+    false :- clause(C), not ok(C).
+    :- not false.
+  }
+}
+
+problem ci {                        % does the CNF entail the query clause?
+  sorts    { sign = {pos, neg}. }
+  instance { var(elem). clause(elem). lit(elem, elem, sign). query(elem, sign). }
+  witness  { true(elem). }
+  forall   { { true(X) } :- var(X). }
+  check {
+    ok(C) :- lit(C,X,pos), true(X).
+    ok(C) :- lit(C,X,neg), not true(X).
+    violated :- clause(C), not ok(C).
+    entailed :- query(X,pos), true(X).
+    entailed :- query(X,neg), not true(X).
+    % every assignment that satisfies the CNF satisfies the query
+    :- not violated, not entailed.
+  }
+  view {
+    vertex var(X)      shape circle.
+    vertex clause(X)   shape square.
+    link   lit(C,X,S)  undirected label S.
+    attr   query(X,S)  label "q " S.
+  }
+}
+
+reduction unsat_to_ci : unsat3 -> ci {
+  rules {
+    % the fixed part: from n alone
+    one(V,S) :- dim(N), V = 1..N, sign(S).
+    pat(cv((V,S)))                     :- one(V,S).
+    pat(cv((V,S),(W,T)))               :- one(V,S), one(W,T), V < W.
+    pat(cv((V,S),(W,T),(U,R)))         :- one(V,S), one(W,T), one(U,R), V < W, W < U.
+    has(cv((V,S)),V,S)                 :- pat(cv((V,S))).
+    has(P,V,S) :- pat(P), P = cv((V,S),_).
+    has(P,W,T) :- pat(P), P = cv(_,(W,T)).
+    has(P,V,S) :- pat(P), P = cv((V,S),_,_).
+    has(P,W,T) :- pat(P), P = cv(_,(W,T),_).
+    has(P,U,R) :- pat(P), P = cv(_,_,(U,R)).
+    out(var(x(V))) :- dim(N), V = 1..N.
+    out(var(P)) :- pat(P).
+    out(clause(d(P))) :- pat(P).
+    out(lit(d(P),P,pos)) :- pat(P).
+    out(lit(d(P),x(V),S)) :- has(P,V,S).
+    % the varying part: the pattern of each clause of G, its literals in order of variable
+    size(C,K) :- clause(C), K = #count { I : lit(C,I,_,_) }.
+    of(C,cv((V,S)))             :- size(C,1), lit(C,1,V,S).
+    of(C,cv((V,S),(W,T)))       :- size(C,2), lit(C,1,V,S), lit(C,2,W,T).
+    of(C,cv((V,S),(W,T),(U,R))) :- size(C,3), lit(C,1,V,S), lit(C,2,W,T), lit(C,3,U,R).
+    out(query(P,pos)) :- of(C,P).
+  }
+  depends var, clause, lit on dim.
+  depends query on clause, lit.
+}
+
+% n is 2 or 3; G has three clauses of one to three literals, in order of variable
+test fixed_part on unsat_to_ci {
+  instances {
+    1 { dim(2..3) } 1.
+    clause(c(1..3)).
+    1 { size(C,1..3) } 1 :- clause(C).
+    1 { lit(C,I,V,S) : V = 1..N, sign(S) } 1 :- clause(C), size(C,K), I = 1..K, dim(N).
+    :- lit(C,I,V,_), lit(C,J,W,_), I < J, V >= W.
+  }
+  sample 300 seed 3.
+}

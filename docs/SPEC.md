@@ -131,7 +131,8 @@ property <name> on <gadget> [for <param> in <domain>, ...] { assuming{}? <formul
 implement <stub> by <gadget> [with <stub port> -> <gadget port>, ...].
 reduction <name> : <problem> -> <problem> { rules{} accept{}?
                                             [forward concrete{}] [forward abstract{}]
-                                            [backward concrete{}] [backward abstract{}] }
+                                            [backward concrete{}] [backward abstract{}]
+                                            [depends <pred>, ... on <pred>, ... .]* }
 test     <name> on <reduction> { ( instances{} | instances from <name>, ... . ) <option>. ... }
 ```
 
@@ -280,10 +281,12 @@ The lint pass runs on every edit, before any solver call. Errors block the check
 | L08 | A gadget placed in a composite or reduction belongs to a different problem than its host or target | Error |
 | L09 | A composite contains itself, directly or through other composites | Error |
 | L10 | A stub without exactly one `exact` contract | Error |
-| L11 | Witness maps or abstract test mode on a problem with quantified blocks | Error |
+| L11 | Witness maps, abstract test mode, or `expect parsimonious`, `levin` or `pls` on a problem with quantified blocks | Error |
 | L12 | A witness predicate has two or more `elem` arguments and no `observe` rules exist | Warning |
 | L13 | The problem has no unary predicate for some element kind | Warning |
 | L14 | A declared port occurs in no fact | Warning |
+| L15 | A `depends` statement names a predicate that is not in the instance signature of its problem (added in M13) | Error |
+| L16 | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract (added in M13) | Error |
 
 Some conditions can only be detected when a block is grounded: a `rules`, `parts`, `forward` or `backward` block with zero or several answer sets, and rule-derived facts that violate L05. These are reported as errors of the same codes at that time.
 
@@ -302,6 +305,7 @@ formula  ::= ('forall' | 'exists') Var {',' Var} 'in' domain ':' formula
            | 'forced' '(' literals ')'     % every solution satisfies all the literals
            | term ('=' | '!=' | '<' | '<=' | '>' | '>=') term
 
+term     ::= ... | 'count' '(' literals ')'   % the number of solutions satisfying the literals (M13)
 domain   ::= '{' term {',' term} '}'  |  int '..' int  |  sortname
 literals ::= clingo body literals, comma-separated
 ```
@@ -337,6 +341,8 @@ An optional `assuming { ... }` sub-block holds integrity constraints that restri
 4. **Report.** On failure, show the falsifying binding of the outermost universal variables, the truth value of each query, and a witness for each true query.
 
 `forced(L1, ..., Ln)` is evaluated as the conjunction of `!sat(not Li)`.
+
+`count(L1, ..., Ln)` (added in M13) is an integer term: the number of solutions of the gadget, as answer sets projected onto the witness signature and the interface atoms, that satisfy all the literals. It costs one enumerating solver call, up to the row limit, and needs the gadget's facts, so it is not available on stubs or abstract sides. It states the gadget lemma of a parsimonious reduction: `count(...) <= 1` for every port state.
 
 Limits are configurable, with defaults of 100,000 table rows and 5,000 solver calls per property. If the table limit is hit, every query falls back to a solver call. Hitting a limit yields status Unknown, never Verified.
 
@@ -544,9 +550,9 @@ test small on sat3_to_col3 {
 | `limit N.` | 1000 | Take the first N answer sets, in solver order |
 | `sample N seed S.` | off | Take N answer sets with `--rand-freq=1 --sign-def=rnd --seed=S`; not a uniform sample. Replaces `limit` |
 | `timeout T.` | 10 | Seconds per instance and per solver call |
-| `expect E.` | `equivalent` | `equivalent`, `yes_to_yes` or `no_to_no`: which direction to check |
+| `expect E, ... .` | `equivalent` | `equivalent`, `yes_to_yes` or `no_to_no`: which direction to check; since M13 also `parsimonious`, `levin` and `pls`, see "Kinds of reduction" below |
 | `mode M.` | `both` | `concrete`, `abstract` or `both`: how the target is decided. The default is `concrete` when the target has quantified blocks |
-| `witnesses N.` | 20 | Witnesses tried per yes-instance and per witness-map block |
+| `witnesses N.` | 20 | Witnesses tried per yes-instance and per witness-map block; `witnesses all.` enumerates them (M13) |
 
 Symmetry breaking in the generator is the user's job and is ordinary ASP.
 
@@ -607,6 +613,20 @@ All four blocks also see the sort facts of both problems. Each must have exactly
 **Failures.** "Forward map not extendable" and "backward map not a solution" are reported as their own failure kinds, beside answer mismatches. Each failure records the instance, the input witness, and the derived atoms. The reduction viewer paints the input witness on one side and the derived atoms on the other.
 
 Witness maps are not available when either problem has quantified blocks.
+
+### Kinds of reduction
+
+Added in milestone 13. A test checks a Karp reduction by default. The `expect` option takes one or several values, separated by commas: at most one direction, and any of the following. `parsimonious` and `levin` include `equivalent`; `pls` stands alone.
+
+| Value | Checks | Failure kind |
+| --- | --- | --- |
+| `parsimonious` | On every yes-instance, the source and the concrete target have the same number of solutions (answer sets projected onto the witness signature, enumerated) | "numbers of solutions differ" |
+| `levin` | Both concrete witness maps exist (L16), and the forward map is total: its `wit` atoms, every other target witness atom false, solve the target | "forward map not a solution" |
+| `pls` | Every source instance has a solution (the encoding states local optimality), the decision is checked as `yes_to_yes`, and a backward map is required (L16) and applied to the target witnesses | "source instance without a solution" |
+
+A reduction may also hold statements `depends T1, ... on S1, ... .`, with instance predicates of the target before `on` and of the source after it, or `on nothing`. Each states that the expanded image restricted to the Ti is a function of the source instance restricted to the Si. After all instances of a test have run, they are grouped by their source facts over the Si; within a group, every image must have the same facts over the Ti as the first, or the instance fails with "image depends on more than declared". The summary reports, per statement, the groups, those with two or more instances, and the failures, and the message says when a statement was not exercised. This states compilability (nu-comp) reductions, whose fixed part may depend only on the fixed part of the source and a size bound, and prediction-preserving reductions, which map examples and concepts separately.
+
+None of these checks covers running time or size bounds; they stay in the proof.
 
 ```
 reduction sat3_to_col3 : sat3 -> col3 {
@@ -680,7 +700,7 @@ Local lemmas for such reductions are usually about the check relation, not about
 - `qsat(...)` uses the quantified reading on the gadget's facts, for the rare local lemma that needs it.
 - Formula quantifiers over port states already express statements such as "for every state of the universal ports there is a state of the output".
 
-In tests, source and target instances of quantified problems are decided with the quantified solver. Abstract mode for quantified targets is out of scope for v1; such tests run in concrete mode.
+In tests, source and target instances of quantified problems are decided with the quantified solver. Abstract mode for quantified targets is out of scope for v1; such tests run in concrete mode. `expect parsimonious`, `levin` and `pls` need solutions of both problems and are not available either (L11); `depends` statements are.
 
 ### Gallery example: 2-colouring extension
 
@@ -1198,7 +1218,7 @@ These are deliberately left out of v1 and are listed in no particular order. The
 
 - Parametric gadget families as first-class objects, with properties checked for a range of sizes.
 - Gap and optimisation properties, for inapproximability reductions.
-- Counting properties and parsimonious reductions.
+- Counting properties and parsimonious reductions. (Milestone 13 added `count(...)` in properties and `expect parsimonious` in tests; counting up to a factor and counting at the abstract level remain open.)
 - Sound-only and complete-only contracts in abstract composition, with the direction of approximation tracked through nesting.
 - A counterexample-guided refinement loop for two-level quantified solving.
 - Abstract test mode and witness maps for quantified problems.

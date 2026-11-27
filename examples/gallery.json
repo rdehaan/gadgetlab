@@ -413,5 +413,35 @@
       "witness maps",
       "test in mode both"
     ]
+  },
+  {
+    "file": "sat4_to_sat3.gdg",
+    "title": "Parsimonious: 4-SAT to 3-SAT",
+    "blurb": "Splitting a long clause with a defined variable keeps the number of solutions. A count property proves the gadget has unique extensions, and the test checks the solution counts. The textbook split is kept beside it: it is equisatisfiable but not parsimonious.",
+    "features": ["expect parsimonious", "count property", "expect levin", "gadget parameters"]
+  },
+  {
+    "file": "sat3_to_col3_levin.gdg",
+    "title": "Levin: 3-SAT to 3-colouring",
+    "blurb": "The worked example with a total forward map: it colours every vertex, OR gadgets included, so it computes a whole solution. expect levin checks that the map is a solution, not just that one extends it.",
+    "features": ["expect levin", "total forward map", "witness maps", "mode concrete"]
+  },
+  {
+    "file": "naeflip_to_cutflip.gdg",
+    "title": "PLS: NAE-Max-3SAT/flip to Max-Cut/flip",
+    "blurb": "Local optima as solutions: each encoding says no flip improves. The triangle gadget doubles the weight, and the backward map sends every local optimum of the cut back to a local optimum of the formula.",
+    "features": ["expect pls", "witnesses all", "summaries", "fragment encoding"]
+  },
+  {
+    "file": "unsat_to_ci.gdg",
+    "title": "Compilability: *-3UNSAT to clause inference",
+    "blurb": "A nu-comp reduction after Cadoli, Donini, Liberatore and Schaerf: the compiled knowledge base depends only on the number of variables, which a depends statement declares and the test checks.",
+    "features": ["depends", "fixed and varying parts", "quantified problems", "no gadgets"]
+  },
+  {
+    "file": "dnf_to_mdnf.gdg",
+    "title": "PAC: DNF to monotone DNF",
+    "blurb": "A prediction-preserving reduction: examples and concepts are mapped separately, which two depends statements declare and the test checks on every concept with every example.",
+    "features": ["depends", "prediction-preserving", "expect parsimonious", "expect levin"]
   }
 ]

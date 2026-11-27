@@ -1,0 +1,62 @@
+{
+  "statuses": {
+    "vtx": "ok",
+    "tri": "ok",
+    "tri_cut": "verified",
+    "pair": "ok",
+    "pair_cut": "verified",
+    "naeflip_to_cutflip": "ok",
+    "optima": "tested"
+  },
+  "relations": {
+    "vtx": [
+      "state(x,in) summary(cut,0)",
+      "state(x,out) summary(cut,0)"
+    ],
+    "tri": [
+      "state(p(1),in) state(p(2),in) state(p(3),in) summary(cut,0)",
+      "state(p(1),in) state(p(2),in) state(p(3),out) summary(cut,2)",
+      "state(p(1),in) state(p(2),out) state(p(3),in) summary(cut,2)",
+      "state(p(1),in) state(p(2),out) state(p(3),out) summary(cut,2)",
+      "state(p(1),out) state(p(2),in) state(p(3),in) summary(cut,2)",
+      "state(p(1),out) state(p(2),in) state(p(3),out) summary(cut,2)",
+      "state(p(1),out) state(p(2),out) state(p(3),in) summary(cut,2)",
+      "state(p(1),out) state(p(2),out) state(p(3),out) summary(cut,0)"
+    ],
+    "pair": [
+      "state(p(1),in) state(p(2),in) summary(cut,0)",
+      "state(p(1),in) state(p(2),out) summary(cut,2)",
+      "state(p(1),out) state(p(2),in) summary(cut,2)",
+      "state(p(1),out) state(p(2),out) summary(cut,0)"
+    ]
+  },
+  "sides": {},
+  "tests": {
+    "optima": {
+      "instances": 300,
+      "decided": 300,
+      "source": {
+        "yes": 300,
+        "no": 0
+      },
+      "target": {
+        "yes": 300,
+        "no": 0
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "backward concrete": {
+          "checked": 1334,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete"
+      ],
+      "complete": false
+    }
+  }
+}

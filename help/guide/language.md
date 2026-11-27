@@ -102,15 +102,19 @@ their names, and the two port sets must match. In reports and tabs the statement
 A deterministic clingo program that maps a source instance to gadget placements, glue and extra
 facts, with optional witness maps. Its `rules` block derives `place/2`, `glue/2`, `param/3` and
 `out/1` from a source instance, and must have exactly one answer set. A reduction is checked by
-its tests. See [Writing a reduction and a test](reductions.md) and
-[Writing witness maps](witness-maps.md).
+its tests. Statements `depends T1, … on S1, ….` declare that the image over the target predicates
+Ti depends only on the source over the predicates Si; every test checks them. See
+[Writing a reduction and a test](reductions.md), [Writing witness maps](witness-maps.md) and
+[Kinds of reductions](reduction-kinds.md).
 
 ### `test`
 
 A bounded end-to-end test of a reduction over a family of source instances, given by an
 `instances` generator or by `instances from`. Its options are `limit`, `sample … seed …`,
-`timeout`, `expect`, `mode` and `witnesses`. A passing test reads "Tested (n instances)": it is
-evidence, not proof. See [Writing a reduction and a test](reductions.md).
+`timeout`, `expect`, `mode` and `witnesses`. `expect` takes a direction and any of
+`parsimonious`, `levin` and `pls`, separated by commas; `witnesses all.` tries every witness. A
+passing test reads "Tested (n instances)": it is evidence, not proof. See
+[Writing a reduction and a test](reductions.md) and [Kinds of reductions](reduction-kinds.md).
 
 ### `include`
 

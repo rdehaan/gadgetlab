@@ -44,12 +44,14 @@ property    = "property" name "on" name [ "for" sweep { "," sweep } ] "{" [ subb
 sweep       = name "in" domain ;
 implement   = "implement" name "by" name [ "with" rename { "," rename } ] "." ;
 rename      = term "->" term ;
-reduction   = "reduction" name ":" name "->" name "{" { subblock } "}" ;
+reduction   = "reduction" name ":" name "->" name "{" { subblock | depends } "}" ;
+depends     = "depends" name { "," name } "on" ( name { "," name } | "nothing" ) "." ;
 test        = "test" name "on" name "{" { subblock | instfrom | option } "}" ;
 instfrom    = "instances" "from" name { "," name } "." ;
 option      = ( "limit" int | "sample" int "seed" int | "timeout" int
-              | "expect" ( "equivalent" | "yes_to_yes" | "no_to_no" )
-              | "mode" ( "concrete" | "abstract" | "both" ) | "witnesses" int ) "." ;
+              | "expect" expectval { "," expectval }
+              | "mode" ( "concrete" | "abstract" | "both" ) | "witnesses" ( int | "all" ) ) "." ;
+expectval   = "equivalent" | "yes_to_yes" | "no_to_no" | "parsimonious" | "levin" | "pls" ;
 modestmt    = "mode" ( "both" | "abstract" | "concrete" ) "." ;   (* composites only *)
 subblock    = subname "{" body "}" ;
 subname     = identifier | "forward" "concrete" | "forward" "abstract"
@@ -93,12 +95,15 @@ formula  = ( "forall" | "exists" ) Var { "," Var } "in" domain ":" formula
          | term ( "=" | "!=" | "<" | "<=" | ">" | ">=" ) term ;
 domain   = "{" term { "," term } "}" | term ".." term | sortname ;
 term     = constant | int | Var | name "(" term { "," term } ")" | "(" term { "," term } ")"
-         | term ( "+" | "-" | "*" ) term ;
+         | term ( "+" | "-" | "*" ) term
+         | "count" "(" [ literal { "," literal } ] ")" ;   (* in formulas, not in domains or literals *)
 ```
 
 Precedence from tightest: `!`, `&`, `|`, `->` (right-associative), `<->`, quantifiers. A
 quantifier's body extends as far as possible. Literals are clingo body literals, split at
-top-level commas.
+top-level commas. `count(literals)` is the number of solutions of the gadget (its answer sets
+projected onto the witness signature and the interface atoms) that satisfy the literals; it is
+an integer, so it can be compared and computed with, as in `count(state(a,A)) <= 1`.
 
 ## 3. Blocks
 
@@ -441,6 +446,7 @@ takes N with `--rand-freq=1 --sign-def=rnd --seed=S`, which is not a uniform sam
 4. Compare. `expect equivalent` checks both directions, `yes_to_yes` and `no_to_no` one. In mode
    `both` the concrete answer is compared with the source, and a differing abstract answer is its
    own failure kind (`abstract-concrete`). If both sides are yes-instances, check the witness maps.
+   The other values of `expect` add checks; see "Kinds of reduction" below.
 
 A test is `refuted` if any instance fails; otherwise `tested`, written "Tested (n instances)"
 with n the instances decided on both sides. Timed-out instances are counted and named in the
@@ -472,7 +478,41 @@ has a solution in which every `wit`/`st` atom holds and no `nowit`/`nost` atom d
 witness, every other witness atom false; it passes iff that is a solution of the source
 instance, otherwise "backward map not a solution". Per yes-instance, up to `witnesses` source
 witnesses and as many target witnesses are drawn with randomised heuristics (seed: the sample's
-seed, or 0, plus the instance's index). Witness maps need both problems unquantified (L11).
+seed, or 0, plus the instance's index). `witnesses all.` enumerates every witness instead.
+Witness maps need both problems unquantified (L11).
+
+**Kinds of reduction.** `expect` takes one value or several, separated by commas: at most one
+direction (`equivalent`, `yes_to_yes`, `no_to_no`; default `equivalent`), and any of
+`parsimonious` and `levin`, which include `equivalent`; or `pls` alone.
+
+- `parsimonious`: on each instance where both sides were decided, the solutions of the source
+  and of the concrete target are counted (one call each, enumerating answer sets projected onto
+  the witness signature); a yes-instance whose counts differ fails with `count-mismatch`
+  ("numbers of solutions differ"). `InstanceRow.counts` holds the two numbers. Checked at the
+  concrete level (L16 in mode `abstract`). For the gadget-level argument, state with `count(…)`
+  that each interface state has at most one extension.
+- `levin`: needs `forward concrete` and `backward concrete` (L16). The forward map is checked as
+  total: the derived `wit` atoms are the whole target witness, every other target witness atom is
+  false, and that must solve the target; otherwise `forward-not-solution` ("forward map not a
+  solution"). `nowit` atoms are then redundant.
+- `pls`: for PLS and other total search problems, whose encoding states that a witness is a
+  solution (for PLS: a local optimum, no neighbour better). Every source instance must have a
+  solution, else `no-solution`; the decision is checked as `yes_to_yes`; a backward map is
+  required (L16) and is what the test is about: it must send each target solution to a source
+  solution. Use `witnesses all.` to apply it to every solution of each image.
+- `depends T1, … on S1, ….` in a reduction (any number of statements): the image restricted to
+  the target instance predicates Ti is a function of the source instance restricted to the source
+  instance predicates Si (`on nothing`: a constant). After all instances ran, the test groups them
+  by their facts over S; within a group, every image must have the same facts over T (the
+  flattened target, compared as ground atoms) as the group's first instance, else the later one
+  fails with `dependency` ("image depends on more than declared"). `summary.depends` gives, per
+  statement, the number of groups, the groups with two or more instances (`compared`; only those
+  test it, and the message says when none did) and the failing instances. Names of target
+  elements count: a fixed-part element named after a varying-part source element is a dependency.
+  Unknown predicates are L15. Use it for compilability (nu-comp) reductions, where the fixed part
+  of the image depends only on the fixed part of the source and its size bound (make the bound a
+  fact of the fixed part), and for prediction-preserving reductions, where examples and concepts
+  are mapped separately.
 
 **Quantified problems.** A problem may replace `encoding` by blocks Q1 B1, …, Qk Bk (each
 `exists` or `forall`, in the order written) and a `check` C. An instance I is a yes-instance
@@ -487,7 +527,8 @@ without answer sets makes it false.
 - Gadgets over a quantified problem use the **flattened reading**: every block is read as
   existential, so relations, `sat` and `forced` are about the jointly consistent interface
   states. Only `qsat` uses the quantified reading.
-- Witness maps and abstract test mode are not available (L11). `instance` blocks of a
+- Witness maps, abstract test mode and `expect parsimonious`, `levin` and `pls` are not
+  available (L11); `depends` is. `instance` blocks of a
   quantified problem are decided with `gadgetlab decide` or in the app; explore mode is not
   available for them.
 - A native alternative for the second level: write a saturation (disjunctive) encoding in an
@@ -640,10 +681,12 @@ keep the blocks of test instances small (a handful of quantified variables per b
 | [L08](#l08) | A gadget placed in a composite or reduction belongs to a different problem than its host or target | Error |
 | [L09](#l09) | A composite contains itself, directly or through other composites | Error |
 | [L10](#l10) | A stub without exactly one `exact` contract | Error |
-| [L11](#l11) | Witness maps or abstract test mode on a problem with quantified blocks | Error |
+| [L11](#l11) | Witness maps, abstract test mode, or `expect parsimonious`, `levin` or `pls` on a problem with quantified blocks | Error |
 | [L12](#l12) | A witness predicate has two or more `elem` arguments and no `observe` rules exist | Warning |
 | [L13](#l13) | The problem has no unary predicate for some element kind | Warning |
 | [L14](#l14) | A declared port occurs in no fact | Warning |
+| [L15](#l15) | A `depends` statement names a predicate that is not in the instance signature of its problem | Error |
+| [L16](#l16) | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract | Error |
 <!-- /generated -->
 
 Errors without a code: syntax errors, malformed declarations, unresolved block references
@@ -754,7 +797,8 @@ problem q11 {
 reduction l11 : q11 -> col3 { rules { place(palette, pal). } forward concrete { wit(col(at(pal,t),r)). } }
 ```
 
-Fix: no witness maps or abstract test mode with quantified problems.
+Fix: no witness maps, abstract test mode, or `expect parsimonious`, `levin` or `pls` with
+quantified problems.
 
 ### L12
 
@@ -787,6 +831,24 @@ gadget l14 : col3 { ports { a. z. } facts { node(a). } }
 ```
 
 Fix: every port should occur in some fact (warning).
+
+### L15
+
+```gdg lint L15
+reduction l15 : sat3 -> col3 { rules { place(palette, pal). } depends edge on colour. }
+```
+
+Fix: name instance predicates of the target before `on` and of the source after it.
+
+### L16
+
+```gdg lint L16
+reduction l16 : sat3 -> col3 { rules { place(palette, pal). } }
+test l16t on l16 { instances { var(x). } expect levin. }
+```
+
+Fix: `expect levin` needs `forward concrete` and `backward concrete`, `expect pls` a backward
+map; `expect parsimonious` and `levin` need mode `concrete` or `both`.
 
 ## 9. CLI
 
@@ -1410,7 +1472,20 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                       "equivalent",
                       "yes_to_yes",
                       "no_to_no"
-                    ]
+                    ],
+                    "description": "The direction of the decision check; `yes_to_yes` with `pls`"
+                  },
+                  "parsimonious": {
+                    "type": "boolean",
+                    "description": "`expect parsimonious` given"
+                  },
+                  "levin": {
+                    "type": "boolean",
+                    "description": "`expect levin` given"
+                  },
+                  "pls": {
+                    "type": "boolean",
+                    "description": "`expect pls` given"
                   },
                   "mode": {
                     "type": "string",
@@ -1421,7 +1496,11 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                     ]
                   },
                   "witnesses": {
-                    "type": "number"
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "description": "Witnesses per yes-instance and map block, or the string `all`"
                   },
                   "seed": {
                     "type": "number",
@@ -1432,6 +1511,9 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                   "limit",
                   "timeoutMs",
                   "expect",
+                  "parsimonious",
+                  "levin",
+                  "pls",
                   "mode",
                   "witnesses",
                   "seed"
@@ -1514,6 +1596,37 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                       ]
                     },
                     "description": "Witness-map checks by block name"
+                  },
+                  "depends": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "description": "The `depends` statement"
+                        },
+                        "groups": {
+                          "type": "number",
+                          "description": "Groups of instances that agree on its source predicates"
+                        },
+                        "compared": {
+                          "type": "number",
+                          "description": "Groups with two or more instances: those that test it"
+                        },
+                        "failed": {
+                          "type": "number",
+                          "description": "Instances whose image differs from their group"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "groups",
+                        "compared",
+                        "failed"
+                      ]
+                    },
+                    "description": "Per `depends` statement of the reduction; absent when it has none"
                   },
                   "levels": {
                     "type": "array",
@@ -1618,6 +1731,19 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                         "facts"
                       ]
                     },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "number"
+                        },
+                        "target": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [],
+                      "description": "With `expect parsimonious`: the numbers of solutions on each side"
+                    },
                     "outcome": {
                       "type": "string",
                       "enum": [
@@ -1640,6 +1766,10 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                               "abstract-concrete",
                               "forward-not-extendable",
                               "backward-not-solution",
+                              "forward-not-solution",
+                              "count-mismatch",
+                              "no-solution",
+                              "dependency",
                               "error"
                             ]
                           },
@@ -1658,14 +1788,14 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                             "items": {
                               "type": "string"
                             },
-                            "description": "Witness maps: the witness the map was applied to"
+                            "description": "Witness maps: the witness the map was applied to; dependency: the image atoms only in the first instance of the group"
                           },
                           "derived": {
                             "type": "array",
                             "items": {
                               "type": "string"
                             },
-                            "description": "Witness maps: the atoms the map derived"
+                            "description": "Witness maps: the atoms the map derived; dependency: the image atoms only in this instance"
                           }
                         },
                         "required": [
@@ -2024,7 +2154,7 @@ yes-instances.
 
 ### Further gallery examples
 
-Eight more complete projects ship in `examples/` and are published beside this file (see
+Thirteen more complete projects ship in `examples/` and are published beside this file (see
 section 9, "Files and links"). They are golden tests: each has its relations, statuses and test
 summaries checked in.
 
@@ -2038,6 +2168,11 @@ summaries checked in.
 | `examples/clique_to_mcclique.gdg`  | Clique to Multicoloured Clique: an fpt-reduction (the parameter is copied); no gadgets, only `out/1`; concrete witness maps |
 | `examples/qbf_to_acol.gdg`         | QBF with any prefix to an alternating colouring game, both PSPACE-complete: each encoding evaluates its game tree bottom-up over bit-vector assignments (`**`, `&`); gadgets from `examples/lib/col3_gadgets_acol.gdg` |
 | `examples/nae3_to_col3.gdg`        | NAE-3-SAT to 3-colouring, the solution of the user guide's exercise: a clause is a triangle joined to its literal nodes; a `spec` contract with `assuming`; abstract witness maps |
+| `examples/sat4_to_sat3.gdg`        | Parsimonious and Levin: 4-SAT to 3-SAT with a defined split variable; gadget `params` for literal signs; `count(…) <= 1` properties; `expect parsimonious, levin`; the textbook split as a second reduction that is equisatisfiable but not parsimonious |
+| `examples/sat3_to_col3_levin.gdg`  | Levin: the worked example with a total `forward concrete` map that colours every vertex, `expect levin` |
+| `examples/naeflip_to_cutflip.gdg`  | PLS: positive NAE-Max-3SAT/flip to Max-Cut/flip; encodings of local optimality with `#sum` gains; edges as elements so parallel edges keep their weights; `expect pls`, `witnesses all`, `mode concrete` |
+| `examples/unsat_to_ci.gdg`         | Compilability: \*-3UNSAT (fixed part: the bound `dim`) to clause inference, both coNP with `forall` blocks; `depends var, clause, lit on dim.` |
+| `examples/dnf_to_mdnf.gdg`         | Prediction-preserving (PAC): DNF to monotone DNF membership; `depends` for concepts and for examples; `expect parsimonious, levin` |
 
 The budget of the Vertex Cover example, at both levels:
 
@@ -2176,6 +2311,27 @@ The fragment encoding and the observe rules of the Hamiltonian Cycle example:
   materialised into ground facts.
 - **Avoiding grounding blow-up.** Keep integer ranges small; use gadget parameters to test
   scaled-down values; watch the `timeMs` of relations.
+- **Parsimonious gadgets.** A gadget with inner elements is parsimonious when each interface
+  state has at most one extension: `forall A, B in {tt, ff}: count(state(a,A), state(b,B)) <= 1.`
+  Define auxiliary variables (Tseitin style) rather than leave them free, and make sure the
+  target has no element the source does not account for: an unused gadget port that is not
+  glued is a free variable and doubles the count. Colourings count every permutation of the
+  colours, so a reduction to colouring multiplies the count by 6 at best; check such a factor on
+  the gadgets with `count(…)`.
+- **Levin maps.** A total forward map must give every witness atom of the target, including the
+  inner elements of gadgets. Compute them with helper predicates in `forward concrete`
+  (`in(C,K,A,B)`, a lookup table per input state), as in `examples/sat3_to_col3_levin.gdg`.
+- **Local optima as solutions (PLS).** Write the encoding so that a solution is a local
+  optimum: compute the gain of each move with `#sum` (tuples `W,E` with a distinct second element
+  per edge or clause) and forbid a positive gain. Model weighted edges as elements when gadgets
+  may produce parallel edges: duplicate facts vanish when ports are glued, so two equal
+  `edge(a,b,w)` facts would become one. Local optimality is global, so test in `mode concrete.`
+  and report local quantities (a cut weight) as summaries for gadget properties.
+- **Fixed and varying parts.** Put each part in its own predicates, and make a size bound of the
+  varying part a fact of the fixed part (`dim(n)`), so that `depends … on dim.` can say what
+  nu-comp reductions allow. Name fixed-part target elements after fixed-part data only.
+  Generators should produce many instances per fixed part: `sample` with a small fixed part, or
+  `limit 0` over a small space.
 - **Not a functional gadget.** `or2` allows `out` to be true or false with one true input. An
   exact functional-OR contract is Refuted; the property `or2_iff` holds. State what the reduction
   needs, not more.

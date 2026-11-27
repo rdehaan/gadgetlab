@@ -59,10 +59,15 @@ export interface ResolvedTestOptions {
   sample?: { n: number; seed: number };
   /** Per instance step and per solver call (ms). */
   timeoutMs: number;
+  /** The direction of the decision check. `pls` makes it `yes_to_yes`. */
   expect: 'equivalent' | 'yes_to_yes' | 'no_to_no';
+  /** The further notions of reduction checked, from the `expect` values. */
+  parsimonious: boolean;
+  levin: boolean;
+  pls: boolean;
   mode: 'concrete' | 'abstract' | 'both';
-  /** Witnesses tried per yes-instance and per witness-map block. */
-  witnesses: number;
+  /** Witnesses tried per yes-instance and per witness-map block; `all` enumerates them. */
+  witnesses: number | 'all';
   /** The seed of witness draws: the sample's seed, or 0. */
   seed: number;
 }
@@ -85,16 +90,24 @@ export function testOptions(
   const arg = (name: string) => test.options.find((o) => o.name === name)?.args;
   const sample = arg('sample');
   const timeout = arg('timeout');
+  const expect = arg('expect') ?? [TEST_DEFAULTS.expect];
+  const witnesses = arg('witnesses')?.[0];
+  const direction = expect.find((v) => ['equivalent', 'yes_to_yes', 'no_to_no'].includes(v));
   return {
     limit: Number(arg('limit')?.[0] ?? TEST_DEFAULTS.limit),
     ...(sample ? { sample: { n: Number(sample[0]), seed: Number(sample[1]) } } : {}),
     timeoutMs: timeout ? Number(timeout[0]) * 1000 : limits.testCallTimeoutMs,
-    expect: (arg('expect')?.[0] ?? TEST_DEFAULTS.expect) as ResolvedTestOptions['expect'],
+    expect: (expect.includes('pls')
+      ? 'yes_to_yes'
+      : (direction ?? TEST_DEFAULTS.expect)) as ResolvedTestOptions['expect'],
+    parsimonious: expect.includes('parsimonious'),
+    levin: expect.includes('levin'),
+    pls: expect.includes('pls'),
     mode: (arg('mode')?.[0] ??
       (target && isQuantified(target)
         ? 'concrete'
         : TEST_DEFAULTS.mode)) as ResolvedTestOptions['mode'],
-    witnesses: Number(arg('witnesses')?.[0] ?? TEST_DEFAULTS.witnesses),
+    witnesses: witnesses === 'all' ? 'all' : Number(witnesses ?? TEST_DEFAULTS.witnesses),
     seed: sample ? Number(sample[1]) : 0,
   };
 }
@@ -107,6 +120,10 @@ export type FailureKind =
   | 'abstract-concrete' // the abstract and the concrete answer differ
   | 'forward-not-extendable'
   | 'backward-not-solution'
+  | 'forward-not-solution' // `expect levin`: the forward map's atoms are not a whole target solution
+  | 'count-mismatch' // `expect parsimonious`: the two sides have different numbers of solutions
+  | 'no-solution' // `expect pls`: a source instance without a solution
+  | 'dependency' // a `depends` statement: equal source parts, different image parts
   | 'error';
 
 export interface TestFailure {
@@ -132,6 +149,14 @@ export function failureLabel(kind: FailureKind): string {
       return 'forward map not extendable';
     case 'backward-not-solution':
       return 'backward map not a solution';
+    case 'forward-not-solution':
+      return 'forward map not a solution';
+    case 'count-mismatch':
+      return 'numbers of solutions differ';
+    case 'no-solution':
+      return 'source instance without a solution';
+    case 'dependency':
+      return 'image depends on more than declared';
     case 'error':
       return 'error';
   }
@@ -156,6 +181,8 @@ export interface InstanceRow {
   failures: TestFailure[];
   /** Witness-map checks made on this instance. */
   mapChecks: number;
+  /** With `expect parsimonious`: the numbers of solutions of the source and of the target. */
+  counts?: { source?: number; target?: number };
   /** Why the outcome is `unknown`, and notes such as the alias limit. */
   note?: string;
   /** The outcome is `unknown` because a quantified decision ran out of solver calls. */
@@ -176,6 +203,12 @@ export interface TestSummary {
   kinds: Partial<Record<FailureKind, number>>;
   /** Witness-map checks by block: how many ran and how many failed. */
   maps: Partial<Record<MapName, { checked: number; failed: number }>>;
+  /**
+   * Per `depends` statement of the reduction: how many groups of instances
+   * agree on its source predicates, how many of those groups have two or
+   * more instances (only those exercise it), and how many instances broke it.
+   */
+  depends?: { text: string; groups: number; compared: number; failed: number }[];
   /** The levels the target was decided at. */
   levels: ('concrete' | 'abstract')[];
   /** True if the generator was exhausted: these are all its instances. */
@@ -344,6 +377,83 @@ export interface TestEnv {
   stubs: Set<string>;
   /** Counts a witness-map check. */
   mapCount?: ((name: MapName, failed: boolean) => void) | undefined;
+  /** Collects, per instance, what the `depends` statements compare. */
+  images?: Map<number, DependencyKey[]> | undefined;
+}
+
+/** For one `depends` statement and one instance: the source part and the image part. */
+export interface DependencyKey {
+  /** The source facts over the statement's source predicates, sorted and joined. */
+  source: string;
+  /** The target facts over its target predicates, sorted. */
+  image: string[];
+}
+
+/** What each `depends` statement of a reduction compares on one instance and its expansion. */
+export function dependencyKeys(red: Reduction, facts: string[], flat: Flattened): DependencyKey[] {
+  const target = flat.facts.map(showTerm);
+  const over = (atoms: string[], names: Set<string>) =>
+    atoms.filter((a) => {
+      const t = parseTerm(a);
+      return t.t === 'fun' && names.has(t.name);
+    });
+  return red.depends.map((d) => ({
+    source: sortAtoms(over(facts, new Set(d.sources.map((r) => r.name)))).join(' '),
+    image: sortAtoms(over(target, new Set(d.targets.map((r) => r.name)))),
+  }));
+}
+
+/**
+ * Checks the `depends` statements over a whole family: instances that agree on
+ * a statement's source predicates must have images that agree on its target
+ * predicates. A row that breaks one gets a `dependency` failure naming the
+ * first instance of its group.
+ */
+export function checkDependencies(
+  red: Reduction,
+  rows: InstanceRow[],
+  images: Map<number, DependencyKey[]>,
+): NonNullable<TestSummary['depends']> {
+  return red.depends.map((d, k) => {
+    const groups = new Map<string, number[]>();
+    for (const row of rows) {
+      const key = images.get(row.index)?.[k];
+      if (!key) continue;
+      if (!groups.has(key.source)) groups.set(key.source, []);
+      groups.get(key.source)!.push(row.index);
+    }
+    let compared = 0;
+    let failed = 0;
+    for (const members of groups.values()) {
+      if (members.length < 2) continue;
+      compared++;
+      const first = images.get(members[0]!)![k]!;
+      for (const index of members.slice(1)) {
+        const mine = images.get(index)![k]!;
+        if (mine.image.join(' ') === first.image.join(' ')) continue;
+        failed++;
+        const row = rows.find((r) => r.index === index)!;
+        const theirs = new Set(first.image);
+        const ours = new Set(mine.image);
+        const onlyHere = mine.image.filter((a) => !theirs.has(a));
+        const onlyThere = first.image.filter((a) => !ours.has(a));
+        const show = (atoms: string[]) =>
+          atoms.slice(0, 4).join(' ') + (atoms.length > 4 ? ` and ${atoms.length - 4} more` : '');
+        row.failures.push({
+          kind: 'dependency',
+          message:
+            `\`${d.text}\` fails: instances ${members[0]! + 1} and ${index + 1} agree on ` +
+            `${d.sources.length ? d.sources.map((r) => r.name).join(', ') : 'nothing'}, but their images differ on ${d.targets.map((r) => r.name).join(', ')}` +
+            (onlyHere.length ? `; only here: ${show(onlyHere)}` : '') +
+            (onlyThere.length ? `; only in instance ${members[0]! + 1}: ${show(onlyThere)}` : ''),
+          input: onlyThere,
+          derived: onlyHere,
+        });
+        if (row.outcome === 'pass') row.outcome = 'fail';
+      }
+    }
+    return { text: d.text, groups: groups.size, compared, failed };
+  });
 }
 
 /** Builds the environment of a test run, or throws a ComposeError. */
@@ -426,9 +536,18 @@ export async function runInstance(
     return `clingo reported an error in ${what}${d ? `: ${d.message}` : ''}`;
   };
   const draw = (wanted: boolean): Omit<SolveRequest, 'program'> =>
-    wanted && opts.witnesses > 0
-      ? { models: opts.witnesses, project: true, randomise: { seed } }
-      : { models: 1 };
+    !wanted || opts.witnesses === 0
+      ? { models: 1 }
+      : opts.witnesses === 'all'
+        ? { models: 0, project: true }
+        : { models: opts.witnesses, project: true, randomise: { seed } };
+  /** The number of solutions of a decision program, or undefined when it cannot be counted in time. */
+  const count = async (label: string, program: AssembledProgram): Promise<number | undefined> => {
+    const r = await solve(label, program, { models: 0, project: true });
+    if (r.status === 'unsat') return 0;
+    if (r.status === 'sat' && r.exhausted) return r.models.length;
+    return undefined;
+  };
   /** Decides an instance of a quantified problem; false if the row is finished by it. */
   const quantified = async (
     problem: Problem,
@@ -497,6 +616,18 @@ export async function runInstance(
     if (row.source === 'unknown') return done('unknown', 'deciding the source instance timed out');
     sourceWitnesses = s.models.map(sortAtoms);
   }
+  if (opts.pls && row.source === 'no')
+    row.failures.push({
+      kind: 'no-solution',
+      message:
+        'the source instance has no solution, but `expect pls` says that every instance has one: a PLS problem always has a local optimum, so the encoding is wrong',
+    });
+  if (opts.parsimonious && row.source === 'yes') {
+    const n = await count('count the solutions of the source instance', sourceProgram);
+    if (n === undefined)
+      return done('unknown', 'counting the solutions of the source instance timed out');
+    row.counts = { source: n };
+  } else if (opts.parsimonious && row.source === 'no') row.counts = { source: 0 };
 
   // 2. expand the reduction
   let parts: GroundParts;
@@ -529,6 +660,7 @@ export async function runInstance(
       elements: new Set(flat.aliases.values()).size,
       facts: flat.facts.length,
     };
+  if (flat && red.depends.length) env.images?.set(index, dependencyKeys(red, facts, flat));
 
   // 3. decide the target instance
   let targetProgram: AssembledProgram | undefined;
@@ -569,6 +701,13 @@ export async function runInstance(
     }
     row.concrete = answerOf(t);
     targetWitnesses = t.models.map(sortAtoms);
+    if (opts.parsimonious && row.concrete === 'yes') {
+      const n = await count('count the solutions of the target instance', targetProgram);
+      if (n === undefined)
+        return done('unknown', 'counting the solutions of the target instance timed out');
+      row.counts = { ...row.counts, target: n };
+    } else if (opts.parsimonious && row.concrete === 'no')
+      row.counts = { ...row.counts, target: 0 };
   }
   let abs: AbstractTarget | undefined;
   let abstractWitnesses: string[][] = [];
@@ -625,6 +764,19 @@ export async function runInstance(
       });
   }
 
+  if (
+    row.source === 'yes' &&
+    row.concrete === 'yes' &&
+    row.counts?.source !== undefined &&
+    row.counts.target !== undefined &&
+    row.counts.source !== row.counts.target
+  )
+    row.failures.push({
+      kind: 'count-mismatch',
+      level: 'concrete',
+      message: `the source has ${plural(row.counts.source, 'solution')} and the target has ${row.counts.target}: the reduction is not parsimonious`,
+    });
+
   // witness maps, when both sides are yes-instances
   const mapEnv: MapEnv = {
     red,
@@ -667,7 +819,7 @@ export async function runInstance(
     const bc = env.maps['backward concrete'];
     if (fc)
       await apply('forward concrete', sourceWitnesses, (w) =>
-        checkForwardConcrete(mapEnv, fc, facts, w, parts, flat, targetProgram),
+        checkForwardConcrete(mapEnv, fc, facts, w, parts, flat, targetProgram, opts.levin),
       );
     if (bc)
       await apply('backward concrete', targetWitnesses, (w) =>
@@ -755,6 +907,8 @@ export async function runTest(
     return fail(e);
   }
   const maps: TestSummary['maps'] = {};
+  const images = new Map<number, DependencyKey[]>();
+  if (env.red.depends.length) env.images = images;
   env.mapCount = (name, failed) => {
     const m = (maps[name] ??= { checked: 0, failed: 0 });
     m.checked++;
@@ -790,6 +944,7 @@ export async function runTest(
     throw crashed;
   }
   const ran = rows.filter((r) => r !== undefined);
+  const depends = env.red.depends.length ? checkDependencies(env.red, ran, images) : undefined;
   const levels: ('concrete' | 'abstract')[] =
     env.opts.mode === 'both'
       ? env.concreteUnavailable
@@ -797,6 +952,7 @@ export async function runTest(
         : ['concrete', 'abstract']
       : [env.opts.mode];
   const summary = summarise(ran, total, family.complete, levels, maps);
+  if (depends) summary.depends = depends;
   const trusted = await trustedStubs([...env.stubs].sort(), ctx).catch(() => [...env.stubs].sort());
   // the calls of one instance, for check export: the first failure, else the first instance
   const calls = [...family.calls];
@@ -804,7 +960,7 @@ export async function runTest(
   if (shown && !ctx.signal?.aborted) {
     const record: SolverCall[] = [];
     await runInstance(
-      { ...env, mapCount: undefined },
+      { ...env, mapCount: undefined, images: undefined },
       shown.index,
       family.instances[shown.index]!,
       record,
@@ -867,12 +1023,36 @@ export async function runTest(
         ? 'no yes-instance among them, so the yes direction was not exercised'
         : undefined;
   const checks = Object.values(maps).reduce((n, m) => n + m.checked, 0);
+  const counted = ran.filter(
+    (r) => r.counts?.source !== undefined && r.counts.target !== undefined && r.source === 'yes',
+  ).length;
+  const extra: string[] = [];
+  if (env.opts.parsimonious)
+    extra.push(
+      counted
+        ? `the numbers of solutions agree on ${plural(counted, 'yes-instance')}`
+        : 'no yes-instance among them, so the numbers of solutions were not compared',
+    );
+  if (env.opts.levin && checks) extra.push('every forward map gave a whole target solution');
+  if (env.opts.pls)
+    extra.push(
+      env.opts.witnesses === 'all'
+        ? 'every solution of every image mapped back to a solution of its source'
+        : `up to ${env.opts.witnesses} solutions of each image mapped back (witnesses all tries every one)`,
+    );
+  for (const d of summary.depends ?? [])
+    extra.push(
+      d.compared
+        ? `${d.text}: held in ${plural(d.compared, 'group')} of instances`
+        : `${d.text}: not exercised, since no two instances agree on its source predicates`,
+    );
   return {
     ...base,
     status: 'tested',
     message:
       `${summary.source.yes} yes, ${summary.source.no} no${family.complete ? ' (all the instances there are)' : ''}; no counterexample` +
       (checks ? `; ${plural(checks, 'witness-map check')} passed` : '') +
+      extra.map((x) => `; ${x}`).join('') +
       (missing ? `; ${missing}` : '') +
       tail,
   };

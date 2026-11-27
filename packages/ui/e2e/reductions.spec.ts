@@ -375,3 +375,48 @@ test('the instance table filters and sorts, and both sides of the viewer can be 
   await expect(target.getByTestId('explore-status')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('kinds of reduction: solution counts in the results panel', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors = collectErrors(page);
+  const sat4 = readFileSync(new URL('../../../examples/sat4_to_sat3.gdg', import.meta.url), 'utf8');
+  // the textbook split is not parsimonious
+  await openText(
+    page,
+    sat4.replace(
+      'expect equivalent.            % try `expect parsimonious.`',
+      'expect parsimonious.',
+    ),
+    'sat4_to_sat3.gdg',
+  );
+  await runTest(page, 'naive', 'refuted');
+  const results = page.getByTestId('results');
+  await expect(results.getByTestId('test-summary')).toContainText('numbers of solutions differ');
+  await expect(results.getByTestId('summary-counts')).toContainText(
+    '281 yes-instances, 30 with equal numbers',
+  );
+  const row = results.locator('[data-outcome="fail"]').first();
+  await expect(row).toContainText('(2)');
+  await shot(page, 'kinds-parsimonious');
+  expect(errors).toEqual([]);
+});
+
+test('kinds of reduction: depends statements in the results panel', async ({ page }) => {
+  test.setTimeout(300_000);
+  const errors = collectErrors(page);
+  const results = page.getByTestId('results');
+  // the compiled part of the image depends only on n
+  const ci = readFileSync(new URL('../../../examples/unsat_to_ci.gdg', import.meta.url), 'utf8');
+  await openText(page, ci, 'unsat_to_ci.gdg');
+  await runTest(page, 'fixed_part', 'tested');
+  const depends = results.getByTestId('summary-depends');
+  await expect(depends).toHaveCount(2);
+  await expect(depends.first()).toContainText('depends var, clause, lit on dim');
+  await expect(depends.first()).toContainText('2 of 2 groups compared, 0 instances differ');
+  await page.getByTestId('tree-unsat_to_ci').click();
+  await expect(results.getByTestId('reduction-depends')).toContainText(
+    'depends query on clause, lit',
+  );
+  await shot(page, 'kinds-depends');
+  expect(errors).toEqual([]);
+});

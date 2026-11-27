@@ -6,6 +6,8 @@
 import {
   BLOCK_KINDS,
   diagAt,
+  EXPECT_VALUES,
+  expectProblem,
   type Block,
   type BlockKind,
   type Gadget,
@@ -329,7 +331,14 @@ class FileParser {
         this.expect('p', ':', '`:` and the source problem');
         const source = this.name('the source problem');
         this.expect('p', '->', '`->` and the target problem');
-        block = { ...base, kind, span: name.span, source, target: this.name('the target problem') };
+        block = {
+          ...base,
+          kind,
+          span: name.span,
+          source,
+          target: this.name('the target problem'),
+          depends: [],
+        };
         break;
       }
       case 'test':
@@ -602,7 +611,50 @@ class FileParser {
       }
       return this.testOption(block, stmt, err);
     }
+    if (block.kind === 'reduction' && w0 === 'depends') return this.depends(block, stmt, toks, err);
     err(`unexpected statement \`${stmt.text}\`; expected a sub-block such as \`facts { … }\``);
+  }
+
+  /** `depends p, q on r, s.` or `depends p on nothing.` in a reduction. */
+  private depends(
+    block: Extract<Block, { kind: 'reduction' }>,
+    stmt: LayerStatement,
+    toks: Tok[],
+    err: (m: string) => void,
+  ) {
+    const on = toks.findIndex((t, k) => k > 0 && is(t, 'id', 'on'));
+    if (on < 0) return err('expected `depends <target predicates> on <source predicates>.`');
+    const list = (ts: Tok[], what: string, allowNothing: boolean): Ref[] | undefined => {
+      if (allowNothing && ts.length === 1 && is(ts[0]!, 'id', 'nothing')) return [];
+      const refs: Ref[] = [];
+      for (let k = 0; k < ts.length; k++) {
+        const t = ts[k]!;
+        if (k % 2 === 1) {
+          if (!is(t, 'p', ',')) {
+            err(`expected \`,\` between ${what}`);
+            return undefined;
+          }
+          continue;
+        }
+        if (t.k !== 'id' || !/^[a-z][A-Za-z0-9_]*$/.test(t.v)) {
+          err(`expected a predicate name among the ${what}, found ${describe(t)}`);
+          return undefined;
+        }
+        refs.push({ name: t.v, span: this.file.span(t.start, t.end) });
+      }
+      if (refs.length === 0 || ts.length % 2 === 0) {
+        err(
+          `expected ${what}${allowNothing ? ', or `nothing`,' : ''} ${allowNothing ? 'after `on`' : 'after `depends`'}`,
+        );
+        return undefined;
+      }
+      return refs;
+    };
+    const targets = list(toks.slice(1, on), 'target predicates', false);
+    if (!targets) return;
+    const sources = list(toks.slice(on + 1), 'source predicates', true);
+    if (!sources) return;
+    block.depends.push({ targets, sources, text: stmt.text, span: stmt.span });
   }
 
   private testOption(
@@ -617,12 +669,24 @@ class FileParser {
       switch (name) {
         case 'limit':
         case 'timeout':
-        case 'witnesses':
           return w.length === 2 && int(w[1]);
+        case 'witnesses':
+          return w.length === 2 && (int(w[1]) || w[1] === 'all');
         case 'sample':
           return w.length === 4 && int(w[1]) && w[2] === 'seed' && int(w[3]);
-        case 'expect':
-          return w.length === 2 && ['equivalent', 'yes_to_yes', 'no_to_no'].includes(w[1]!);
+        case 'expect': {
+          // `expect E, E, ….`: values separated by commas
+          if (w.length < 2 || w.length % 2 === 1) return false;
+          const values = w.filter((_, k) => k % 2 === 1);
+          if (w.some((x, k) => k > 0 && k % 2 === 0 && x !== ',')) return false;
+          if (!values.every((v) => (EXPECT_VALUES as readonly string[]).includes(v))) return false;
+          const problem = expectProblem(values);
+          if (problem) {
+            err(problem);
+            return null;
+          }
+          return true;
+        }
         case 'mode':
           return w.length === 2 && ['concrete', 'abstract', 'both'].includes(w[1]!);
         default:
@@ -634,11 +698,17 @@ class FileParser {
         `unknown test option \`${name}\`; expected instances, limit, sample, timeout, expect, mode or witnesses`,
       );
     }
+    if (ok === null) return;
     if (!ok) return err(`malformed option \`${stmt.text}.\``);
     if (block.options.some((o) => o.name === name)) return err(`option \`${name}\` is given twice`);
     const option: TestOption = {
       name,
-      args: name === 'sample' ? [w[1]!, w[3]!] : w.slice(1),
+      args:
+        name === 'sample'
+          ? [w[1]!, w[3]!]
+          : name === 'expect'
+            ? w.filter((_, k) => k % 2 === 1)
+            : w.slice(1),
       span: stmt.span,
     };
     block.options.push(option);

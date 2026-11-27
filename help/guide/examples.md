@@ -1,9 +1,10 @@
 # The example gallery
 
-The start screen lists nine complete projects. Each opens with **Open**; the first five also
+The start screen lists fourteen complete projects. Each opens with **Open**; the first five also
 have **Take the tour**: a panel that walks through the project in a handful of steps, in the
-real workbench. The next three have no tour; they are there to play with. The last is the solution of the
-[exercise](exercise.md).
+real workbench. The next three have no tour; they are there to play with. The ninth is the
+solution of the [exercise](exercise.md), and the last five show the
+[kinds of reductions](reduction-kinds.md) beyond Karp reductions.
 A step says what to do and shows **Done ✓** once the check results say that it happened; **Do
 it for me** makes the step's edit for you, as an ordinary edit that Undo takes back. Every
 example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see
@@ -19,6 +20,11 @@ example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see
 | [3-SAT to Independent Set](#3-sat-to-independent-set)                                           | Target edges with `out/1`, the `self` child, a deliberately broken reduction                  |
 | [Clique to Multicoloured Clique](#clique-to-multicoloured-clique)                               | An fpt-reduction, with no gadgets                                                             |
 | [QBF to the alternating colouring game](#qbf-to-the-alternating-colouring-game)                 | PSPACE-complete problems, game trees evaluated in a plain encoding                            |
+| [Parsimonious: 4-SAT to 3-SAT](#parsimonious-4-sat-to-3-sat)                                    | `expect parsimonious`, `count(…)` properties, gadget parameters                               |
+| [Levin: 3-SAT to 3-colouring](#levin-3-sat-to-3-colouring)                                      | `expect levin`: a forward map that computes the whole colouring                               |
+| [PLS: NAE-Max-3SAT/flip to Max-Cut/flip](#pls-nae-max-3satflip-to-max-cutflip)                  | `expect pls`, `witnesses all`, local optima as solutions                                      |
+| [Compilability: \*-3UNSAT to clause inference](#compilability-3unsat-to-clause-inference)       | `depends` statements for the fixed part, two coNP problems                                    |
+| [PAC: DNF to monotone DNF](#pac-dnf-to-monotone-dnf)                                            | `depends` statements for concepts and examples                                                |
 
 ## 3-SAT to 3-colouring
 
@@ -214,3 +220,51 @@ encoding guesses one extension per play and evaluates the tree over them; its `f
 plain 3-colouring, so the gadgets of the worked example, in an included library file, keep
 their relations. The reduction is the one of the 2-colouring extension example, with a level
 per variable.
+
+## Parsimonious: 4-SAT to 3-SAT
+
+`sat4_to_sat3.gdg` splits a four-literal clause (l1 | l2 | l3 | l4) with a new variable y. The
+textbook split, (y | l1 | l2) and (-y | l3 | l4), leaves y free when both halves are true. This
+one defines y as l1 | l2 in three clauses, so y is a function of the inputs. The property
+`split4_unique` states it with `count(…) <= 1`, and the test runs with
+`expect parsimonious, levin.` The literal signs are gadget parameters, which the reduction sets
+with `param/3`, and a property sweeps them. The textbook split is the second reduction,
+`naive_split`. Its test passes as a Karp reduction; change its `expect` to `parsimonious` and it
+fails on most satisfiable instances.
+
+## Levin: 3-SAT to 3-colouring
+
+`sat3_to_col3_levin.gdg` is the worked example with a total forward map. It colours the palette,
+the literal vertices and the inner vertices `x`, `y` and `out` of each OR gadget, from a lookup
+table per input state. `expect levin.` checks that the derived colouring, and nothing else, is a
+proper 3-colouring of the image. The worked example's partial map fails this check on every
+satisfiable instance.
+
+## PLS: NAE-Max-3SAT/flip to Max-Cut/flip
+
+`naeflip_to_cutflip.gdg` is the reduction of Schäffer and Yannakakis. Both encodings accept
+exactly the local optima under single flips. A clause on three variables becomes a triangle with
+its weight on every edge, which cuts twice the weight when the clause is satisfied; a clause on
+two variables becomes one edge of twice the weight. Edges are elements, so the edges of two
+triangles on the same pair of variables stay apart. The test uses `expect pls.` and
+`witnesses all.`: every local optimum of every image maps back to a local optimum of the formula.
+Give the two-variable clause's edge the plain weight, and the test finds local optima of the cut
+that are not local optima of the formula.
+
+## Compilability: \*-3UNSAT to clause inference
+
+`unsat_to_ci.gdg` follows Cadoli, Donini, Liberatore and Schaerf. The source's fixed part is
+only the number of variables; its varying part is a CNF. The target's fixed part is a CNF F_n
+with one clause (c_p | p) for every short clause p over n variables; its varying part is the
+query clause made of the c_p for the clauses p of the source. Both problems are coNP-complete,
+and each is written with a `forall` block. `depends var, clause, lit on dim.` states that F_n
+depends on n alone, and the test checks it on every pair of instances with the same n.
+
+## PAC: DNF to monotone DNF
+
+`dnf_to_mdnf.gdg` is a prediction-preserving reduction. An instance is a DNF concept and an
+example; the reduction doubles the variables into p(x) and n(x), maps the example to an
+assignment of both, and maps a literal -x to n(x). Three `depends` statements say that the
+image of the concept depends on the concept, and the image of the example on the example, and
+the test runs every concept of two terms over two variables with every example. Terms
+correspond one to one, so the reduction is also parsimonious and a Levin reduction.

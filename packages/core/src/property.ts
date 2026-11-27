@@ -35,6 +35,7 @@ import {
   substituteLiteral,
   type Domain,
   type Formula,
+  type FTerm,
   type Literal,
   type TermEnv,
   type VarRef,
@@ -350,6 +351,7 @@ class Evaluator {
   lookups = 0;
   solverCalls = 0;
   private readonly memo = new Map<string, Outcome>();
+  private readonly counts = new Map<string, number>();
   /** The side's program split for the quantified reading, once a `qsat` needs it. */
   private quantified: { instance: ProgramPart; check: ProgramPart } | undefined;
   /** While building a counterexample: evaluate both sides of connectives, and record queries. */
@@ -415,8 +417,11 @@ class Evaluator {
         }
         break;
       }
-      case 'cmp':
-        return compare(f.op, evalTerm(f.l, this.env(env)), evalTerm(f.r, this.env(env)));
+      case 'cmp': {
+        const l = await this.counted(f.l, env);
+        const r = await this.counted(f.r, env);
+        return compare(f.op, evalTerm(l, this.env(env)), evalTerm(r, this.env(env)));
+      }
       case 'query': {
         const lits = f.literals.map((l) => this.ground(l, env));
         const display = `${f.kind}(${lits.map((l) => l.text).join(', ')})`;
@@ -439,6 +444,103 @@ class Evaluator {
       }
     }
     throw new Error('unreachable');
+  }
+
+  /** Replaces each `count(…)` inside a term by its value. */
+  private async counted(x: FTerm, env: Map<string, Term>): Promise<FTerm> {
+    switch (x.t) {
+      case 'count': {
+        const lits = x.literals.map((l) => this.ground(l, env));
+        return { t: 'num', v: await this.count(lits) };
+      }
+      case 'fun':
+        return { ...x, args: await Promise.all(x.args.map((a) => this.counted(a, env))) };
+      case 'arith':
+        return { ...x, l: await this.counted(x.l, env), r: await this.counted(x.r, env) };
+      case 'minus':
+        return { ...x, x: await this.counted(x.x, env) };
+      default:
+        return x;
+    }
+  }
+
+  /**
+   * `count(literals)`: the number of solutions that satisfy the literals, each
+   * solution projected to the witness signature (and the interface atoms,
+   * which the observe rules derive from it). One solver call that enumerates
+   * them, up to the row limit.
+   */
+  private async count(lits: GLit[]): Promise<number> {
+    const display = `count(${lits.map((l) => l.text).join(', ')})`;
+    const hit = this.counts.get(display);
+    if (hit !== undefined) return hit;
+    this.queries++;
+    if (this.tableOnly) {
+      const where = this.tableOnly === 'abstract' ? 'the abstract side of a composite' : 'a stub';
+      throw new InterfaceOnlyError(
+        `\`count\` counts solutions of the gadget's facts and cannot be answered on ${where}`,
+      );
+    }
+    if (this.solverCalls >= this.limits.propertyCalls)
+      throw new LimitError(
+        `more than ${this.limits.propertyCalls} solver calls (the property limit)`,
+      );
+    this.solverCalls++;
+    const program = assembleQuery(
+      this.base,
+      lits.map((l) => ({ text: l.text })),
+      this.problem.witnessSig,
+      `query ${display}`,
+      this.block,
+    );
+    const cap = this.limits.tableRows;
+    const request = {
+      program: program.text,
+      consts: program.consts,
+      models: cap + 1,
+      project: true,
+      timeoutMs: this.limits.explicitTimeoutMs,
+    };
+    const r = await this.engine.solve(request, this.signal);
+    const diags = mapDiagnostics(program, r.diagnostics, this.block);
+    this.diagnostics.push(...diags.filter((d) => d.severity !== 'info'));
+    if (r.status === 'error') {
+      this.calls.push({
+        label: display,
+        program,
+        request,
+        outcome: { kind: 'none', status: 'error' },
+      });
+      throw new EvalError(`clingo reported an error in the query ${display}`);
+    }
+    if (r.status === 'unknown' || (r.status === 'sat' && !r.exhausted && r.models.length <= cap)) {
+      this.calls.push({
+        label: display,
+        program,
+        request,
+        outcome: { kind: 'none', status: 'unknown' },
+      });
+      throw new LimitError(
+        this.signal?.aborted
+          ? 'cancelled'
+          : `no result for ${display} within ${this.limits.explicitTimeoutMs / 1000} s`,
+      );
+    }
+    if (r.models.length > cap)
+      throw new LimitError(`${display} has more than ${cap} solutions (the table row limit)`);
+    const n = r.status === 'sat' ? r.models.length : 0;
+    this.calls.push({
+      label: display,
+      program,
+      request,
+      outcome: { kind: 'query', satisfiable: n > 0 },
+    });
+    if (this.recording && !this.recording.some((q) => q.query === `${display} = ${n}`)) {
+      if (this.recording.length < MAX_RECORDS)
+        this.recording.push({ query: `${display} = ${n}`, value: n > 0, via: 'solver' });
+    }
+    this.counts.set(display, n);
+    return n;
   }
 
   private ground(l: Literal, vars: ReadonlyMap<string, Term>): GLit {

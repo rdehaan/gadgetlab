@@ -767,7 +767,20 @@ The full schema of the output, as JSON Schema:
                       "equivalent",
                       "yes_to_yes",
                       "no_to_no"
-                    ]
+                    ],
+                    "description": "The direction of the decision check; `yes_to_yes` with `pls`"
+                  },
+                  "parsimonious": {
+                    "type": "boolean",
+                    "description": "`expect parsimonious` given"
+                  },
+                  "levin": {
+                    "type": "boolean",
+                    "description": "`expect levin` given"
+                  },
+                  "pls": {
+                    "type": "boolean",
+                    "description": "`expect pls` given"
                   },
                   "mode": {
                     "type": "string",
@@ -778,7 +791,11 @@ The full schema of the output, as JSON Schema:
                     ]
                   },
                   "witnesses": {
-                    "type": "number"
+                    "type": [
+                      "number",
+                      "string"
+                    ],
+                    "description": "Witnesses per yes-instance and map block, or the string `all`"
                   },
                   "seed": {
                     "type": "number",
@@ -789,6 +806,9 @@ The full schema of the output, as JSON Schema:
                   "limit",
                   "timeoutMs",
                   "expect",
+                  "parsimonious",
+                  "levin",
+                  "pls",
                   "mode",
                   "witnesses",
                   "seed"
@@ -871,6 +891,37 @@ The full schema of the output, as JSON Schema:
                       ]
                     },
                     "description": "Witness-map checks by block name"
+                  },
+                  "depends": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "description": "The `depends` statement"
+                        },
+                        "groups": {
+                          "type": "number",
+                          "description": "Groups of instances that agree on its source predicates"
+                        },
+                        "compared": {
+                          "type": "number",
+                          "description": "Groups with two or more instances: those that test it"
+                        },
+                        "failed": {
+                          "type": "number",
+                          "description": "Instances whose image differs from their group"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "groups",
+                        "compared",
+                        "failed"
+                      ]
+                    },
+                    "description": "Per `depends` statement of the reduction; absent when it has none"
                   },
                   "levels": {
                     "type": "array",
@@ -975,6 +1026,19 @@ The full schema of the output, as JSON Schema:
                         "facts"
                       ]
                     },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "number"
+                        },
+                        "target": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [],
+                      "description": "With `expect parsimonious`: the numbers of solutions on each side"
+                    },
                     "outcome": {
                       "type": "string",
                       "enum": [
@@ -997,6 +1061,10 @@ The full schema of the output, as JSON Schema:
                               "abstract-concrete",
                               "forward-not-extendable",
                               "backward-not-solution",
+                              "forward-not-solution",
+                              "count-mismatch",
+                              "no-solution",
+                              "dependency",
                               "error"
                             ]
                           },
@@ -1015,14 +1083,14 @@ The full schema of the output, as JSON Schema:
                             "items": {
                               "type": "string"
                             },
-                            "description": "Witness maps: the witness the map was applied to"
+                            "description": "Witness maps: the witness the map was applied to; dependency: the image atoms only in the first instance of the group"
                           },
                           "derived": {
                             "type": "array",
                             "items": {
                               "type": "string"
                             },
-                            "description": "Witness maps: the atoms the map derived"
+                            "description": "Witness maps: the atoms the map derived; dependency: the image atoms only in this instance"
                           }
                         },
                         "required": [

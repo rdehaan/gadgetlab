@@ -125,10 +125,50 @@ export interface Implement extends BlockBase {
   renaming: { from: string; to: string; span: Span }[];
 }
 
+/**
+ * A `depends <target preds> on <source preds>.` statement of a reduction: the
+ * image restricted to the target predicates is a function of the source
+ * instance restricted to the source predicates (compilability and
+ * prediction-preserving reductions). `on nothing` makes the list empty.
+ */
+export interface Depends {
+  targets: Ref[];
+  sources: Ref[];
+  text: string;
+  span: Span;
+}
+
 export interface Reduction extends BlockBase {
   kind: 'reduction';
   source: Ref;
   target: Ref;
+  depends: Depends[];
+}
+
+/** The values of a test's `expect` option; several may be given, separated by commas. */
+export const EXPECT_VALUES = [
+  'equivalent',
+  'yes_to_yes',
+  'no_to_no',
+  'parsimonious',
+  'levin',
+  'pls',
+] as const;
+export type ExpectValue = (typeof EXPECT_VALUES)[number];
+
+/** Why a combination of `expect` values is not allowed, or undefined if it is. */
+export function expectProblem(values: string[]): string | undefined {
+  const dup = values.find((v, k) => values.indexOf(v) !== k);
+  if (dup) return `\`${dup}\` is given twice in \`expect\``;
+  const directions = values.filter((v) => ['equivalent', 'yes_to_yes', 'no_to_no'].includes(v));
+  if (directions.length > 1)
+    return `\`expect\` takes at most one of equivalent, yes_to_yes and no_to_no`;
+  if (values.includes('pls') && values.length > 1)
+    return '`expect pls` cannot be combined with other values: a PLS reduction is checked by its backward map';
+  const strong = values.find((v) => v === 'parsimonious' || v === 'levin');
+  if (strong && directions.length && directions[0] !== 'equivalent')
+    return `\`${strong}\` includes \`equivalent\`, so it cannot be combined with \`${directions[0]}\``;
+  return undefined;
 }
 
 export interface TestOption {

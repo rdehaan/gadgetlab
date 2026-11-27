@@ -18,10 +18,12 @@ warnings appear inline in the editor and in the console, each with a link to its
 | [L08](#l08) | A gadget placed in a composite or reduction belongs to a different problem than its host or target | Error |
 | [L09](#l09) | A composite contains itself, directly or through other composites | Error |
 | [L10](#l10) | A stub without exactly one `exact` contract | Error |
-| [L11](#l11) | Witness maps or abstract test mode on a problem with quantified blocks | Error |
+| [L11](#l11) | Witness maps, abstract test mode, or `expect parsimonious`, `levin` or `pls` on a problem with quantified blocks | Error |
 | [L12](#l12) | A witness predicate has two or more `elem` arguments and no `observe` rules exist | Warning |
 | [L13](#l13) | The problem has no unary predicate for some element kind | Warning |
 | [L14](#l14) | A declared port occurs in no fact | Warning |
+| [L15](#l15) | A `depends` statement names a predicate that is not in the instance signature of its problem | Error |
+| [L16](#l16) | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract | Error |
 <!-- /generated -->
 
 Some errors have no code: syntax errors, malformed declarations, unknown block names after `:`
@@ -177,7 +179,9 @@ gadget l10 : col3 stub { ports { a. } }
 
 ### L11
 
-Witness maps, or abstract test mode, on a problem with quantified blocks.
+Witness maps, abstract test mode, or `expect parsimonious`, `levin` or `pls`, on a problem with
+quantified blocks. These need solutions of both problems, which the quantified solver does not
+give.
 
 ```gdg lint L11
 problem q11 {
@@ -236,3 +240,33 @@ gadget l14 : col3 {
 ```
 
 **Fix:** add the port's element, here `node(z).`, or remove the port.
+
+### L15
+
+A `depends` statement names a predicate that is not an instance predicate of its problem: the
+names before `on` belong to the target, the names after it to the source.
+
+```gdg lint L15
+reduction l15 : sat3 -> col3 {
+  rules { place(palette, pal). }
+  depends edge on colour.
+}
+```
+
+**Fix:** name instance predicates, here `depends edge on clause, lit.`
+
+### L16
+
+`expect levin` without both concrete witness maps, `expect pls` without a backward map, or
+`expect parsimonious` or `levin` in mode `abstract`.
+
+```gdg lint L16
+reduction l16 : sat3 -> col3 { rules { place(palette, pal). } }
+test l16t on l16 {
+  instances { var(x). }
+  expect levin.
+}
+```
+
+**Fix:** write the witness maps that the kind of reduction is about, or change `expect`. See
+[Kinds of reductions](reduction-kinds.md).

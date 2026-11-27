@@ -25,7 +25,8 @@ formula  = ( "forall" | "exists" ) Var { "," Var } "in" domain ":" formula
          | term ( "=" | "!=" | "<" | "<=" | ">" | ">=" ) term ;
 domain   = "{" term { "," term } "}" | term ".." term | sortname ;
 literals = literal { "," literal } ;   (* clingo body literals *)
-term     = ground term pattern, with variables and integer + - * ;
+term     = ground term pattern, with variables and integer + - *
+         | "count" "(" [ literals ] ")" ;   (* the number of solutions satisfying the literals *)
 ```
 
 - Precedence, from tightest: `!`, `&`, `|`, `->`, `<->`, then quantifiers. `->` groups to the
@@ -48,6 +49,22 @@ term     = ground term pattern, with variables and integer + - * ;
 
 `sat()` with no literals asks whether the gadget has any solution. Literals may mention interface
 atoms (`state/2`, `summary/2`), witness atoms, instance facts, comparisons and aggregates.
+
+`count(L1, …, Ln)` is a number, not a formula: the number of solutions of the gadget that satisfy
+every literal. A solution is an answer set projected onto the witness signature (and the
+interface atoms, which the observe rules derive from it). Compare it, or compute with it:
+
+```gdg excerpt sat4_to_sat3.gdg
+property split4_unique on split4 {
+  forall A, B, C, D in {tt, ff}:
+    count(state(in(1),A), state(in(2),B), state(in(3),C), state(in(4),D)) <= 1.
+}
+```
+
+This is the gadget lemma of a parsimonious reduction: every state of the ports has at most one
+extension inside the gadget. Each `count` is one solver call that enumerates the solutions, up to
+the table row limit. It needs the gadget's facts, so it is not available on stubs or on the
+abstract side of a composite. See [Kinds of reductions](reduction-kinds.md).
 
 ### Assumptions
 

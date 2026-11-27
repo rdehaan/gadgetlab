@@ -153,11 +153,14 @@ export function overlays(s: Shown): { source: string[]; target: string[]; what: 
   if (!s.paint || !r?.target) return none;
   const f = s.failure;
   if (f?.input && f.level === 'concrete') {
-    if (f.kind === 'forward-not-extendable')
+    if (f.kind === 'forward-not-extendable' || f.kind === 'forward-not-solution')
       return {
         source: f.input,
         target: derivedOverlay(r.target.problem, f.derived ?? [], r.target.aliases),
-        what: 'the source witness, and the atoms the forward map requires',
+        what:
+          f.kind === 'forward-not-solution'
+            ? 'the source witness, and the whole target witness the forward map derived'
+            : 'the source witness, and the atoms the forward map requires',
       };
     if (f.kind === 'backward-not-solution')
       return {
@@ -166,7 +169,7 @@ export function overlays(s: Shown): { source: string[]; target: string[]; what: 
         what: 'the target witness, and the source witness the backward map derived',
       };
   }
-  if (f?.input && f.kind === 'forward-not-extendable')
+  if (f?.input && (f.kind === 'forward-not-extendable' || f.kind === 'forward-not-solution'))
     return {
       source: f.input,
       target: [],

@@ -1,0 +1,91 @@
+gadgetlab 1
+
+% A prediction-preserving reduction (Pitt and Warmuth, 1990), the notion of
+% reduction between concept classes in PAC learning: DNF to monotone DNF.
+%
+% A concept class is modelled as a membership problem: an instance is a pair
+% of a concept (here a DNF formula over n variables) and an example (an
+% assignment), and it is a yes-instance iff the example belongs to the concept.
+% A reduction maps examples by f and concepts by g, separately: x is in c iff
+% f(x) is in g(c). That separation is the point: a learner for the target
+% class, run on examples f(x), then learns the source class. So the image of
+% the example may depend only on the example (and on n), and the image of the
+% concept only on the concept (and on n). The `depends` statements say
+% so, and the test checks both on every pair of instances that share an
+% example, or share a concept.
+%
+% The reduction doubles the variables: x becomes p(x) and n(x), an example
+% sets n(x) to the negation of x, and a literal -x in a term becomes n(x).
+% A solution names a term that the example satisfies, and terms correspond
+% one to one, so the reduction is also parsimonious and, with its witness
+% maps, a Levin reduction.
+
+problem dnf {
+  sorts    { sign = {pos, neg}. }
+  % the concept: terms and their literals; the example: the variables set to true
+  instance { var(elem). term(elem). lit(elem, elem, sign). val(elem). }
+  witness  { fires(elem). }
+  encoding {
+    1 { fires(T) : term(T) } 1.
+    :- fires(T), lit(T,X,pos), not val(X).
+    :- fires(T), lit(T,X,neg), val(X).
+  }
+  view {
+    vertex var(X)     shape circle.
+    vertex term(X)    shape square.
+    link   lit(T,X,S) undirected label S.
+    paint  val(X)     ring.
+    paint  fires(T)   bold.
+  }
+}
+
+problem mdnf {
+  instance { var(elem). term(elem). has(elem, elem). val(elem). }
+  witness  { fires(elem). }
+  encoding {
+    1 { fires(T) : term(T) } 1.
+    :- fires(T), has(T,X), not val(X).
+  }
+  view {
+    vertex var(X)     shape circle.
+    vertex term(X)    shape square.
+    link   has(T,X)   undirected.
+    paint  val(X)     ring.
+    paint  fires(T)   bold.
+  }
+}
+
+reduction dnf_to_mdnf : dnf -> mdnf {
+  rules {
+    out(var(p(X))) :- var(X).
+    out(var(n(X))) :- var(X).
+    % g: the concept
+    out(term(t(T))) :- term(T).
+    out(has(t(T),p(X))) :- lit(T,X,pos).
+    out(has(t(T),n(X))) :- lit(T,X,neg).
+    % f: the example
+    out(val(p(X))) :- val(X).
+    out(val(n(X))) :- var(X), not val(X).
+  }
+  depends var on var.
+  depends term, has on term, lit, var.
+  depends val on val, var.
+  forward concrete {
+    wit(fires(t(T))) :- fires(T).
+  }
+  backward concrete {
+    fires(T) :- wit(fires(t(T))).
+  }
+}
+
+% every concept of two terms over two variables, with every example
+test pairs on dnf_to_mdnf {
+  instances {
+    var(x(1..2)).  term(t(1..2)).
+    { lit(T,X,S) : sign(S) } 1 :- term(T), var(X).
+    :- term(T), not lit(T,_,_).
+    { val(X) } :- var(X).
+  }
+  limit 0.
+  expect parsimonious, levin.
+}

@@ -48,7 +48,12 @@ export interface MapEnv {
 }
 
 export interface MapFailure {
-  kind: 'forward-not-extendable' | 'backward-not-solution' | 'error' | 'unknown';
+  kind:
+    | 'forward-not-extendable'
+    | 'forward-not-solution'
+    | 'backward-not-solution'
+    | 'error'
+    | 'unknown';
   message: string;
   /** The witness the map was applied to. */
   input: string[];
@@ -171,9 +176,10 @@ function extendable(
   lines: string[],
   input: string[],
   derived: string[],
+  total = false,
 ): Promise<MapOutcome> {
   return once(env, name, derived, input, () =>
-    extendableNow(env, name, base, lines, input, derived),
+    extendableNow(env, name, base, lines, input, derived, total),
   );
 }
 
@@ -184,18 +190,38 @@ async function extendableNow(
   lines: string[],
   input: string[],
   derived: string[],
+  total: boolean,
 ): Promise<MapOutcome> {
-  const program = extendProgram(base, lines, `atoms fixed by \`${name}\``, env.red.name);
-  const r = await env.solve(`\`${name}\`: is the map extendable?`, program, { models: 1 });
+  const program = extendProgram(
+    base,
+    lines,
+    total
+      ? `atoms fixed by \`${name}\`, every other witness atom false (expect levin)`
+      : `atoms fixed by \`${name}\``,
+    env.red.name,
+  );
+  const r = await env.solve(
+    total ? `\`${name}\`: is the map a solution?` : `\`${name}\`: is the map extendable?`,
+    program,
+    { models: 1 },
+  );
   if (r.status === 'sat') return {};
   if (r.status === 'unsat')
     return {
-      failure: {
-        kind: 'forward-not-extendable',
-        message: `forward map not extendable (${name.split(' ')[1]}): no target solution agrees with the derived atoms`,
-        input,
-        derived,
-      },
+      failure: total
+        ? {
+            kind: 'forward-not-solution',
+            message:
+              'forward map not a solution (concrete): with every other witness atom false, the derived atoms do not solve the target instance, as `expect levin` requires',
+            input,
+            derived,
+          }
+        : {
+            kind: 'forward-not-extendable',
+            message: `forward map not extendable (${name.split(' ')[1]}): no target solution agrees with the derived atoms`,
+            input,
+            derived,
+          },
     };
   return {
     failure: {
@@ -222,6 +248,8 @@ export async function checkForwardConcrete(
   parts: GroundParts,
   flat: Flattened,
   targetProgram: AssembledProgram,
+  /** `expect levin`: the derived atoms are the whole target witness. */
+  total = false,
 ): Promise<MapOutcome> {
   const program = mapProgram(
     env,
@@ -277,7 +305,20 @@ export async function checkForwardConcrete(
       lines.push(negative ? `:- ${r}.` : `:- not ${r}.`);
     }
   }
-  return extendable(env, 'forward concrete', targetProgram, lines, witness, derived);
+  if (total) {
+    // every witness atom that the map does not derive is false
+    lines.push('#defined gl_wit/1.');
+    for (const line of lines.slice()) {
+      const m = /^:- not (.*)\.$/.exec(line);
+      if (m) lines.push(`gl_wit(${m[1]}).`);
+    }
+    for (const w of env.target.witnessSig) {
+      const vars = w.args.map((_, k) => `X${k + 1}`);
+      const atom = vars.length ? `${w.name}(${vars.join(',')})` : w.name;
+      lines.push(`:- ${atom}, not gl_wit(${atom}).`);
+    }
+  }
+  return extendable(env, 'forward concrete', targetProgram, lines, witness, derived, total);
 }
 
 /** `forward abstract`: derives `st(I,A)` and `nost(I,A)` from a source witness. */

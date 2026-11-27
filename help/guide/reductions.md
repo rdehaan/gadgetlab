@@ -21,12 +21,12 @@ test small on sat3_to_col3 {
     var(x(1..n)).  clause(c(1..m)).
     1 { lit(C,I,X,S) : var(X), sign(S) } 1 :- clause(C), I = 1..3.
   }
-  sample 200 seed 1.
+  sample 2000 seed 1.
 }
 ```
 
 A passing test is **evidence, not proof**. Its status reads "Tested (n instances)", never
-Verified.
+Verified; n counts the instances decided on both sides, so timeouts are not in it.
 
 ## The rules block
 
@@ -165,7 +165,8 @@ composite do.
 The results panel of a test shows:
 
 - **Run test** and, while it runs, the progress and a Cancel button. Tests never run
-  automatically after an edit; they wait for you.
+  automatically after an edit; they wait for you. **Run all checks** in the toolbar runs them
+  too.
 - **The summary**: instances, yes and no counts on each side, failures and timeouts, and the
   witness-map checks per block.
 - **The size plot**: target size against source size, to make growth visible.
@@ -174,8 +175,9 @@ The results panel of a test shows:
   counterexample becomes a permanent regression case.
 - **Filters** above the table: by result, by the source's answer, and by text. The text filter
   keeps the rows in which every word occurs in a fact of the source instance, in its name or in
-  a failure. A click on a column header sorts by that column, and a second click reverses the
-  order. **Clear** brings back all rows, failures first.
+  a failure. A click on the header of **#**, **Result**, **Source**, **Size** (by facts) or
+  **ms** sorts by that column, and a second click reverses the order. **only the N that did not
+  pass** hides the passing rows, and long tables show 100 rows at a time with **Show more**. **Clear** brings back all rows, failures first.
 
 Read the message under the status. It says when a direction was never exercised, for example
 "no no-instance among them": a family with only yes-instances cannot show that no-instances map
@@ -198,11 +200,13 @@ The canvas of a test or a reduction is the reduction viewer: the source instance
 and its image on the right, both read-only.
 
 - For a test, open a row of the results table with **View**.
-- For a reduction, choose one of the project's `instance` blocks above the canvas.
+- For a reduction, choose one of the project's `instance` blocks in **Source instance** above
+  the canvas.
 - **Gadget instances** are listed beside the target. Each element wears a ring in its instance's
   colour. The triangle before a name collapses that instance to one node; the name selects its
-  elements.
-- When both sides are yes-instances, one solution is painted on each. For a witness-map
+  elements. **Collapse all** and **Expand all** do it for every instance.
+- When both sides are yes-instances, one solution is painted on each; the **witnesses** box turns
+  the painting off and on. For a witness-map
   failure, the input witness is painted on one side and the derived atoms on the other.
 - [**Explore**](canvas.md#explore) on either side treats that side as an instance of its
   problem: pin a value and see what the other elements can still be. It is on for one side at a

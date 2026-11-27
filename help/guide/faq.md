@@ -18,7 +18,8 @@ Verified once the implementations check out.
 
 **Why is a check Stale?**
 An input changed since its last run, or it has not been run yet, or it needed longer than the
-2-second budget for automatic checks. Press its Run button, or Run all checks.
+2-second budget for automatic checks. Press its **Run** button (**Compute** for a relation), or
+**Run all checks**.
 
 **Why is a check blocked?**
 The block, its gadget or its problem has an error. Fix the errors in the Problems tab first.

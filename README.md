@@ -73,7 +73,9 @@ The built site uses only relative paths, so it also works from any subdirectory 
 | `pnpm e2e`                              | Build, then run the browser tests (Playwright, Chromium)                                        |
 | `pnpm serve`                            | Build and serve the production site at port 4173                                                |
 | `pnpm lint`                             | ESLint over the whole repository                                                                |
-| `pnpm cli check examples/<name>.gdg`    | The command-line checker: lint, relations, properties and contracts (`--only <name>`, `--json`) |
+| `pnpm typecheck`                        | `tsc` over every package                                                                        |
+| `pnpm check-examples`                   | The CLI over every example project; fails if any check fails                                     |
+| `pnpm cli check examples/<name>.gdg`    | The command-line checker: lint, relations, properties and contracts (`--only <name>`, `--json`, `--no-tests`) |
 | `pnpm cli decide <file>.gdg`            | Is each `instance` block a yes-instance? Quantified problems go through the quantified solver   |
 | `pnpm gen-help`                         | Rewrite the generated sections of the help Markdown from core                                   |
 | `pnpm gen-golden <name>`                | Write `examples/<name>.expected.json` from a fresh check (for a new example)                    |

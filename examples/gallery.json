@@ -8,7 +8,7 @@
       {
         "title": "A project is one text file",
         "anchor": "tree",
-        "text": "The tree on the left lists the blocks of this file: two problems, four gadgets with their properties, a reduction and a test. Each has a status badge. Click a block to open it."
+        "text": "The tree on the left lists the blocks of this file: two problems, four gadgets with their properties and a contract, a reduction and two tests. Each has a status badge. Click a block to open it."
       },
       {
         "title": "The interface relation",
@@ -40,7 +40,7 @@
         "title": "Read the counterexample",
         "open": "or2_iff",
         "anchor": "results",
-        "text": "A refuted property shows the query that failed. Expand it and press **Paint** to see a colouring in which `out` is true although both inputs are false."
+        "text": "A refuted property opens to show the query that failed. Press **◉ Paint** to see a colouring in which `out` is true although both inputs are false."
       },
       {
         "title": "Repair it",
@@ -80,7 +80,7 @@
             "tiny": "tested"
           }
         },
-        "text": "The test `tiny` runs the reduction on all 512 formulas with one variable and three clauses and compares the answers on both sides; 42 of them are unsatisfiable, so both directions are exercised. Tests never start by themselves: press **Run test**. It takes a few seconds."
+        "text": "The test `tiny` runs the reduction on all 512 formulas with one variable and three clauses and compares the answers on both sides; 42 of them are unsatisfiable, so both directions are exercised. Tests never start by themselves: press **Run test**. It takes up to a minute; the rows stream in as they finish."
       },
       {
         "title": "Run the sampled test",
@@ -131,7 +131,7 @@
           "find": " ;\n                                  1,J : child(t, state(k(J),in)) }.",
           "replace": " }."
         },
-        "text": "The `combine` block computes the cost from the children. Remove its second line, `1,J : child(t, state(k(J),in))`, which counts the triangle's corners. The refinement check now fails: the abstract costs are too low."
+        "text": "The `combine` block computes the cost from the children. Remove its second sum element, the line `1,J : child(t, state(k(J),in))` that counts the triangle's corners, together with the `;` before it, so that the aggregate ends in `C,I : child(I, summary(cost,C)) }.` The refinement check now fails: the abstract costs are too low."
       },
       {
         "title": "Repair it",
@@ -180,7 +180,7 @@
         "title": "Numbers instead of pictures",
         "open": "balanced",
         "anchor": "canvas",
-        "text": "`balanced` is a Partition instance: items with weights. There is little to draw, so use the **Table** view of the canvas pane: one tab per predicate, one row per fact, edited by keyboard."
+        "text": "`balanced` is a Partition instance: items with weights. There is little to draw, so use the **Facts** view of the canvas pane: one tab per predicate, one row per fact, edited by keyboard."
       },
       {
         "title": "A gadget with a parameter",
@@ -314,7 +314,7 @@
             "tiny": "tested"
           }
         },
-        "text": "`tiny` runs all 512 formulas with one variable and three clauses. Press **Run test**, then click a row to see the source formula beside the graph, with the cycle painted."
+        "text": "`tiny` runs all 512 formulas with one variable and three clauses. Press **Run test**, then press **View** on a row to see the source formula beside the graph, with the cycle painted."
       }
     ]
   },

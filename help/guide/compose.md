@@ -80,6 +80,11 @@ structure still has the triangle, from the children. But `self` no longer knows 
 state for `at(o2,out)`. The abstract relation becomes empty, and the refinement check fails with
 25 rows only in the concrete relation.
 
+The results panel of a composite has an **Abstract** and a **Concrete** tab for the two
+relations, each with its row count. When they differ, a **Refinement** section lists the rows
+only in the abstract and only in the concrete relation. Each row has a ◉ button that paints a
+witness on the **Flattened** view.
+
 `mode abstract.` computes only the abstract relation; its status says "abstract, unrefined".
 `mode concrete.` computes only the flattened one. Use them when one side is too expensive.
 
@@ -142,7 +147,7 @@ property twice_copies on twice {
 
 ## On the canvas
 
-A composite opens with its **box view** above the text.
+A composite opens with its **Boxes** view above the text.
 
 - Each child instance is a box, with its ports as pins. A stub's box says "(stub)", or names its
   implementation. A box placed by a rule shows a lock and cannot be changed on the canvas.
@@ -151,7 +156,9 @@ A composite opens with its **box view** above the text.
 - **Glue** two ports by dragging from one pin to the other. **Expose** a pin by dragging it onto
   a port on the frame, or onto empty space for a new port. **Connect** in the toolbar does the
   same from the keyboard.
-- Select a box or a wire and press Delete to remove it. F2 renames an instance, in `parts`, in
+- Drag empty space to pan, and use the mouse wheel to zoom; **Fit** shows everything. New
+  instances are named after their gadget's first letter: `o1`, `o2` for `or2`.
+- Select a box or a wire and press Delete, or **Delete** in the toolbar, to remove it. F2 renames an instance, in `parts`, in
   `at(I, P)` terms of `facts`, and in `layout`.
 - A selected box shows the **parameters** of its gadget below the canvas. A new value is written
   as a `param(I, K, V)` fact; **reset** removes the fact, so the gadget's default applies. A
@@ -162,7 +169,8 @@ A composite opens with its **box view** above the text.
 - Click a port on the frame and press F2, or **Rename port**, to rename it in `ports`, in the
   `expose` facts and in the composite's own `facts`. Properties and contracts are other blocks:
   they keep the old name until you change them.
-- Double-click a box, or select it and press Enter, to open the child. A breadcrumb above the
+- Double-click a box, or select it and press Enter, to open the child. Double-clicking the
+  `self` box, which stands for the composite's own `facts`, moves the editor to that block. A breadcrumb above the
   canvas shows the nesting path and leads back.
 - **Flattened** shows the flattened structure, read-only, with each element ringed in the colour
   of its instance. A witness of a row of the concrete relation is painted there, and

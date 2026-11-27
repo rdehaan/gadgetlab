@@ -62,7 +62,8 @@ they are inner nodes, so the clause's `combine` rule has to:
 ```
 
 The refinement check compares this with the cost that `observe` computes on the flattened
-graph. Leave the second line out, and the composite is Refuted: the tour does exactly that.
+graph. Leave the second sum element out (the line `1,J : …` and the `;` before it), and the
+composite is Refuted: the tour does exactly that.
 
 The reduction writes the budget into the target instance, and states the same budget at the
 level of contracts in its `accept` block. The literal nodes are ports of every gadget that
@@ -77,11 +78,12 @@ touches them, so `accept` counts them itself:
 
 The test `tiny` runs all 512 formulas with one variable and three clauses, 42 of them
 unsatisfiable, in mode `both`: the flattened graph with the full encoding, and the contracts
-with `accept`, give the same answer on every one.
+with `accept`, give the same answer on every one. The reduction also has all four witness maps,
+and a second test, `small`, samples 300 larger formulas; they are all satisfiable.
 
 ## Partition to two-machine scheduling
 
-There is little to draw in this example. Open the instance `balanced` and choose **Table** in
+There is little to draw in this example. Open the instance `balanced` and choose **Facts** in
 the canvas pane: the fact table has one tab per predicate and one row per fact, and is edited by
 keyboard.
 
@@ -150,6 +152,9 @@ graph. The reduction therefore has no `accept` block and no abstract witness map
 tests say `mode concrete.`: the expanded graph is solved with the full encoding, which is the
 ground truth. If you build a composite over such a problem, give it `mode concrete.` as well,
 or expect its refinement check to fail, which is the tool telling you the same thing.
+
+The test `tiny` runs all 512 formulas with one variable and three clauses; `small` samples 200
+formulas with two variables and three clauses.
 
 ## For-all-exists 3-CNF to 2-colouring extension
 

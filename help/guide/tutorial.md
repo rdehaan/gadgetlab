@@ -5,6 +5,9 @@ click **or2** in the project tree.
 
 ## 1. Read the gadget
 
+This is an excerpt of the file: the problem without its `view` block, and the gadget without
+its properties.
+
 ```gdg
 gadgetlab 1
 
@@ -34,7 +37,10 @@ gadget or2 : col3 {
 ```
 
 - The problem `col3` is 3-colouring. Its `observe` rules name the colour of each port relative
-  to the palette ports `t`, `f` and `base`: true, false or base.
+  to the palette ports `t`, `f` and `base`: `tt` (the colour of `t`, true), `ff` (false) or `bb`
+  (base). The triangle `t`, `f`, `base` takes three different colours, so these names are
+  always defined, and swapping colours changes no state: the relation counts colourings up to
+  symmetry.
 - The gadget `or2` is a graph with six ports. Its **interface relation** is the set of port
   states that some proper colouring realises.
 
@@ -116,22 +122,28 @@ of `or2` refutes this contract. It works as a regression test while you rework a
 ## 6. Run the end-to-end test
 
 The gadgets are pieces; the reduction puts them together. Click **sat3_to_col3** in the project
-tree. Its `rules` block places one `varg` per variable and one `clause3` per clause, and glues
-them along the literals.
+tree. Its `rules` block places one `palette`, one `varg` per variable and one `clause3` per clause,
+glues them along the literals, and glues every instance's `t`, `f` and `base` to the palette.
 
 Now click the test **tiny**, and press **Run test**. Tests never run by themselves. This one
 runs the reduction on all 512 formulas with one variable and three clauses, decides the formula
 and the graph, and compares the answers; 42 of the formulas are unsatisfiable, so both
-directions are exercised. It takes a few seconds, and its status then reads
+directions are exercised. It takes up to a minute, the rows appear as they finish, and its
+status then reads
 **Tested (512 instances)**. That wording is deliberate: a test is evidence, not proof.
 
 The test **small** draws 2,000 larger formulas and takes about a minute. A sample is not
 uniform: all 2,000 are satisfiable, and the status message says that the no direction was not
 exercised.
 
-To see a test fail, delete `edge(x,y).` from `or2` again and run `small` once more. It is
-Refuted, with the instances that went wrong listed first; each opens in the reduction viewer
-and can be saved as an `instance` block. Undo to repair the gadget.
+To see a test fail, delete `edge(x,y).` from `or2` again and run `tiny` once more. It is
+Refuted. Without that edge `or2` no longer forces its output, so every graph becomes
+3-colourable: the 42 unsatisfiable formulas fail as **no-instance mapped to a yes-instance**,
+and many satisfiable ones fail as **backward map not a solution**, because the colouring no
+longer encodes a satisfying assignment. Deleting an edge only removes constraints, so it cannot
+turn a yes-instance into a no-instance. The failing instances are listed first; each opens in
+the reduction viewer with **View** and can be saved as an `instance` block with **Save**. Undo
+to repair the gadget.
 
 The same steps are a guided tour: on the start screen, press **Take the tour** on the first
 example.

@@ -31,7 +31,7 @@ gadget tri : col3 {
 To build this gadget by drawing, start from `gadget tri : col3 { ports { } facts { } }`:
 
 1. Pick the **node** tool and click three times. The elements are named `n1`, `n2`, `n3`.
-2. Select one and press **F2** to rename it.
+2. Select `n1`, press **F2** and type `a`; rename the others to `b` and `c` the same way.
 3. Pick the **edge** tool and drag from one element to another, three times.
 4. Select `a` and press **P** to make it a port.
 
@@ -41,7 +41,7 @@ says how to state what the gadget should do.
 ## Tools
 
 The tools come from the problem's [view](language.md#view): one per vertex kind and per link
-kind, besides **Select** and **Pan**. The digit keys pick them.
+kind, besides **Select** and **Pan**. The digit keys pick them: 1 is the first tool after Pan.
 
 | To | Do this |
 | --- | --- |
@@ -53,10 +53,11 @@ kind, besides **Select** and **Pan**. The digit keys pick them.
 | Move | Drag the selection, or use the arrow keys (Shift for single steps) |
 | Delete | Delete or Backspace |
 | Rename | F2, or double-click the element |
-| Toggle a port | P, or the context menu (right-click) |
+| Toggle a port | P, the context menu (right-click), or the **port** box of the selected element |
 | Duplicate, copy, paste | Ctrl+D, Ctrl+C, Ctrl+V; paste works between blocks of the same problem |
 | Edit attributes | Select one element; its facts appear below the canvas, with buttons to add more |
-| Zoom, pan, fit | Mouse wheel or + and -; the Pan tool or the middle button; F |
+| Zoom, pan, fit | Mouse wheel or + and -; the Pan tool or the middle button; F or **Fit** |
+| Snap to the grid | The **snap** box: moved elements land on the grid |
 | Arrange | With two or more elements selected: align, mirror, rotate |
 | Lay out | **Auto layout** places every element and writes the positions |
 | Undo, redo | Ctrl+Z, Ctrl+Shift+Z: one history for canvas and text |

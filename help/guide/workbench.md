@@ -35,7 +35,7 @@ shows the flattened structure instead. A stub shows its ports. See
 
 The project tree lists every block, with properties and contracts nested under their gadget, and
 a status mark on each: ✓ Verified, ✗ Refuted, ● relation computed, ○ Stale, ? Unknown,
-! error, ⊘ blocked, – not checked, T Tested (a bounded test passed; the tab states the number
+✓* Verified, assuming stubs, ! error, ⊘ blocked, – not checked, T Tested (a bounded test passed; the tab states the number
 of instances).
 
 Clicking an item opens its tab and moves the editor to the block. Moving the cursor into a block
@@ -45,8 +45,9 @@ replaces. The active block is shaded in the editor.
 ## Live checking
 
 The relation and all properties and contracts of the active gadget run automatically, within a
-2-second budget. A check that needs longer is stopped and stays **Stale** until you run it with
-its **Run** button or with **Run all checks**. Everything outside the active tab is Stale until
+2-second budget; on the tab of a stub, so does its `implement` check. A check that needs longer is stopped and stays **Stale** until you run it with
+its **Run** button (**Compute** for a relation) or with **Run all checks**. **Run all checks**
+also runs every test, which can take minutes; tests never run after an edit. Everything outside the active tab is Stale until
 it is run. Results are cached by fingerprint in the browser, so an unchanged check is never run
 twice, also across reloads.
 

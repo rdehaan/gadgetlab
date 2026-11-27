@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "indset_triangle": "verified",
+    "indset_triangle_two": "verified",
+    "indset_path": "verified",
+    "indset_none_needed": "verified",
+    "indset_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "indset_reference": {
+      "instances": 24,
+      "decided": 24,
+      "source": {
+        "yes": 16,
+        "no": 8
+      },
+      "target": {
+        "yes": 16,
+        "no": 8
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

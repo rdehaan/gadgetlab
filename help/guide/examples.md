@@ -1,10 +1,11 @@
 # The example gallery
 
-The start screen lists fourteen complete projects. Each opens with **Open**; the first five also
+The start screen lists sixteen complete projects. Each opens with **Open**; the first five also
 have **Take the tour**: a panel that walks through the project in a handful of steps, in the
 real workbench. The next three have no tour; they are there to play with. The ninth is the
-solution of the [exercise](exercise.md), and the last five show the
-[kinds of reductions](reduction-kinds.md) beyond Karp reductions.
+solution of the [exercise](exercise.md), the next five show the
+[kinds of reductions](reduction-kinds.md) beyond Karp reductions, and the last two are written
+against the [standard library](library.md).
 A step says what to do and shows **Done ✓** once the check results say that it happened; **Do
 it for me** makes the step's edit for you, as an ordinary edit that Undo takes back. Every
 example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see
@@ -25,6 +26,8 @@ example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see
 | [PLS: NAE-Max-3SAT/flip to Max-Cut/flip](#pls-nae-max-3satflip-to-max-cutflip)                  | `expect pls`, `witnesses all`, local optima as solutions                                      |
 | [Compilability: \*-3UNSAT to clause inference](#compilability-3unsat-to-clause-inference)       | `depends` statements for the fixed part, two coNP problems                                    |
 | [PAC: DNF to monotone DNF](#pac-dnf-to-monotone-dnf)                                            | `depends` statements for concepts and examples                                                |
+| [3-SAT to vertex cover, from the library](#3-sat-to-vertex-cover-from-the-library)              | `include "std:…"`: problems and gadgets from the standard library                             |
+| [Subset sum to partition](#subset-sum-to-partition)                                             | A numeric reduction against the library, with `expect levin`                                  |
 
 ## 3-SAT to 3-colouring
 
@@ -268,3 +271,21 @@ assignment of both, and maps a literal -x to n(x). Three `depends` statements sa
 image of the concept depends on the concept, and the image of the example on the example, and
 the test runs every concept of two terms over two variables with every example. Terms
 correspond one to one, so the reduction is also parsimonious and a Levin reduction.
+
+## 3-SAT to vertex cover, from the library
+
+`sat3_to_vc_std.gdg` is the reduction of `sat3_to_vc.gdg` with nothing but the reduction and its
+test written out: `include "std:sat3".` and `include "std:vc".` bring both problems with their
+known answers, references and tests on the problems, and the gadgets `vc_edge`, `vc_tri` and
+`vc_clause` with their properties. The reduction glues the `a` end of a variable's edge to the
+clauses where it occurs positively and the `b` end where it occurs negatively, sets the budget
+`k` to n + 2m, and checks it at the contract level in `accept`. The test runs all 512 formulas
+with one variable and three clauses. See [The standard library](library.md).
+
+## Subset sum to partition
+
+`subsetsum_to_partition.gdg` reduces `std:subsetsum` to `std:partition`, with no gadgets. With
+S the total size and T the target, it adds an item `big` of weight S + T and an item `small` of
+weight 2S − T; a target above S is mapped to a single item of weight 1, a no-instance. Its test
+runs every instance with three items of size 1 to 3 and a target from 0 to 8, with
+`expect levin` and `witnesses all`: the forward map puts the chosen items beside `small`.

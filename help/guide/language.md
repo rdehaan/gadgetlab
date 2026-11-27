@@ -127,7 +127,9 @@ passing test reads "Tested (n instances)": it is evidence, not proof. See
 `include "lib.gdg".` loads the blocks of another file, read-only. Includes come directly after
 the version line. An `https` URL works everywhere. A relative path resolves against the
 including file: on disk in the command-line checker, and in the app against the URL or the
-folder the project came from. See [Sharing and including files](sharing.md).
+folder the project came from. `include "std:sat3".` loads a problem of the bundled standard
+library, offline. See [Sharing and including files](sharing.md) and
+[The standard library](library.md).
 
 ## Sub-blocks
 
@@ -276,6 +278,12 @@ A predicate without a line gets a default from its signature:
 - A predicate without `elem` arguments is shown in the fact table only.
 - Witness predicates are drawn as an overlay: a unary one as a ring, one with a single value
   of a declared sort as a fill, one with two `elem` arguments as a bold line.
+
+A line `formula clause(C) lit(C,I,X,S) var(X) pos neg.` declares the formula view: the clause
+predicate, the literal predicate (with the clause, the variable and the sign, and optionally a
+position), one or more variable predicates (one group each, such as the quantifier blocks), and
+the two sign values. The canvas then offers a **Formula** tab. See
+[The standard library](library.md#the-formula-view).
 
 A mistake in a view line is a warning. The line is ignored and the default applies.
 

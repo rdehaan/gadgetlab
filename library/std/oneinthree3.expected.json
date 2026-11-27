@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "oneinthree3_empty": "verified",
+    "oneinthree3_three": "verified",
+    "oneinthree3_clash": "verified",
+    "oneinthree3_twice": "verified",
+    "oneinthree3_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "oneinthree3_reference": {
+      "instances": 16,
+      "decided": 16,
+      "source": {
+        "yes": 12,
+        "no": 4
+      },
+      "target": {
+        "yes": 12,
+        "no": 4
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "subsetsum_yes": "verified",
+    "subsetsum_no": "verified",
+    "subsetsum_zero": "verified",
+    "subsetsum_twice": "verified",
+    "subsetsum_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "subsetsum_reference": {
+      "instances": 120,
+      "decided": 120,
+      "source": {
+        "yes": 91,
+        "no": 29
+      },
+      "target": {
+        "yes": 91,
+        "no": 29
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": false,
+      "subject": "problem"
+    }
+  }
+}

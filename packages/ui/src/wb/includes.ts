@@ -5,13 +5,13 @@
 // include resolves against the URL the project came from, against a folder
 // the user chose, or against the library files bundled with the examples.
 import { idbDelete, idbGet, idbPut } from '../idb';
-import { LIBRARY } from './examples';
+import { LIBRARY, STD_LIBRARY } from './examples';
 
 export interface IncludeInfo {
   /** The path as core resolved it: an https URL, or a path relative to the project. */
   path: string;
   /** Where the text came from. */
-  source: 'network' | 'cache' | 'folder' | 'bundled';
+  source: 'network' | 'cache' | 'folder' | 'bundled' | 'library';
   /** The URL fetched, for `network` and `cache`. */
   url?: string;
   /** When the text was fetched (`network`, `cache`). */
@@ -99,6 +99,13 @@ export async function loadInclude(
   ctx: IncludeContext,
   seen: IncludeInfo[],
 ): Promise<string> {
+  // the standard library (M15) is bundled with the app, so it works offline
+  if (path.startsWith('std:')) {
+    const text = STD_LIBRARY.get(path);
+    if (text === undefined) throw new Error(`there is no \`${path}\` in the standard library`);
+    seen.push({ path, source: 'library' });
+    return text;
+  }
   if (/^https:\/\//i.test(path)) {
     const r = await cachedFetch(path);
     seen.push({ path, source: r.hit ? 'cache' : 'network', url: path, fetchedAt: r.fetchedAt });

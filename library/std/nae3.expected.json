@@ -1,0 +1,34 @@
+{
+  "statuses": {
+    "nae3_empty": "verified",
+    "nae3_all_equal": "verified",
+    "nae3_pair": "verified",
+    "nae3_mixed": "verified",
+    "nae3_unit": "verified",
+    "nae3_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "nae3_reference": {
+      "instances": 16,
+      "decided": 16,
+      "source": {
+        "yes": 12,
+        "no": 4
+      },
+      "target": {
+        "yes": 12,
+        "no": 4
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

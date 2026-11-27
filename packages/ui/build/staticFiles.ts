@@ -38,6 +38,8 @@ export function staticFiles(): Map<string, string> {
   for (const f of list('examples/lib', '.gdg')) {
     out.set(`examples/lib/${f}`, read(`examples/lib/${f}`));
   }
+  // the standard library (M15), raw, for people and agents who read it outside the app
+  for (const f of list('library/std', '.gdg')) out.set(`library/std/${f}`, read(`library/std/${f}`));
   const galleryText = read('examples/gallery.json');
   out.set('examples/gallery.json', galleryText);
   const gallery = JSON.parse(galleryText) as { file: string; title: string }[];

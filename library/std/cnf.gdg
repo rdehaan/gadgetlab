@@ -1,0 +1,66 @@
+gadgetlab 1
+
+% std:cnf — SAT for formulas in conjunctive normal form with clauses of any
+% width: lit(C, X, S) says that clause C has the literal X with sign S.
+
+problem cnf {
+  sorts    { sign = {pos, neg}. }
+  instance { var(elem). clause(elem). lit(elem, elem, sign). }
+  witness  { true(elem). }
+  encoding {
+    { true(X) } :- var(X).
+    ok(C) :- lit(C,X,pos), true(X).
+    ok(C) :- lit(C,X,neg), not true(X).
+    :- clause(C), not ok(C).
+  }
+  reference {                          % brute force over all assignments, in Lua
+    #script (lua)
+    function satisfiable()
+      local vars = {}
+      for _, v in ipairs(instance.var) do vars[#vars + 1] = v[1] end
+      for mask = 0, (1 << #vars) - 1 do
+        local val, ok, all = {}, {}, true
+        for i, x in ipairs(vars) do val[x] = (mask >> (i - 1)) & 1 == 1 end
+        for _, l in ipairs(instance.lit) do
+          if (l[3] == "pos") == val[l[2]] then ok[l[1]] = true end
+        end
+        for _, c in ipairs(instance.clause) do if not ok[c[1]] then all = false end end
+        if all then return 1 end
+      end
+      return 0
+    end
+    #end.
+    :- @satisfiable() = 0.
+  }
+  view {
+    formula clause(C) lit(C,X,S) var(X) pos neg.
+  }
+}
+
+instance cnf_empty_clause : cnf {
+  facts { var(x). clause(c). }
+  expect no.
+}
+
+instance cnf_no_clauses : cnf {
+  facts { var(x;y). }
+  expect count 4.
+}
+
+instance cnf_wide : cnf {
+  facts { var(a;b;c;d). clause(k). lit(k,a,pos). lit(k,b,pos). lit(k,c,pos). lit(k,d,pos). }
+  expect count 15.
+}
+
+instance cnf_contradiction : cnf {
+  facts { var(x). clause(c1;c2). lit(c1,x,pos). lit(c2,x,neg). }
+  expect no.
+}
+
+test cnf_reference on cnf {
+  instances {                          % up to two literals in each of two clauses, over two variables
+    var(x(1..2)). clause(c(1..2)).
+    { lit(C,X,S) : var(X), sign(S) } 2 :- clause(C).
+  }
+  limit 0.
+}

@@ -1,12 +1,11 @@
 // The example projects are golden tests (spec §12): each `examples/<name>.gdg`
 // has `examples/<name>.expected.json` with its relation tables and statuses.
 import { readdirSync, readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createNodePool } from '@gadgetlab/engine/node';
 import { checkProject, loadProject } from '../src/index';
-import { examplesDir } from './helpers';
+import { diskLoader, examplesDir } from './helpers';
 
 interface Golden {
   /** Status of every checked object, by name. */
@@ -36,7 +35,7 @@ describe('golden examples', () => {
   for (const name of names) {
     it(`${name} matches ${name}.expected.json`, async () => {
       const golden = JSON.parse(readFileSync(`${dir}${name}.expected.json`, 'utf8')) as Golden;
-      const project = await loadProject(`${dir}${name}.gdg`, (p) => readFile(p, 'utf8'));
+      const project = await loadProject(`${dir}${name}.gdg`, diskLoader);
       const report = await checkProject(project, engine, { concurrency: engine.size });
       expect(report.diagnostics).toEqual([]);
       expect(Object.fromEntries(report.objects.map((o) => [o.name, o.status]))).toEqual(

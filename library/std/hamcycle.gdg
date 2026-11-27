@@ -1,0 +1,95 @@
+gadgetlab 1
+
+% std:hamcycle — directed Hamiltonian cycle: is there a cycle along the arcs
+% that visits every node exactly once? next(X, Y) is the arc after X.
+
+problem hamcycle {
+  instance { node(elem). arc(elem, elem). }
+  witness  { next(elem, elem). }
+  encoding {
+    1 { next(X,Y) : arc(X,Y) } 1 :- node(X).
+    1 { next(X,Y) : arc(X,Y) } 1 :- node(Y).
+    first(X) :- X = #min { N : node(N) }.
+    reach(Y) :- first(X), next(X,Y).
+    reach(Y) :- reach(X), next(X,Y).
+    :- node(X), not reach(X).
+  }
+  % a gadget is a piece of the graph: the cycle crosses it in one or more
+  % paths, which enter and leave at ports and visit every inner node
+  fragment {
+    { next(X,Y) } :- arc(X,Y).
+    :- node(X), 2 { next(X,Y) }.
+    :- node(Y), 2 { next(X,Y) }.
+    leaves(X)  :- next(X,_).
+    entered(X) :- next(_,X).
+    :- node(X), not port(X), not leaves(X).
+    :- node(X), not port(X), not entered(X).
+    % no closed cycle inside a gadget (a whole instance, without ports, may close one)
+    ends(X) :- node(X), not leaves(X).
+    ends(X) :- next(X,Y), ends(Y).
+    gadget :- port(_).
+    :- node(X), not ends(X), gadget.
+  }
+  reference {                          % try every order of the nodes that starts at the first, in Lua
+    #script (lua)
+    function exists()
+      local nodes, arc = {}, {}
+      for _, n in ipairs(instance.node) do nodes[#nodes + 1] = n[1] end
+      for _, a in ipairs(instance.arc) do arc[a[1] .. "|" .. a[2]] = true end
+      if #nodes == 0 then return 0 end
+      local used, path = { [1] = true }, { nodes[1] }
+      local function extend()
+        if #path == #nodes then return arc[path[#path] .. "|" .. path[1]] == true end
+        for i = 2, #nodes do
+          if not used[i] and arc[path[#path] .. "|" .. nodes[i]] then
+            used[i] = true; path[#path + 1] = nodes[i]
+            if extend() then return true end
+            used[i] = nil; path[#path] = nil
+          end
+        end
+        return false
+      end
+      if extend() then return 1 else return 0 end
+    end
+    #end.
+    :- @exists() = 0.
+  }
+  observe {
+    state(P,leaves)  :- port(P), next(P,_).
+    state(P,entered) :- port(P), next(_,P).
+    state(P,idle)    :- port(P), not next(P,_), not next(_,P).
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   arc(X,Y)  directed.
+    paint  next(X,Y) bold.
+  }
+}
+
+instance hamcycle_triangle : hamcycle {
+  facts { node(a;b;c). arc(a,b). arc(b,c). arc(c,a). }
+  expect count 1.
+}
+
+instance hamcycle_both_ways : hamcycle {
+  facts { node(a;b;c). arc(a,b). arc(b,c). arc(c,a). arc(b,a). arc(c,b). arc(a,c). }
+  expect count 2.
+}
+
+instance hamcycle_path : hamcycle {
+  facts { node(a;b;c). arc(a,b). arc(b,c). }
+  expect no.
+}
+
+instance hamcycle_two_cycles : hamcycle {
+  facts { node(a;b;c;d). arc(a,b). arc(b,a). arc(c,d). arc(d,c). }
+  expect no.
+}
+
+test hamcycle_reference on hamcycle {
+  instances {                          % every digraph on three nodes: 64 instances
+    node(n(1..3)).
+    { arc(n(X),n(Y)) } :- X = 1..3, Y = 1..3, X != Y.
+  }
+  limit 0.
+}

@@ -1353,3 +1353,132 @@
   padding: 8px;
   font-size: 12px;
 }
+/* the formula view (M15) */
+.fv {
+  padding: 8px 12px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fv-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.fv-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.fv-var,
+.fv-lit {
+  font-family: var(--mono);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1px 8px;
+  background: var(--panel);
+  color: var(--text);
+}
+.fv-lit:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.fv-true {
+  border-color: var(--sat);
+  color: var(--sat);
+  font-weight: 600;
+}
+.fv-false {
+  border-color: var(--error);
+  color: var(--error);
+}
+.fv-clauses {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fv-clause {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-left: 3px solid var(--border);
+}
+.fv-sat {
+  border-left-color: var(--sat);
+}
+.fv-unsat {
+  border-left-color: var(--error);
+}
+.fv-name {
+  font-family: var(--mono);
+  color: var(--muted);
+  min-width: 3em;
+}
+.fv-lits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+.fv-or {
+  color: var(--muted);
+  padding: 0 2px;
+}
+.fv-x {
+  border: none;
+  background: none;
+  color: var(--muted);
+  padding: 0 2px;
+  cursor: pointer;
+}
+.fv-actions {
+  margin-left: auto;
+}
+/* the library browser (M15) */
+.lib-dialog {
+  width: min(900px, 96vw);
+}
+.lib-body {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+  min-height: 300px;
+}
+.lib-list {
+  flex: 0 0 180px;
+  overflow: auto;
+  max-height: 60vh;
+}
+.lib-list ul {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.lib-list h3 {
+  font-size: 13px;
+  margin: 6px 0 2px;
+}
+.lib-list .active {
+  font-weight: 700;
+}
+.lib-detail {
+  flex: 1;
+  overflow: auto;
+  max-height: 60vh;
+}
+@media (max-width: 640px) {
+  .lib-body {
+    flex-direction: column;
+  }
+  .lib-list {
+    flex: none;
+    max-height: 30vh;
+  }
+}

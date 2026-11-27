@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "mcclique_triangle": "verified",
+    "mcclique_same_colour": "verified",
+    "mcclique_two_choices": "verified",
+    "mcclique_missing_edge": "verified",
+    "mcclique_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "mcclique_reference": {
+      "instances": 64,
+      "decided": 64,
+      "source": {
+        "yes": 60,
+        "no": 4
+      },
+      "target": {
+        "yes": 60,
+        "no": 4
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

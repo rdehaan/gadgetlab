@@ -1,0 +1,104 @@
+gadgetlab 1
+
+% std:gridtiling — grid tiling (Marx): a grid of cells, each with a set of
+% allowed pairs; choose one pair per cell so that cells next to each other in a
+% row agree on the first number and cells next to each other in a column agree
+% on the second. coord(C, I, J) puts cell C in row I and column J;
+% option(C, A, B) allows the pair (A, B) in cell C. W[1]-hard in the size k of
+% the grid.
+
+problem gridtiling {
+  instance { cell(elem). coord(elem, int, int). option(elem, int, int). }
+  witness  { pick(elem, int, int). }
+  encoding {
+    1 { pick(C,A,B) : option(C,A,B) } 1 :- cell(C).
+    right(C,D) :- coord(C,I,J), coord(D,I,J+1).
+    below(C,D) :- coord(C,I,J), coord(D,I+1,J).
+    :- right(C,D), pick(C,A,_), pick(D,A2,_), A != A2.
+    :- below(C,D), pick(C,_,B), pick(D,_,B2), B != B2.
+  }
+  reference {                          % every choice of one pair per cell, in Lua
+    #script (lua)
+    function exists()
+      local cells, at, opts = {}, {}, {}
+      for _, c in ipairs(instance.cell) do cells[#cells + 1] = c[1]; opts[c[1]] = {} end
+      for _, c in ipairs(instance.coord) do at[c[1]] = { c[2], c[3] } end
+      for _, o in ipairs(instance.option) do table.insert(opts[o[1]], { o[2], o[3] }) end
+      local cellAt = {}
+      for c, p in pairs(at) do cellAt[p[1] .. "," .. p[2]] = c end
+      local pick = {}
+      local function fits(c)
+        local p, s = at[c], pick[c]
+        if not p then return true end
+        local left = cellAt[p[1] .. "," .. (p[2] - 1)]
+        local up = cellAt[(p[1] - 1) .. "," .. p[2]]
+        if left and pick[left] and pick[left][1] ~= s[1] then return false end
+        if up and pick[up] and pick[up][2] ~= s[2] then return false end
+        local right = cellAt[p[1] .. "," .. (p[2] + 1)]
+        local down = cellAt[(p[1] + 1) .. "," .. p[2]]
+        if right and pick[right] and pick[right][1] ~= s[1] then return false end
+        if down and pick[down] and pick[down][2] ~= s[2] then return false end
+        return true
+      end
+      local function choose(i)
+        if i > #cells then return true end
+        local c = cells[i]
+        for _, s in ipairs(opts[c]) do
+          pick[c] = s
+          if fits(c) and choose(i + 1) then return true end
+        end
+        pick[c] = nil
+        return false
+      end
+      if choose(1) then return 1 else return 0 end
+    end
+    #end.
+    :- @exists() = 0.
+  }
+  view {
+    vertex cell(X)          shape square.
+    attr   coord(X,I,J)     label "(" I "," J ")".
+    attr   option(X,A,B)    label A ":" B.
+    attr   pick(X,A,B)      label "picked " A ":" B.
+  }
+}
+
+instance gridtiling_one_cell : gridtiling {
+  facts { cell(c). coord(c,1,1). option(c,1,1). option(c,2,1). }
+  expect count 2.
+}
+
+instance gridtiling_row : gridtiling {
+  facts {
+    cell(c(1;2)). coord(c(1),1,1). coord(c(2),1,2).
+    option(c(1),1,1). option(c(1),2,2). option(c(2),2,1).
+  }
+  expect count 1.
+}
+
+instance gridtiling_column_clash : gridtiling {
+  facts {
+    cell(c(1;2)). coord(c(1),1,1). coord(c(2),2,1).
+    option(c(1),1,1). option(c(2),1,2).
+  }
+  expect no.
+}
+
+% a 2 x 2 grid with a tiling: rows agree on A, columns on B
+instance gridtiling_square : gridtiling {
+  facts {
+    cell(c(I,J)) :- I = 1..2, J = 1..2. coord(c(I,J),I,J) :- cell(c(I,J)).
+    option(c(1,1),1,1). option(c(1,2),1,2).
+    option(c(2,1),2,1). option(c(2,2),2,2). option(c(2,2),1,2).
+  }
+  expect count 1.
+}
+
+test gridtiling_reference on gridtiling {
+  instances {                          % a 1 x 2 and a 2 x 1 grid, with any of the pairs over 1..2 in each cell
+    cell(c(1;2)). coord(c(1),1,1).
+    1 { coord(c(2),1,2) ; coord(c(2),2,1) } 1.
+    { option(C,A,B) : A = 1..2, B = 1..2 } 2 :- cell(C).
+  }
+  sample 150 seed 1.
+}

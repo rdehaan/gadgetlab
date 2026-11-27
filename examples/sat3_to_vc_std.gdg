@@ -1,0 +1,42 @@
+gadgetlab 1
+
+% 3-SAT to vertex cover, from the standard library: the gallery's sat3_to_vc
+% written against `std:sat3` and `std:vc`, whose problems, known answers,
+% references and cover gadgets (vc_edge, vc_tri, vc_clause) come with the
+% includes. Only the reduction and its tests are written here.
+include "std:sat3".
+include "std:vc".
+
+reduction sat3_to_vc_std : sat3 -> vc {
+  rules {
+    place(vc_edge, v(X))   :- var(X).
+    place(vc_clause, c(C)) :- clause(C).
+    glue((v(X),a), (c(C),in(I))) :- lit(C,I,X,pos).
+    glue((v(X),b), (c(C),in(I))) :- lit(C,I,X,neg).
+    out(k(N + 2*M)) :- N = #count { X : var(X) }, M = #count { C : clause(C) }.
+  }
+  % the contract-level budget: the inner costs, plus the literal nodes chosen
+  accept {
+    :- out(k(K)), #sum { C,I   : child(I, summary(cost,C)) ;
+                         1,X,P : child(v(X), state(P,in)) } > K.
+  }
+  forward concrete {
+    wit(in(at(v(X),a)))   :- true(X).
+    nowit(in(at(v(X),b))) :- true(X).
+    wit(in(at(v(X),b)))   :- var(X), not true(X).
+    nowit(in(at(v(X),a))) :- var(X), not true(X).
+  }
+  backward concrete {
+    true(X) :- var(X), wit(in(at(v(X),a))).
+  }
+}
+
+% every instance with one variable and three clauses: 512 of them, yes and no
+test sat3_to_vc_std_tiny on sat3_to_vc_std {
+  instances {
+    var(x).  clause(c(1..3)).
+    1 { lit(C,I,x,S) : sign(S) } 1 :- clause(C), I = 1..3.
+  }
+  limit 1000.
+  mode both.
+}

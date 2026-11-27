@@ -1,0 +1,86 @@
+gadgetlab 1
+
+% std:mcclique — multicoloured clique: the nodes have colours 1..k; is there a
+% clique with exactly one node of each colour? The starting point of many
+% W[1]-hardness proofs. colour(X, I) gives node X the colour I.
+
+problem mcclique {
+  instance { node(elem). edge(elem, elem). colour(elem, int). k(int). }
+  witness  { in(elem). }
+  encoding {
+    1 { in(X) : colour(X,I) } 1 :- k(K), I = 1..K.
+    :- in(X), colour(X,I), k(K), I > K.
+    adj(X,Y) :- edge(X,Y).
+    adj(X,Y) :- edge(Y,X).
+    :- in(X), in(Y), X != Y, not adj(X,Y).
+  }
+  reference {                          % one node per colour, every combination, in Lua
+    #script (lua)
+    function exists()
+      local k = 0
+      for _, f in ipairs(instance.k) do k = f[1] end
+      local class, adj = {}, {}
+      for i = 1, k do class[i] = {} end
+      for _, c in ipairs(instance.colour) do
+        if c[2] >= 1 and c[2] <= k then table.insert(class[c[2]], c[1]) end
+      end
+      for _, e in ipairs(instance.edge) do
+        adj[e[1] .. "|" .. e[2]] = true; adj[e[2] .. "|" .. e[1]] = true
+      end
+      local chosen = {}
+      local function pick(i)
+        if i > k then return true end
+        for _, x in ipairs(class[i]) do
+          local ok = true
+          for j = 1, i - 1 do if not adj[chosen[j] .. "|" .. x] then ok = false end end
+          if ok then
+            chosen[i] = x
+            if pick(i + 1) then return true end
+          end
+        end
+        return false
+      end
+      if pick(1) then return 1 else return 0 end
+    end
+    #end.
+    :- @exists() = 0.
+  }
+  view {
+    vertex node(X)      shape circle.
+    link   edge(X,Y)    undirected.
+    attr   colour(X,I)  label "c" I.
+    paint  in(X)        ring.
+  }
+}
+
+instance mcclique_triangle : mcclique {
+  facts { node(a;b;c). edge(a,b). edge(b,c). edge(a,c). colour(a,1). colour(b,2). colour(c,3). k(3). }
+  expect count 1.
+}
+
+instance mcclique_same_colour : mcclique {
+  facts { node(a;b). edge(a,b). colour(a,1). colour(b,1). k(2). }
+  expect no.
+}
+
+instance mcclique_two_choices : mcclique {
+  facts {
+    node(a;b;c). edge(a,b). edge(a,c).
+    colour(a,1). colour(b,2). colour(c,2). k(2).
+  }
+  expect count 2.
+}
+
+instance mcclique_missing_edge : mcclique {
+  facts { node(a;b;c). edge(a,b). edge(b,c). colour(a,1). colour(b,2). colour(c,3). k(3). }
+  expect no.
+}
+
+test mcclique_reference on mcclique {
+  instances {                          % two nodes in each of two colours, every edge set: 64 instances
+    node(v(1..2,1..2)). colour(v(I,C),C) :- node(v(I,C)). k(2).
+    { edge(v(I,1),v(J,2)) } :- I = 1..2, J = 1..2.
+    { edge(v(1,C),v(2,C)) } :- C = 1..2.
+  }
+  limit 0.
+}

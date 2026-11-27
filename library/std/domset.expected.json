@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "domset_star": "verified",
+    "domset_path": "verified",
+    "domset_path_two": "verified",
+    "domset_isolated": "verified",
+    "domset_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "domset_reference": {
+      "instances": 24,
+      "decided": 24,
+      "source": {
+        "yes": 11,
+        "no": 13
+      },
+      "target": {
+        "yes": 11,
+        "no": 13
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

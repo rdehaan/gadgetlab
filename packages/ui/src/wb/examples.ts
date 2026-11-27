@@ -16,6 +16,20 @@ const libraryFiles = import.meta.glob('../../../../examples/lib/*.gdg', {
   eager: true,
 }) as Record<string, string>;
 
+const stdFiles = import.meta.glob('../../../../library/std/*.gdg', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+/** The standard library (M15) by include target, such as `std:sat3`. */
+export const STD_LIBRARY: ReadonlyMap<string, string> = new Map(
+  Object.entries(stdFiles).map(([path, text]) => [
+    `std:${path.replace(/^.*\//, '').replace(/\.gdg$/, '')}`,
+    text,
+  ]),
+);
+
 export const EXAMPLES = Object.entries(exampleFiles).map(([path, text]) => {
   const file = path.replace(/^.*\//, '');
   const first = /^%\s*(.+)$/m.exec(text)?.[1];

@@ -17,7 +17,7 @@ import {
   type ObjectReport,
   type TourStep,
 } from '../src/index';
-import { examplesDir } from './helpers';
+import { diskLoader, examplesDir } from './helpers';
 
 const dir = fileURLToPath(examplesDir);
 const gallery = parseGallery(JSON.parse(readFileSync(`${dir}gallery.json`, 'utf8')));
@@ -101,7 +101,7 @@ describe('the gallery', () => {
       let text = await readFile(path, 'utf8');
       const original = text;
       const load = () =>
-        loadProject(path, (p) => (p === path ? Promise.resolve(text) : readFile(p, 'utf8')));
+        loadProject(path, (p) => (p === path ? Promise.resolve(text) : diskLoader(p)));
       expect(tourUnknownBlocks(g.tour, await load())).toEqual([]);
       let objects: ObjectReport[] | undefined;
       let checkedTests = false;

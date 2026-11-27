@@ -33,7 +33,7 @@ counterexample among n instances: evidence, never proof.
 ```ebnf
 file        = version { include } { block } ;
 version     = "gadgetlab" int ;                       (* first line; only 1 is supported *)
-include     = "include" string "." ;                  (* https URL or relative path *)
+include     = "include" string "." ;                  (* https URL, relative path, or "std:<name>" *)
 block       = problem | instance | gadget | contract | property | implement | reduction | test ;
 
 problem     = "problem" name "{" { subblock } "}" ;
@@ -72,7 +72,8 @@ params-body   = { name "=" int "." } ;
 ports-body    = { term "." } ;                             (* ground terms, no strings *)
 table-body    = { ( atom { atom } | "empty" ) "." } ;      (* ground state/2 and summary/2 atoms *)
 view-body     = { viewline "." } ;
-viewline      = "vertex" vatom [ "shape" shape ]
+viewline      = "formula" vatom vatom vatom { vatom } value value   (* clause, literal, variables, signs (M15) *)
+              | "vertex" vatom [ "shape" shape ]
               | "link" vatom [ "undirected" | "directed" | "from" Var "to" Var ] [ "label" label ]
               | "attr" vatom [ "label" label ]
               | "paint" vatom ( "fill" Var [ "palette" "{" { term ":" colour "." } "}" ]
@@ -539,6 +540,24 @@ solution (from the brave consequences of each yes-instance); for a problem with 
 instance where the fragment (with the facts, `#defined port/1`) is unsatisfiable but the encoding
 is not. Warnings appear in the message after "warning:" and never change the status.
 
+**The standard library (M15).** `include "std:<name>".` resolves to the bundled file
+`library/std/<name>.gdg` (in the CLI from the repository, in the app from the bundle; offline in
+both). A library file may include other `std:` files only. Its blocks are read-only and named
+`<name>` or `<name>_…`. The files: `cnf`, `sat3`, `nae3`, `oneinthree3`, `qcnf2`, `col3` (gadgets
+`col3_palette`, `col3_varg`, `col3_or2`, composite `col3_clause3`, with properties), `indset`,
+`vc` (gadgets `vc_edge`, `vc_tri`, composite `vc_clause` with a cost `combine`), `clique`,
+`domset`, `hamcycle`, `mcclique`, `gridtiling`, `subsetsum`, `partition`, `x3c`. Each has a
+`reference`, at least four known answers and a test on the problem; bounds are `k(int)`. The
+signatures are listed in the guide page "The standard library" and in each file's `instance`
+sub-block. Checking a project also checks the included blocks.
+
+**The formula view (M15).** The view line `formula clause(C) lit(C,…,X,…,S,…) var(X) … pos neg.`
+names a unary `elem` clause predicate, a literal predicate whose arguments include the clause
+variable and the variable variable (both `elem`), an argument of a sort that holds both sign
+values, and optionally an `int` position; then one or more unary `elem` variable predicates (one
+group each) and the two sign values. The witness predicate drawn as truth is the first unary
+`elem` witness predicate. It affects drawing only; a malformed line is a view warning.
+
 **Quantified problems.** A problem may replace `encoding` by blocks Q1 B1, …, Qk Bk (each
 `exists` or `forall`, in the order written) and a `check` C. An instance I is a yes-instance
 iff: Q1 answer set M1 of B1 with I, Q2 answer set M2 of B2 with I and M1, …, such that C with I
@@ -905,8 +924,8 @@ gadgetlab --version
   parses and passes lint. `--pred edge=adj` renames a role; `--blocks` leaves out the version
   line. Exit code 2 on bad options.
 
-- `check` loads the project and its includes (https URLs and paths relative to the including
-  file), lints it, computes the relations of concrete gadgets, and checks their properties and
+- `check` loads the project and its includes (https URLs, paths relative to the including
+  file, and `std:<name>` from the repository's `library/`), lints it, computes the relations of concrete gadgets, and checks their properties and
   contracts, composites and `implement` statements, and runs every test. `--only <name>`
   restricts to one block and its dependencies. `--no-tests` leaves the tests out (they are
   reported `not-checked`).
@@ -2290,6 +2309,8 @@ summaries checked in.
 | `examples/naeflip_to_cutflip.gdg`  | PLS: positive NAE-Max-3SAT/flip to Max-Cut/flip; encodings of local optimality with `#sum` gains; edges as elements so parallel edges keep their weights; `expect pls`, `witnesses all`, `mode concrete` |
 | `examples/unsat_to_ci.gdg`         | Compilability: \*-3UNSAT (fixed part: the bound `dim`) to clause inference, both coNP with `forall` blocks; `depends var, clause, lit on dim.` |
 | `examples/dnf_to_mdnf.gdg`         | Prediction-preserving (PAC): DNF to monotone DNF membership; `depends` for concepts and for examples; `expect parsimonious, levin` |
+| `examples/sat3_to_vc_std.gdg`      | 3-SAT to vertex cover against `std:sat3` and `std:vc`, with the library gadgets; only the reduction and its test are written |
+| `examples/subsetsum_to_partition.gdg` | Subset sum to partition against `std:subsetsum` and `std:partition`: two added items, a guard for targets above the total, `expect levin` |
 
 The budget of the Vertex Cover example, at both levels:
 
@@ -2349,6 +2370,9 @@ The fragment encoding and the observe rules of the Hamiltonian Cycle example:
 
 ## 11. Patterns and pitfalls
 
+- **Start from the library.** If both problems are in `std:`, include them and write only the
+  reduction: their known answers and references are already checked, and the standard gadgets
+  (`col3_*`, `vc_*`) are verified. Name your own blocks without the library's prefixes.
 - **Trust the problems first.** Before any gadget: two or three known answers per problem, a
   `reference` written as a brute force (clingo without the encoding's tricks, or a Lua loop over
   `instance`), and `test … on <problem>` over a family small enough to have no-instances. A

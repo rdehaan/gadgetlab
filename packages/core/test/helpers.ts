@@ -1,8 +1,17 @@
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import type { AspEngine, SolveRequest, SolveResult } from '@gadgetlab/engine/api';
-import { parseProject, type Project } from '../src/index';
+import { isStdInclude, parseProject, stdLibraryFile, type Project } from '../src/index';
 
 export const examplesDir = new URL('../../../examples/', import.meta.url);
+export const libraryDir = new URL('../../../library/', import.meta.url);
+
+/** Reads files from disk, and `std:` includes from the repository's library (M15). */
+export function diskLoader(path: string): Promise<string> {
+  return isStdInclude(path)
+    ? readFile(new URL(stdLibraryFile(path), libraryDir), 'utf8')
+    : readFile(path, 'utf8');
+}
 
 export function exampleText(name: string): string {
   return readFileSync(new URL(`${name}.gdg`, examplesDir), 'utf8');

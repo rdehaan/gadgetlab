@@ -26,6 +26,7 @@ import { ShareDialog } from './Share';
 import { Tour } from './Tour';
 import { TransferDialog } from './Transfer';
 import { NewProblemDialog } from './NewProblem';
+import { LibraryDialog } from './Library';
 import { recentProjects, deleteStoredProject, type StoredProject } from './persist';
 import { Results } from './Results';
 import { StatusBadge } from './StatusBadge';
@@ -115,6 +116,7 @@ export function Workbench() {
       {dialog === 'share' && <ShareDialog />}
       {dialog === 'transfer' && <TransferDialog />}
       {dialog === 'problem' && <NewProblemDialog />}
+      {dialog === 'library' && <LibraryDialog />}
       {help && (
         <Suspense fallback={null}>
           <Help />
@@ -162,6 +164,14 @@ function Toolbar() {
         data-testid="new-problem"
       >
         New problem
+      </button>
+      <button
+        onClick={() => setDialog('library')}
+        disabled={!inWb}
+        title="The standard library: problems with known answers, ready to include"
+        data-testid="open-library"
+      >
+        Library
       </button>
       <button onClick={() => void openFile()} title="Open a .gdg file (Ctrl+O)">
         Open
@@ -363,11 +373,13 @@ function IncludedFiles() {
               {i.path.replace(/^.*\//, '')}
             </span>
             <span className="muted small">
-              {i.source === 'bundled'
-                ? 'bundled with the app'
-                : i.source === 'folder'
-                  ? `from the folder ${folderName ?? ''}`
-                  : `fetched ${new Date(i.fetchedAt ?? 0).toLocaleString()}`}
+              {i.source === 'library'
+                ? 'standard library, bundled with the app'
+                : i.source === 'bundled'
+                  ? 'bundled with the app'
+                  : i.source === 'folder'
+                    ? `from the folder ${folderName ?? ''}`
+                    : `fetched ${new Date(i.fetchedAt ?? 0).toLocaleString()}`}
             </span>
             {i.url && (
               <button

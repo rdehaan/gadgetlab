@@ -1,0 +1,117 @@
+gadgetlab 1
+
+% std:col3 — 3-colouring: can the nodes be coloured with three colours so that
+% the ends of every edge differ? With the standard gadgets of reductions from
+% SAT problems: the palette, a variable, an OR and a clause, whose port states
+% are colours relative to the palette ports t, f and base.
+
+problem col3 {
+  sorts    { color = {r, g, b}. }
+  instance { node(elem). edge(elem, elem). }
+  witness  { col(elem, color). }
+  encoding {
+    1 { col(N,C) : color(C) } 1 :- node(N).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  reference {                          % a colour for each node, without a choice rule
+    col(N,C) :- node(N), color(C), not other(N,C).
+    other(N,C) :- node(N), color(C), color(D), D != C, col(N,D).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  observe {
+    % state of a port, relative to the palette ports t, f, base
+    state(P,tt) :- port(P), col(P,C), col(t,C).
+    state(P,ff) :- port(P), col(P,C), col(f,C).
+    state(P,bb) :- port(P), col(P,C), col(base,C).
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+    paint  col(X,C)  fill C palette { r: red. g: green. b: blue. }.
+  }
+}
+
+instance col3_triangle : col3 {
+  facts { node(a;b;c). edge(a,b). edge(b,c). edge(a,c). }
+  expect count 6.
+}
+
+instance col3_k4 : col3 {
+  facts { node(a;b;c;d). edge(a,b). edge(a,c). edge(a,d). edge(b,c). edge(b,d). edge(c,d). }
+  expect no.
+}
+
+instance col3_path : col3 {
+  facts { node(a;b;c). edge(a,b). edge(b,c). }
+  expect count 12.
+}
+
+instance col3_loop : col3 {
+  facts { node(a). edge(a,a). }
+  expect no.
+}
+
+test col3_reference on col3 {
+  instances {                          % every graph on four nodes: 64 instances
+    node(n(1..4)).
+    { edge(n(X),n(Y)) } :- X = 1..4, Y = 1..4, X < Y.
+  }
+  limit 0.
+  expect parsimonious.
+}
+
+% the palette: three ports in a triangle fix the meaning of the colours
+gadget col3_palette : col3 {
+  ports { t. f. base. }
+  facts { node(t;f;base). edge(t,f). edge(f,base). edge(t,base). }
+}
+
+% a variable: pos and neg take the colours of t and f, in some order
+gadget col3_varg : col3 {
+  ports { pos. neg. t. f. base. }
+  facts {
+    node(pos;neg;t;f;base).
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(pos,neg). edge(pos,base). edge(neg,base).
+  }
+}
+
+property col3_varg_bool on col3_varg {
+  forall A, B in {tt, ff, bb}:
+    sat(state(pos,A), state(neg,B)) <-> ((A = tt & B = ff) | (A = ff & B = tt)).
+}
+
+% an OR: out can be true iff a or b is true (it is not a functional OR)
+gadget col3_or2 : col3 {
+  ports { a. b. out. t. f. base. }
+  facts {
+    node(a;b;out;x;y;t;f;base).
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(a,x). edge(b,y). edge(x,y). edge(x,out). edge(y,out).
+  }
+}
+
+property col3_or2_iff on col3_or2 {
+  forall A, B in {tt, ff}:
+    sat(state(a,A), state(b,B), state(out,tt)) <-> (A = tt | B = tt).
+}
+
+% a clause: two ORs in a chain, with the output forced true
+gadget col3_clause3 : col3 composite {
+  ports { in(1). in(2). in(3). t. f. base. }
+  parts {
+    place(col3_or2, o1). place(col3_or2, o2).
+    glue((o1,out), (o2,a)).
+    expose((o1,a), in(1)). expose((o1,b), in(2)). expose((o2,b), in(3)).
+    expose((O,K), K) :- O = (o1;o2), K = (t;f;base).
+  }
+  facts {
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(at(o2,out), f). edge(at(o2,out), base).
+  }
+}
+
+property col3_clause3_iff on col3_clause3 {
+  forall A, B, C in {tt, ff}:
+    sat(state(in(1),A), state(in(2),B), state(in(3),C)) <-> (A = tt | B = tt | C = tt).
+}

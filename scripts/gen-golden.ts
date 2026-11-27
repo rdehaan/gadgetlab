@@ -1,13 +1,22 @@
 // Writes `examples/<name>.expected.json` from a fresh check of the example.
 // Use it only for a new example or after checking the new values by hand
-// (see examples/README.md): `pnpm gen-golden <name> …`.
+// (see examples/README.md): `pnpm gen-golden <name> …`. A name `std:<name>` writes
+// `library/std/<name>.expected.json` for a file of the standard library (M15).
 import { readFile } from 'node:fs/promises';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createNodePool } from '../packages/engine/src/node';
-import { checkProject, loadProject } from '../packages/core/src/index';
+import {
+  checkProject,
+  isStdInclude,
+  loadProject,
+  stdLibraryFile,
+} from '../packages/core/src/index';
 
 const dir = fileURLToPath(new URL('../examples/', import.meta.url));
+const libraryDir = fileURLToPath(new URL('../library/', import.meta.url));
+const load = (p: string) =>
+  readFile(isStdInclude(p) ? libraryDir + stdLibraryFile(p) : p, 'utf8');
 const names = process.argv.slice(2);
 if (names.length === 0) {
   console.error('usage: pnpm gen-golden <example name> …');
@@ -16,7 +25,10 @@ if (names.length === 0) {
 const engine = createNodePool();
 let failed = false;
 for (const name of names) {
-  const project = await loadProject(`${dir}${name}.gdg`, (p) => readFile(p, 'utf8'));
+  const std = isStdInclude(name);
+  const file = std ? libraryDir + stdLibraryFile(name) : `${dir}${name}.gdg`;
+  const out = file.replace(/\.gdg$/, '.expected.json');
+  const project = await loadProject(std ? name : file, load);
   const report = await checkProject(project, engine, { concurrency: engine.size });
   const rows = (r: { rows: string[][] }) => r.rows.map((x) => x.join(' '));
   const golden = {
@@ -41,8 +53,8 @@ for (const name of names) {
     failed = true;
     continue;
   }
-  writeFileSync(`${dir}${name}.expected.json`, `${JSON.stringify(golden, null, 2)}\n`);
-  console.log(`wrote examples/${name}.expected.json`);
+  writeFileSync(out, `${JSON.stringify(golden, null, 2)}\n`);
+  console.log(`wrote ${out}`);
 }
 await engine.dispose();
 process.exit(failed ? 1 : 0);

@@ -106,7 +106,7 @@ export interface WorkbenchState {
   /** The included files of the last parse, and where each came from. */
   includes: IncludeInfo[];
   /** The open dialog, besides Help and Settings. */
-  dialog: 'share' | 'transfer' | 'problem' | null;
+  dialog: 'share' | 'transfer' | 'problem' | 'library' | null;
   /** The running guided tour: the gallery entry and the current step. */
   tour: { entry: GalleryEntry; step: number } | null;
   /** Why a link could not be opened; shown on the start screen. */

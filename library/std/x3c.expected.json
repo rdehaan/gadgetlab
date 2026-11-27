@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "x3c_yes": "verified",
+    "x3c_overlap": "verified",
+    "x3c_two_ways": "verified",
+    "x3c_empty": "verified",
+    "x3c_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "x3c_reference": {
+      "instances": 10,
+      "decided": 10,
+      "source": {
+        "yes": 2,
+        "no": 8
+      },
+      "target": {
+        "yes": 2,
+        "no": 8
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

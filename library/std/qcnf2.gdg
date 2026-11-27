@@ -1,0 +1,83 @@
+gadgetlab 1
+
+% std:qcnf2 — for-all-exists 3-CNF (Pi2-complete): for every assignment of the
+% universal variables, is there one of the existential variables that satisfies
+% every clause? lit(C, I, X, S) as in std:sat3.
+
+problem qcnf2 {
+  sorts    { sign = {pos, neg}. }
+  instance { avar(elem). evar(elem). clause(elem). lit(elem, int, elem, sign). }
+  witness  { true(elem). }
+  forall   { { true(X) } :- avar(X). }
+  check    {
+    { true(X) } :- evar(X).
+    ok(C) :- lit(C,_,X,pos), true(X).
+    ok(C) :- lit(C,_,X,neg), not true(X).
+    :- clause(C), not ok(C).
+  }
+  reference {                          % brute force over both quantifier blocks, in Lua
+    #script (lua)
+    function holds()
+      local a, e = {}, {}
+      for _, v in ipairs(instance.avar) do a[#a + 1] = v[1] end
+      for _, v in ipairs(instance.evar) do e[#e + 1] = v[1] end
+      local function satisfied(val)
+        local ok = {}
+        for _, l in ipairs(instance.lit) do
+          if (l[4] == "pos") == (val[l[3]] == true) then ok[l[1]] = true end
+        end
+        for _, c in ipairs(instance.clause) do if not ok[c[1]] then return false end end
+        return true
+      end
+      for ma = 0, (1 << #a) - 1 do
+        local val, found = {}, false
+        for i, x in ipairs(a) do val[x] = (ma >> (i - 1)) & 1 == 1 end
+        for me = 0, (1 << #e) - 1 do
+          for i, x in ipairs(e) do val[x] = (me >> (i - 1)) & 1 == 1 end
+          if satisfied(val) then found = true break end
+        end
+        if not found then return 0 end
+      end
+      return 1
+    end
+    #end.
+    :- @holds() = 0.
+  }
+  view {
+    formula clause(C) lit(C,I,X,S) avar(X) evar(X) pos neg.
+  }
+}
+
+% for every x there is y = x
+instance qcnf2_copy : qcnf2 {
+  facts {
+    avar(x). evar(y). clause(c1;c2).
+    lit(c1,1,x,pos). lit(c1,2,y,neg).
+    lit(c2,1,x,neg). lit(c2,2,y,pos).
+  }
+  expect yes.
+}
+
+% the universal player sets x false
+instance qcnf2_unit : qcnf2 {
+  facts { avar(x). clause(c). lit(c,1,x,pos). }
+  expect no.
+}
+
+instance qcnf2_exists_only : qcnf2 {
+  facts { evar(y). clause(c). lit(c,1,y,neg). }
+  expect yes.
+}
+
+instance qcnf2_no_clauses : qcnf2 {
+  facts { avar(x). evar(y). }
+  expect yes.
+}
+
+test qcnf2_reference on qcnf2 {
+  instances {                          % three unit clauses over x (universal) and y: 64 instances
+    avar(x). evar(y). clause(c(1..3)).
+    1 { lit(C,1,X,S) : avar(X), sign(S) ; lit(C,1,X,S) : evar(X), sign(S) } 1 :- clause(C).
+  }
+  limit 0.
+}

@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "partition_yes": "verified",
+    "partition_odd": "verified",
+    "partition_empty": "verified",
+    "partition_even_no": "verified",
+    "partition_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "partition_reference": {
+      "instances": 108,
+      "decided": 108,
+      "source": {
+        "yes": 46,
+        "no": 62
+      },
+      "target": {
+        "yes": 46,
+        "no": 62
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

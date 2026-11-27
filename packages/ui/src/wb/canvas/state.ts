@@ -67,7 +67,8 @@ export interface BoxClipboard {
 }
 
 export interface CanvasState {
-  mode: 'graph' | 'table';
+  /** `auto`: the formula view when the problem has one (M15), else the graph. */
+  mode: 'auto' | 'graph' | 'table' | 'formula';
   /** `select`, `pan`, or `<kind>:<pred>/<arity>` for a drawing tool. */
   tool: string;
   /** Selected element ids. */
@@ -102,7 +103,7 @@ export interface CanvasState {
 }
 
 export const useCanvas = create<CanvasState>(() => ({
-  mode: 'graph',
+  mode: 'auto',
   tool: 'select',
   selection: [],
   selectedFacts: [],

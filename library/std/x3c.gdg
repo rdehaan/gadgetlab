@@ -1,0 +1,87 @@
+gadgetlab 1
+
+% std:x3c — exact cover by 3-sets: do some of the given sets of three elements
+% cover every element exactly once? member(S, E) says that set S holds E.
+
+problem x3c {
+  instance { element(elem). set(elem). member(elem, elem). }
+  witness  { chosen(elem). }
+  encoding {
+    { chosen(S) } :- set(S).
+    :- element(E), #count { S : chosen(S), member(S,E) } != 1.
+  }
+  reference {                          % every choice of sets, in Lua
+    #script (lua)
+    function exists()
+      local sets, elems, mem = {}, {}, {}
+      for _, s in ipairs(instance.set) do sets[#sets + 1] = s[1]; mem[s[1]] = {} end
+      for _, e in ipairs(instance.element) do elems[#elems + 1] = e[1] end
+      for _, m in ipairs(instance.member) do table.insert(mem[m[1]], m[2]) end
+      for mask = 0, (1 << #sets) - 1 do
+        local count = {}
+        for i = 1, #sets do
+          if (mask >> (i - 1)) & 1 == 1 then
+            for _, e in ipairs(mem[sets[i]]) do count[e] = (count[e] or 0) + 1 end
+          end
+        end
+        local ok = true
+        for _, e in ipairs(elems) do if count[e] ~= 1 then ok = false end end
+        if ok then return 1 end
+      end
+      return 0
+    end
+    #end.
+    :- @exists() = 0.
+  }
+  view {
+    vertex element(X)    shape circle.
+    vertex set(X)        shape square.
+    link   member(S,E)   from S to E.
+    paint  chosen(X)     ring.
+  }
+}
+
+instance x3c_yes : x3c {
+  facts {
+    element(1..6). set(s1;s2;s3).
+    member(s1,1). member(s1,2). member(s1,3).
+    member(s2,4). member(s2,5). member(s2,6).
+    member(s3,3). member(s3,4). member(s3,5).
+  }
+  expect count 1.
+}
+
+instance x3c_overlap : x3c {
+  facts {
+    element(1..6). set(s1;s2).
+    member(s1,1). member(s1,2). member(s1,3).
+    member(s2,3). member(s2,4). member(s2,5).
+  }
+  expect no.
+}
+
+instance x3c_two_ways : x3c {
+  facts {
+    element(1..6). set(a1;a2;b1;b2).
+    member(a1,1). member(a1,2). member(a1,3). member(a2,4). member(a2,5). member(a2,6).
+    member(b1,1). member(b1,2). member(b1,4). member(b2,3). member(b2,5). member(b2,6).
+  }
+  expect count 2.
+}
+
+instance x3c_empty : x3c {
+  facts { }
+  expect count 1.
+}
+
+test x3c_reference on x3c {
+  instances {                          % six elements, two of the five given triples: 10 instances
+    element(1..6).
+    triple(t1,1,2,3). triple(t2,4,5,6). triple(t3,2,3,4). triple(t4,1,5,6). triple(t5,1,2,4).
+    2 { set(T) : triple(T,_,_,_) } 2.
+    member(T,A) :- set(T), triple(T,A,_,_).
+    member(T,B) :- set(T), triple(T,_,B,_).
+    member(T,C) :- set(T), triple(T,_,_,C).
+  }
+  limit 0.
+}

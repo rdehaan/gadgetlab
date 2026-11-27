@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "hamcycle_triangle": "verified",
+    "hamcycle_both_ways": "verified",
+    "hamcycle_path": "verified",
+    "hamcycle_two_cycles": "verified",
+    "hamcycle_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "hamcycle_reference": {
+      "instances": 64,
+      "decided": 64,
+      "source": {
+        "yes": 15,
+        "no": 49
+      },
+      "target": {
+        "yes": 15,
+        "no": 49
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

@@ -2,11 +2,12 @@
 // the active concrete gadget or instance, with the banner that tells when the
 // canvas shows its last good state (rule 7).
 import { lazy, Suspense } from 'react';
-import { getBlock, implementationOf, isFactBlock, type Gadget } from '@gadgetlab/core';
+import { getBlock, implementationOf, isFactBlock, viewOf, type Gadget } from '@gadgetlab/core';
 import { useWb } from '../store';
 import { GraphCanvas } from './Canvas';
 import { CompositeCanvas, StubBox } from './CompositeCanvas';
 import { FactTable } from './FactTable';
+import { FormulaView } from './FormulaView';
 // the viewer is only needed once a reduction or a test is opened
 const ReductionViewer = lazy(() =>
   import('./ReductionViewer').then((m) => ({ default: m.ReductionViewer })),
@@ -194,16 +195,37 @@ export function CanvasPane() {
   const included = b.readOnly || b.file.name !== fileName;
   const editable = ready && !ground.stale && !included;
   const stats = ready ? ground.result : undefined;
+  // the formula view (M15) is offered when the problem's view declares one
+  const formula = problem ? viewOf(problem).formula : undefined;
+  const shown =
+    mode === 'auto'
+      ? formula
+        ? 'formula'
+        : 'graph'
+      : mode === 'formula' && !formula
+        ? 'graph'
+        : mode;
 
   return (
     <section className="cp" aria-label="Canvas" data-testid="canvas-pane">
       <Breadcrumb />
       <div className="cp-head">
         <div className="cp-switch" role="tablist" aria-label="View">
+          {formula && (
+            <button
+              role="tab"
+              aria-selected={shown === 'formula'}
+              className={shown === 'formula' ? 'on' : ''}
+              onClick={() => setMode('formula')}
+              data-testid="mode-formula"
+            >
+              Formula
+            </button>
+          )}
           <button
             role="tab"
-            aria-selected={mode === 'graph'}
-            className={mode === 'graph' ? 'on' : ''}
+            aria-selected={shown === 'graph'}
+            className={shown === 'graph' ? 'on' : ''}
             onClick={() => setMode('graph')}
             data-testid="mode-graph"
           >
@@ -211,8 +233,8 @@ export function CanvasPane() {
           </button>
           <button
             role="tab"
-            aria-selected={mode === 'table'}
-            className={mode === 'table' ? 'on' : ''}
+            aria-selected={shown === 'table'}
+            className={shown === 'table' ? 'on' : ''}
             onClick={() => setMode('table')}
             data-testid="mode-table"
           >
@@ -251,7 +273,16 @@ export function CanvasPane() {
         </p>
       ) : !ready ? (
         <p className="muted cp-none">Reading the facts…</p>
-      ) : mode === 'graph' ? (
+      ) : shown === 'formula' && formula ? (
+        <FormulaView
+          key={b.name}
+          block={b}
+          problem={problem}
+          facts={ground.facts}
+          editable={editable}
+          spec={formula}
+        />
+      ) : shown === 'graph' ? (
         <GraphCanvas
           key={b.name}
           block={b}

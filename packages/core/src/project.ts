@@ -6,14 +6,46 @@ import { SourceFile } from './source';
 /** Reads a file by resolved path or https URL. Injected: disk in the CLI, fetch in the app. */
 export type Loader = (path: string) => Promise<string>;
 
+/** The prefix of includes from the bundled standard library (M15): `include "std:sat3".` */
+export const STD_PREFIX = 'std:';
+
+/** True for an include target or resolved path of the standard library. */
+export function isStdInclude(target: string): boolean {
+  return target.startsWith(STD_PREFIX);
+}
+
 /**
- * Resolves an include target against the file that includes it. Only https
- * URLs and relative paths are allowed.
+ * The file of a standard-library include, relative to the repository's
+ * `library/` folder: `std:sat3` is `std/sat3.gdg`. Throws on a malformed name.
+ */
+export function stdLibraryFile(target: string): string {
+  const name = target.slice(STD_PREFIX.length);
+  if (!/^[a-z][a-z0-9_]*$/.test(name))
+    throw new Error(
+      `\`${target}\` is not a library name: write \`std:\` and a name such as \`std:sat3\``,
+    );
+  return `std/${name}.gdg`;
+}
+
+/**
+ * Resolves an include target against the file that includes it. Allowed are
+ * https URLs, relative paths, and (M15) `std:<name>` for the bundled
+ * standard library, which resolves to itself.
  */
 export function resolveInclude(from: string, target: string): string {
+  if (isStdInclude(target)) {
+    stdLibraryFile(target);
+    return target;
+  }
+  if (isStdInclude(from))
+    throw new Error(
+      `a library file includes other library files by \`std:<name>\`, not \`${target}\``,
+    );
   if (/^https:\/\//i.test(target)) return target;
   if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(target)) {
-    throw new Error(`only https URLs and relative paths can be included, not \`${target}\``);
+    throw new Error(
+      `only https URLs, relative paths and \`std:<name>\` can be included, not \`${target}\``,
+    );
   }
   if (target.startsWith('/')) {
     throw new Error(

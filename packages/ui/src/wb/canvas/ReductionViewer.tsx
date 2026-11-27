@@ -4,13 +4,14 @@
 // each can be explored (spec §4) as an instance of its problem.
 // A reduction's tab picks a source `instance` block; a test's tab opens rows
 // of its results table here.
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   collapseGroups,
   exploreFacts,
   getBlock,
   isQuantified,
   overlayAtoms,
+  viewOf,
   type FactBlock,
   type Problem,
   type Provenance,
@@ -18,6 +19,7 @@ import {
 } from '@gadgetlab/core';
 import { engineFor, openHelp, useWb } from '../store';
 import { GraphCanvas } from './Canvas';
+import { FormulaView } from './FormulaView';
 import { select, type ExploreRunner } from './state';
 import {
   closeViewer,
@@ -78,6 +80,9 @@ export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
     return m;
   }, [target, collapsed]);
   const shownSource = r?.source.problem;
+  // a source with a formula view (M15) is drawn as a formula, unless the user asks for the graph
+  const [sourceGraph, setSourceGraph] = useState(false);
+  const sourceFormula = shownSource ? viewOf(shownSource).formula : undefined;
   const sourceBlock = useMemo(
     () => (shownSource ? pseudoBlock(`${tab} (source)`, shownSource) : undefined),
     [shownSource, tab],
@@ -225,17 +230,42 @@ export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
                   · {answerText(r.source.answer)}
                 </span>
               )}
+              {sourceFormula && (
+                <>
+                  {' '}
+                  <button
+                    className="link"
+                    onClick={() => setSourceGraph(!sourceGraph)}
+                    data-testid="viewer-source-mode"
+                  >
+                    {sourceGraph ? 'as a formula' : 'as a graph'}
+                  </button>
+                </>
+              )}
             </p>
-            <GraphCanvas
-              key={`${tab}:source:${shown.title}`}
-              block={sourceBlock}
-              problem={r.source.problem}
-              facts={r.source.facts}
-              editable={false}
-              viewKey={`${tab}:source:${shown.facts.join(' ')}`}
-              overlay={paint.source}
-              {...(exploreSource ? { explore: exploreSource } : {})}
-            />
+            {sourceFormula && !sourceGraph ? (
+              <FormulaView
+                key={`${tab}:source:${shown.title}`}
+                block={undefined}
+                problem={r.source.problem}
+                facts={r.source.facts}
+                editable={false}
+                spec={sourceFormula}
+                witness={paint.source.length ? paint.source : undefined}
+                readOnlyTitle="The source formula, read-only"
+              />
+            ) : (
+              <GraphCanvas
+                key={`${tab}:source:${shown.title}`}
+                block={sourceBlock}
+                problem={r.source.problem}
+                facts={r.source.facts}
+                editable={false}
+                viewKey={`${tab}:source:${shown.facts.join(' ')}`}
+                overlay={paint.source}
+                {...(exploreSource ? { explore: exploreSource } : {})}
+              />
+            )}
           </div>
           {target && targetBlock && drawn && (
             <div className="rv-side" data-testid="viewer-target">

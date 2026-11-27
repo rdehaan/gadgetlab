@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "qcnf2_copy": "verified",
+    "qcnf2_unit": "verified",
+    "qcnf2_exists_only": "verified",
+    "qcnf2_no_clauses": "verified",
+    "qcnf2_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "qcnf2_reference": {
+      "instances": 64,
+      "decided": 64,
+      "source": {
+        "yes": 2,
+        "no": 62
+      },
+      "target": {
+        "yes": 2,
+        "no": 62
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "statuses": {
+    "vc_triangle": "verified",
+    "vc_triangle_one": "verified",
+    "vc_star": "verified",
+    "vc_no_edges": "verified",
+    "vc_reference": "tested",
+    "vc_edge": "ok",
+    "vc_edge_cover": "verified",
+    "vc_tri": "ok",
+    "vc_tri_two": "verified",
+    "vc_clause": "verified",
+    "vc_clause_two": "verified"
+  },
+  "relations": {
+    "vc_edge": [
+      "state(a,in) state(b,in) summary(cost,0)",
+      "state(a,in) state(b,out) summary(cost,0)",
+      "state(a,out) state(b,in) summary(cost,0)"
+    ],
+    "vc_tri": [
+      "state(k(1),in) state(k(2),in) state(k(3),in) summary(cost,0)",
+      "state(k(1),in) state(k(2),in) state(k(3),out) summary(cost,0)",
+      "state(k(1),in) state(k(2),out) state(k(3),in) summary(cost,0)",
+      "state(k(1),out) state(k(2),in) state(k(3),in) summary(cost,0)"
+    ],
+    "vc_clause": [
+      "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,2)",
+      "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,3)",
+      "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,2)",
+      "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,3)",
+      "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,2)",
+      "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,3)",
+      "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,2)",
+      "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,3)",
+      "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,2)",
+      "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,3)",
+      "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,2)",
+      "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,3)",
+      "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,2)",
+      "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,3)",
+      "state(in(1),out) state(in(2),out) state(in(3),out) summary(cost,3)"
+    ]
+  },
+  "sides": {
+    "vc_clause": {
+      "abstract": [
+        "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,2)",
+        "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,3)",
+        "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,2)",
+        "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,3)",
+        "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,2)",
+        "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,3)",
+        "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,2)",
+        "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,3)",
+        "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,2)",
+        "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,3)",
+        "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,2)",
+        "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,3)",
+        "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,2)",
+        "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,3)",
+        "state(in(1),out) state(in(2),out) state(in(3),out) summary(cost,3)"
+      ],
+      "concrete": [
+        "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,2)",
+        "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,3)",
+        "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,2)",
+        "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,3)",
+        "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,2)",
+        "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,3)",
+        "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,2)",
+        "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,3)",
+        "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,2)",
+        "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,3)",
+        "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,2)",
+        "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,3)",
+        "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,2)",
+        "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,3)",
+        "state(in(1),out) state(in(2),out) state(in(3),out) summary(cost,3)"
+      ]
+    }
+  },
+  "tests": {
+    "vc_reference": {
+      "instances": 24,
+      "decided": 24,
+      "source": {
+        "yes": 16,
+        "no": 8
+      },
+      "target": {
+        "yes": 16,
+        "no": 8
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

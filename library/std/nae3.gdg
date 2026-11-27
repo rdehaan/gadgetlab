@@ -1,0 +1,72 @@
+gadgetlab 1
+
+% std:nae3 — NAE-3-SAT: is there an assignment under which every clause has a
+% true and a false literal? lit(C, I, X, S) as in std:sat3.
+
+problem nae3 {
+  sorts    { sign = {pos, neg}. }
+  instance { var(elem). clause(elem). lit(elem, int, elem, sign). }
+  witness  { true(elem). }
+  encoding {
+    { true(X) } :- var(X).
+    on(C)  :- lit(C,_,X,pos), true(X).
+    on(C)  :- lit(C,_,X,neg), var(X), not true(X).
+    off(C) :- lit(C,_,X,pos), var(X), not true(X).
+    off(C) :- lit(C,_,X,neg), true(X).
+    :- clause(C), not on(C).
+    :- clause(C), not off(C).
+  }
+  reference {                          % the value of each literal, then "not all equal"
+    true(X)  :- var(X), not false(X).
+    false(X) :- var(X), not true(X).
+    value(C,I,1) :- lit(C,I,X,pos), true(X).
+    value(C,I,1) :- lit(C,I,X,neg), false(X).
+    value(C,I,0) :- lit(C,I,X,pos), false(X).
+    value(C,I,0) :- lit(C,I,X,neg), true(X).
+    has(C,V) :- value(C,_,V).
+    :- clause(C), not has(C,0).
+    :- clause(C), not has(C,1).
+  }
+  view {
+    formula clause(C) lit(C,I,X,S) var(X) pos neg.
+  }
+}
+
+instance nae3_empty : nae3 {
+  facts { }
+  expect count 1.
+}
+
+instance nae3_all_equal : nae3 {
+  facts { var(x). clause(c). lit(c,1,x,pos). lit(c,2,x,pos). lit(c,3,x,pos). }
+  expect no.
+}
+
+instance nae3_pair : nae3 {
+  facts { var(x;y). clause(c). lit(c,1,x,pos). lit(c,2,y,pos). }
+  expect count 2.
+}
+
+instance nae3_mixed : nae3 {
+  facts {
+    var(x;y;z). clause(c1;c2).
+    lit(c1,1,x,pos). lit(c1,2,y,pos). lit(c1,3,z,pos).
+    lit(c2,1,x,neg). lit(c2,2,y,neg). lit(c2,3,z,pos).
+  }
+  expect yes.
+}
+
+% a unit clause is never "not all equal"
+instance nae3_unit : nae3 {
+  facts { var(x). clause(c). lit(c,1,x,pos). }
+  expect no.
+}
+
+test nae3_reference on nae3 {
+  instances {                          % one clause of two literals over two variables: 16 instances
+    var(x(1..2)). clause(c).
+    1 { lit(c,I,X,S) : var(X), sign(S) } 1 :- I = 1..2.
+  }
+  limit 0.
+  expect parsimonious.
+}

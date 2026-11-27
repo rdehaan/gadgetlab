@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "gridtiling_one_cell": "verified",
+    "gridtiling_row": "verified",
+    "gridtiling_column_clash": "verified",
+    "gridtiling_square": "verified",
+    "gridtiling_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "gridtiling_reference": {
+      "instances": 150,
+      "decided": 150,
+      "source": {
+        "yes": 93,
+        "no": 57
+      },
+      "target": {
+        "yes": 93,
+        "no": 57
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": false,
+      "subject": "problem"
+    }
+  }
+}

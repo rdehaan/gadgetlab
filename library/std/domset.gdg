@@ -1,0 +1,91 @@
+gadgetlab 1
+
+% std:domset — dominating set: is there a set of at most k nodes such that
+% every node is in it or adjacent to it? The bound is the instance fact k(K).
+
+problem domset {
+  instance { node(elem). edge(elem, elem). k(int). }
+  witness  { in(elem). }
+  encoding {
+    { in(X) } :- node(X).
+    dominated(X) :- in(X).
+    dominated(X) :- edge(X,Y), in(Y).
+    dominated(X) :- edge(Y,X), in(Y).
+    :- node(X), not dominated(X).
+    :- k(K), #count { X : in(X) } > K.
+  }
+  % a gadget has no bound of its own, and its ports may be dominated from outside
+  fragment {
+    { in(X) } :- node(X).
+    dominated(X) :- in(X).
+    dominated(X) :- edge(X,Y), in(Y).
+    dominated(X) :- edge(Y,X), in(Y).
+    :- node(X), not port(X), not dominated(X).
+  }
+  reference {                          % brute force over all node sets, in Lua
+    #script (lua)
+    function exists()
+      local nodes, index = {}, {}
+      for i, n in ipairs(instance.node) do nodes[i] = n[1]; index[n[1]] = i end
+      local k = 0
+      for _, f in ipairs(instance.k) do k = f[1] end
+      for mask = 0, (1 << #nodes) - 1 do
+        local size, dom = 0, {}
+        for i = 1, #nodes do
+          if (mask >> (i - 1)) & 1 == 1 then size = size + 1; dom[i] = true end
+        end
+        for _, e in ipairs(instance.edge) do
+          local a, b = index[e[1]], index[e[2]]
+          if (mask >> (a - 1)) & 1 == 1 then dom[b] = true end
+          if (mask >> (b - 1)) & 1 == 1 then dom[a] = true end
+        end
+        local ok = size <= k
+        for i = 1, #nodes do if not dom[i] then ok = false end end
+        if ok then return 1 end
+      end
+      return 0
+    end
+    #end.
+    :- @exists() = 0.
+  }
+  observe {
+    state(P,in)        :- port(P), in(P).
+    state(P,dominated) :- port(P), not in(P), dominated(P).
+    state(P,open)      :- port(P), not dominated(P).
+    summary(cost,K) :- K = #count { X : in(X), not port(X) }.
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+    paint  in(X)     ring.
+  }
+}
+
+instance domset_star : domset {
+  facts { node(h;a;b;c). edge(h,a). edge(h,b). edge(h,c). k(1). }
+  expect count 1.
+}
+
+instance domset_path : domset {
+  facts { node(a;b;c;d). edge(a,b). edge(b,c). edge(c,d). k(1). }
+  expect no.
+}
+
+instance domset_path_two : domset {
+  facts { node(a;b;c;d). edge(a,b). edge(b,c). edge(c,d). k(2). }
+  expect count 4.
+}
+
+instance domset_isolated : domset {
+  facts { node(a;b). k(1). }
+  expect no.
+}
+
+test domset_reference on domset {
+  instances {                          % every graph on three nodes, with k from 0 to 2: 24 instances
+    node(n(1..3)).
+    { edge(n(X),n(Y)) } :- X = 1..3, Y = 1..3, X < Y.
+    1 { k(0..2) } 1.
+  }
+  limit 0.
+}

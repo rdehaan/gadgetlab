@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "clique_triangle": "verified",
+    "clique_path": "verified",
+    "clique_edges": "verified",
+    "clique_k4": "verified",
+    "clique_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "clique_reference": {
+      "instances": 64,
+      "decided": 64,
+      "source": {
+        "yes": 23,
+        "no": 41
+      },
+      "target": {
+        "yes": 23,
+        "no": 41
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

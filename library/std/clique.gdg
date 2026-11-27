@@ -1,0 +1,73 @@
+gadgetlab 1
+
+% std:clique — clique: are there k pairwise adjacent nodes? The size is the
+% instance fact k(K), and a solution is a clique of exactly that size.
+
+problem clique {
+  instance { node(elem). edge(elem, elem). k(int). }
+  witness  { in(elem). }
+  encoding {
+    K { in(X) : node(X) } K :- k(K).
+    adj(X,Y) :- edge(X,Y).
+    adj(X,Y) :- edge(Y,X).
+    :- in(X), in(Y), X != Y, not adj(X,Y).
+  }
+  reference {                          % brute force over all node sets, in Lua
+    #script (lua)
+    function exists()
+      local nodes, adj = {}, {}
+      for _, n in ipairs(instance.node) do nodes[#nodes + 1] = n[1] end
+      for _, e in ipairs(instance.edge) do
+        adj[e[1] .. "|" .. e[2]] = true; adj[e[2] .. "|" .. e[1]] = true
+      end
+      local k = 0
+      for _, f in ipairs(instance.k) do k = f[1] end
+      for mask = 0, (1 << #nodes) - 1 do
+        local chosen = {}
+        for i = 1, #nodes do if (mask >> (i - 1)) & 1 == 1 then chosen[#chosen + 1] = nodes[i] end end
+        local ok = #chosen == k
+        for i = 1, #chosen do for j = i + 1, #chosen do
+          if not adj[chosen[i] .. "|" .. chosen[j]] then ok = false end
+        end end
+        if ok then return 1 end
+      end
+      return 0
+    end
+    #end.
+    :- @exists() = 0.
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+    paint  in(X)     ring.
+  }
+}
+
+instance clique_triangle : clique {
+  facts { node(a;b;c). edge(a,b). edge(b,c). edge(a,c). k(3). }
+  expect count 1.
+}
+
+instance clique_path : clique {
+  facts { node(a;b;c). edge(a,b). edge(b,c). k(3). }
+  expect no.
+}
+
+instance clique_edges : clique {
+  facts { node(a;b;c). edge(a,b). edge(b,c). k(2). }
+  expect count 2.
+}
+
+instance clique_k4 : clique {
+  facts { node(a;b;c;d). edge(a,b). edge(a,c). edge(a,d). edge(b,c). edge(b,d). edge(c,d). k(3). }
+  expect count 4.
+}
+
+test clique_reference on clique {
+  instances {                          % every graph on four nodes, with k = 3: 64 instances
+    node(n(1..4)).
+    { edge(n(X),n(Y)) } :- X = 1..4, Y = 1..4, X < Y.
+    k(3).
+  }
+  limit 0.
+}

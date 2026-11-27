@@ -96,6 +96,14 @@ canvas cannot draw, such as facts without elements. It is fully usable from the 
 moves between cells, Enter commits a cell or adds the new row, and the up and down arrows move
 between rows.
 
+## The formula view
+
+For a problem whose view has a `formula` line, such as the SAT problems of the standard library,
+**Formula** is the first tab: clauses as rows of literal chips, variables grouped by predicate.
+Solve colours the literals by the solution. Clicking a literal flips its sign, and buttons add or
+remove literals, clauses and variables, each as one undoable text edit. See
+[The standard library](library.md#the-formula-view).
+
 ## Witnesses
 
 - **A relation row:** click ◉ in front of a row of the relation table. One witness of that

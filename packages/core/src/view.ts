@@ -11,6 +11,8 @@
 //            | 'paint'  atom ('fill' VAR ['palette' '{' {value ':' COLOUR '.'} '}'] | 'ring' | 'bold') '.'
 //   atom   ::= name '(' VAR {',' VAR} ')'
 //   label  ::= '(' VAR {',' VAR} ')' | (STRING | VAR)+
+//   formula line (M15): 'formula' atom atom atom {atom} value value '.'
+//            the clause, the literal, the variable predicates, the two signs
 import {
   diagAt,
   type PredDecl,
@@ -19,6 +21,7 @@ import {
   type SubBlock,
 } from './model';
 import { showTerm } from './term';
+import { formulaSpecOf, type FormulaSpec } from './formulaView';
 
 export const SHAPES = ['circle', 'square', 'diamond', 'triangle', 'hexagon'] as const;
 export type Shape = (typeof SHAPES)[number];
@@ -129,6 +132,8 @@ export type ViewRule = VertexRule | LinkRule | AttrRule | HyperRule | PaintRule 
 export interface ViewSpec {
   /** One rule per predicate of the instance and witness signatures, by `name/arity`. */
   rules: Map<string, ViewRule>;
+  /** The formula view (M15), when a `formula` line declares one. */
+  formula?: FormulaSpec;
   diagnostics: ProjectDiagnostic[];
 }
 
@@ -524,6 +529,7 @@ export function parseView(problem: Problem): ViewSpec {
       decls.set(sigKey(d.name, d.args.length), { decl: d, witness: true });
   const rules = new Map<string, ViewRule>();
   const diagnostics: ProjectDiagnostic[] = [];
+  let formula: FormulaSpec | undefined;
   const sub: SubBlock | undefined = problem.subs.find((s) => s.name === 'view');
   if (sub) {
     const warn = (start: number, end: number, message: string) =>
@@ -549,6 +555,14 @@ export function parseView(problem: Problem): ViewSpec {
         continue;
       }
       const lp = new LineParser(toks, s, e);
+      if (lp.isWord('formula')) {
+        const r = parseFormulaLine(problem, toks);
+        if (typeof r === 'string') warn(s, e, `view: ${r}`);
+        else if (formula)
+          warn(s, e, 'view: only one `formula` line is allowed; this one is ignored');
+        else formula = r;
+        continue;
+      }
       try {
         const rule = parseLine(problem, decls, lp);
         const key = sigKey(rule.pred, rule.arity);
@@ -562,7 +576,38 @@ export function parseView(problem: Problem): ViewSpec {
   }
   for (const [key, { decl, witness }] of decls)
     if (!rules.has(key)) rules.set(key, defaultRule(problem, decl, witness));
-  return { rules, diagnostics };
+  return { rules, diagnostics, ...(formula ? { formula } : {}) };
+}
+
+/** `formula clause(C) lit(C,I,X,S) var(X) pos neg.`: atoms, then the two sign values. */
+function parseFormulaLine(problem: Problem, toks: Tok[]): FormulaSpec | string {
+  const atoms: { name: string; vars: string[] }[] = [];
+  const values: string[] = [];
+  let k = 1;
+  while (k < toks.length) {
+    const t = toks[k]!;
+    if (t.k !== 'id') return `unexpected \`${t.v}\` in the formula line`;
+    const open = toks[k + 1];
+    if (open?.k === 'p' && open.v === '(') {
+      if (values.length) return 'the sign values come after every atom';
+      const vars: string[] = [];
+      k += 2;
+      for (;;) {
+        const v = toks[k];
+        if (v?.k !== 'var') return 'expected a variable in an atom of the formula line';
+        vars.push(v.v);
+        const sep = toks[k + 1];
+        k += 2;
+        if (sep?.k === 'p' && sep.v === ')') break;
+        if (!(sep?.k === 'p' && sep.v === ',')) return 'expected `,` or `)` in an atom';
+      }
+      atoms.push({ name: t.v, vars });
+    } else {
+      values.push(t.v);
+      k++;
+    }
+  }
+  return formulaSpecOf(problem, atoms, values);
 }
 
 /** The text of a label for the arguments of a ground atom. */

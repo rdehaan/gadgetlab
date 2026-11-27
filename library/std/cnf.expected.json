@@ -1,0 +1,33 @@
+{
+  "statuses": {
+    "cnf_empty_clause": "verified",
+    "cnf_no_clauses": "verified",
+    "cnf_wide": "verified",
+    "cnf_contradiction": "verified",
+    "cnf_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "cnf_reference": {
+      "instances": 121,
+      "decided": 121,
+      "source": {
+        "yes": 96,
+        "no": 25
+      },
+      "target": {
+        "yes": 96,
+        "no": 25
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

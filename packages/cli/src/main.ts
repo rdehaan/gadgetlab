@@ -28,6 +28,8 @@ import {
   type ObjectReport,
   type Project,
   type ProjectDiagnostic,
+  isStdInclude,
+  stdLibraryFile,
   scaffoldError,
   scaffoldProblem,
   scaffoldRoles,
@@ -45,8 +47,12 @@ const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--
        gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
        gadgetlab --version`;
 
-/** Reads local files from disk and https URLs over the network. */
+/** The bundled standard library (M15): `library/` of the repository. */
+const LIBRARY_DIR = new URL('../../../library/', import.meta.url);
+
+/** Reads local files from disk, https URLs over the network, and `std:` from the library. */
 async function load(path: string): Promise<string> {
+  if (isStdInclude(path)) return readFile(new URL(stdLibraryFile(path), LIBRARY_DIR), 'utf8');
   if (/^https:\/\//i.test(path)) {
     const r = await fetch(path);
     if (!r.ok) throw new Error(`HTTP ${r.status} ${r.statusText}`);

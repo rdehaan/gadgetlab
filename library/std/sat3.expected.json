@@ -1,0 +1,34 @@
+{
+  "statuses": {
+    "sat3_empty": "verified",
+    "sat3_unsat_tiny": "verified",
+    "sat3_two_models": "verified",
+    "sat3_all_clauses": "verified",
+    "sat3_chain": "verified",
+    "sat3_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "sat3_reference": {
+      "instances": 16,
+      "decided": 16,
+      "source": {
+        "yes": 12,
+        "no": 4
+      },
+      "target": {
+        "yes": 12,
+        "no": 4
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

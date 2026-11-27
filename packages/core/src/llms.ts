@@ -12,6 +12,7 @@ export const GUIDE_ORDER: readonly string[] = [
   'workbench',
   'canvas',
   'trust',
+  'library',
   'properties',
   'compose',
   'reductions',

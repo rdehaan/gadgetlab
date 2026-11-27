@@ -1,0 +1,71 @@
+gadgetlab 1
+
+% std:oneinthree3 — 1-in-3-SAT: is there an assignment under which every clause
+% has exactly one true literal? lit(C, I, X, S) as in std:sat3.
+
+problem oneinthree3 {
+  sorts    { sign = {pos, neg}. }
+  instance { var(elem). clause(elem). lit(elem, int, elem, sign). }
+  witness  { true(elem). }
+  encoding {
+    { true(X) } :- var(X).
+    :- clause(C), #count { I : lit(C,I,X,pos), true(X) ; I : lit(C,I,X,neg), var(X), not true(X) } != 1.
+  }
+  reference {                          % brute force over all assignments, in Lua
+    #script (lua)
+    function satisfiable()
+      local vars = {}
+      for _, v in ipairs(instance.var) do vars[#vars + 1] = v[1] end
+      for mask = 0, (1 << #vars) - 1 do
+        local val, count, all = {}, {}, true
+        for i, x in ipairs(vars) do val[x] = (mask >> (i - 1)) & 1 == 1 end
+        for _, c in ipairs(instance.clause) do count[c[1]] = 0 end
+        for _, l in ipairs(instance.lit) do
+          if (l[4] == "pos") == val[l[3]] then count[l[1]] = count[l[1]] + 1 end
+        end
+        for _, c in ipairs(instance.clause) do if count[c[1]] ~= 1 then all = false end end
+        if all then return 1 end
+      end
+      return 0
+    end
+    #end.
+    :- @satisfiable() = 0.
+  }
+  view {
+    formula clause(C) lit(C,I,X,S) var(X) pos neg.
+  }
+}
+
+instance oneinthree3_empty : oneinthree3 {
+  facts { }
+  expect count 1.
+}
+
+instance oneinthree3_three : oneinthree3 {
+  facts { var(x;y;z). clause(c). lit(c,1,x,pos). lit(c,2,y,pos). lit(c,3,z,pos). }
+  expect count 3.
+}
+
+% x, y, z and x, y, not z: exactly one of each forces z and not z
+instance oneinthree3_clash : oneinthree3 {
+  facts {
+    var(x;y;z). clause(c1;c2;c3).
+    lit(c1,1,x,pos). lit(c1,2,y,pos). lit(c1,3,z,pos).
+    lit(c2,1,x,pos). lit(c2,2,y,pos). lit(c2,3,z,neg).
+    lit(c3,1,x,pos). lit(c3,2,y,pos).
+  }
+  expect no.
+}
+
+instance oneinthree3_twice : oneinthree3 {
+  facts { var(x). clause(c). lit(c,1,x,pos). lit(c,2,x,pos). }
+  expect no.
+}
+
+test oneinthree3_reference on oneinthree3 {
+  instances {                          % one clause of two literals over two variables
+    var(x(1..2)). clause(c).
+    1 { lit(c,I,X,S) : var(X), sign(S) } 1 :- I = 1..2.
+  }
+  limit 0.
+}

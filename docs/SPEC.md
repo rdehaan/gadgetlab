@@ -116,7 +116,7 @@ A project is one UTF-8 text file (extension `.gdg`) made of top-level blocks who
 
 ```
 gadgetlab 1                          % format version, first line
-include "<https url or relative path>".
+include "<https url, relative path or std:<name>>".
 
 problem  <name> { sorts{}? instance{} witness{}
                   ( encoding{} | (exists{} | forall{})+ check{} )
@@ -195,6 +195,8 @@ view {
 }
 ```
 
+A line `formula clause(C) lit(C,I,X,S) var(X) pos neg.` (added in M15) declares the formula renderer: the clause predicate, the literal predicate (whose arguments include the clause and the variable, both `elem`, a sign of a declared sort, and optionally an `int` position), one or more variable predicates (one group each, such as quantifier blocks), and the two sign values. The canvas and the reduction viewer then draw the instance as clauses of literal chips coloured by the witness, and its edits are ordinary fact edits.
+
 Default rules when no line applies:
 
 - A unary `elem` predicate is a vertex kind.
@@ -258,6 +260,7 @@ table {
 - An `https` URL works everywhere. A relative path resolves against the including file: on disk in the CLI, and in the app against the URL or the opened folder the project came from. If neither exists, the app reports that the include cannot be resolved.
 - Includes may nest. Each file is loaded once, so cycles are harmless.
 - Fingerprints cover included text, so no lock file is needed. The app caches included files for offline use and shows their fetch time with a refresh button.
+- `include "std:<name>".` (added in M15) loads a file of the bundled standard library, `library/std/<name>.gdg` in the repository. It works offline in the CLI and the app and is versioned with the app. A library file includes other library files only by `std:`. Library blocks are named after their problem (`col3`, `col3_palette`), so that several can be included together.
 
 ### Lua scripting
 
@@ -1045,6 +1048,7 @@ A project is always one human-readable text file, so it can live in a git reposi
 - **Link with embedded project.** The project text is deflate-compressed with the browser's CompressionStream, base64url-encoded, and placed in the URL fragment as `#p=<data>`. The app warns above 8,000 characters and refuses above 100,000. This suits small and medium projects and needs no server.
 - **Link to a hosted file.** The query parameter `?src=<url>` names a file to load, for example a raw file in a public GitHub repository. The app fetches it client-side.
 - **Library.** A project can include a read-only library file by URL. This is how a group shares problem definitions and standard gadgets. Includes are resolved once and cached; the lock state is shown in the UI.
+- **Standard library** (added in M15). The app and the CLI bundle a library of classic problems, included as `std:<name>`: each with an encoding, observe rules, a view, at least four known answers, a reference and a test on the problem, and, for the usual targets, standard gadgets with properties. Each library file is a golden test. The app's library browser lists them by area with a search and adds the `include` line.
 
 ### Running locally and hosting
 
@@ -1265,6 +1269,6 @@ These are deliberately left out of v1 and are listed in no particular order. The
 - A counterexample-guided refinement loop for two-level quantified solving.
 - Abstract test mode and witness maps for quantified problems.
 - Sharing gadgets between problems with compatible signatures, so that a gadget library need not be repeated per problem.
-- Further renderers, such as a Gantt chart for schedules and a formula view for CNF.
+- Further renderers, such as a Gantt chart for schedules. (Milestone 15 added the formula view for CNF.)
 - Explanations for unrealisable interface states, from unsatisfiable cores.
 - Export of proof obligations and a human-readable write-up of a verified design.

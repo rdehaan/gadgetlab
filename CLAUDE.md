@@ -15,7 +15,9 @@ whole before starting a milestone.
   reductions beyond Karp (`expect parsimonious, levin, pls`, `witnesses all`, `depends`,
   `count(…)`), five examples and `help/guide/reduction-kinds.md`. M14 to M16 follow
   `docs/PLAN-M14-M16.md`: M14 added known answers (`expect yes|no|count N` in instances), a
-  problem's `reference`, tests on a problem with sanity checks, and the problem wizard.
+  problem's `reference`, tests on a problem with sanity checks, and the problem wizard. M15
+  added the standard library (`library/std/*.gdg`, included as `std:<name>`, each a golden test
+  with its `.expected.json`), the library browser and the formula view.
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -47,7 +49,7 @@ pnpm cli check examples/<name>.gdg          # add --no-tests to leave the tests 
 pnpm cli decide <file>.gdg                  # is each instance block a yes-instance?
 pnpm cli new problem <name> --shape graph --witness subset   # the problem wizard
 pnpm gen-help        # rewrite the generated sections of help/*.md from core
-pnpm gen-golden <name>    # write examples/<name>.expected.json (new examples only)
+pnpm gen-golden <name>    # write examples/<name>.expected.json (new examples only; std:<name> for the library)
 pnpm release-archive      # build + release/gadgetlab-<version>.zip
 pnpm --filter @gadgetlab/engine bench   # solver overhead in Node
 ```
@@ -83,6 +85,11 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   `decideInstance` (`witness.ts`), the test pipeline and `qsat` in `property.ts` all go through
   it. Gadgets over a quantified problem use the flattened reading (`fragmentSubs`).
 - `examples/lib/` holds library files that examples include; they are not examples themselves.
+- `library/std/` is the standard library (M15). Core resolves `std:<name>` (`project.ts`); each
+  host loads the text: the CLI from disk, the app from the bundle (`examples.ts`), tests through
+  `diskLoader` in `test/helpers.ts`. `library.ts` gives the browser's data; `formulaView.ts` the
+  formula view's scene and edits (the `formula` view line is parsed in `view.ts`). Golden files:
+  `pnpm gen-golden std:<name>`; `test/library.test.ts` checks them.
 - `examples/gallery.json` is the gallery, with a guided tour for some examples (`tour` may be
   left out: the start screen then offers only Open). Core's `gallery.ts`
   validates it and decides when a tour step is done; `gallery.test.ts` replays every tour.

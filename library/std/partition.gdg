@@ -1,0 +1,65 @@
+gadgetlab 1
+
+% std:partition — partition: can the items be split into two parts of equal
+% total weight?
+
+problem partition {
+  instance { item(elem). weight(elem, int). }
+  witness  { left(elem). }
+  encoding {
+    { left(X) } :- item(X).
+    :- #sum { W,X : left(X), weight(X,W) ; -W,X : item(X), not left(X), weight(X,W) } != 0.
+  }
+  reference {                          % every split, in Lua
+    #script (lua)
+    function exists()
+      local items, w = {}, {}
+      for _, i in ipairs(instance.item) do items[#items + 1] = i[1] end
+      for _, x in ipairs(instance.weight) do w[x[1]] = x[2] end
+      for mask = 0, (1 << #items) - 1 do
+        local diff = 0
+        for i = 1, #items do
+          local v = w[items[i]] or 0
+          if (mask >> (i - 1)) & 1 == 1 then diff = diff + v else diff = diff - v end
+        end
+        if diff == 0 then return 1 end
+      end
+      return 0
+    end
+    #end.
+    :- @exists() = 0.
+  }
+  view {
+    vertex item(X)     shape circle.
+    attr   weight(X,W) label W.
+    paint  left(X)     ring.
+  }
+}
+
+instance partition_yes : partition {
+  facts { item(a;b;c). weight(a,1). weight(b,2). weight(c,3). }
+  expect count 2.
+}
+
+instance partition_odd : partition {
+  facts { item(a;b). weight(a,1). weight(b,2). }
+  expect no.
+}
+
+instance partition_empty : partition {
+  facts { }
+  expect count 1.
+}
+
+instance partition_even_no : partition {
+  facts { item(a;b;c). weight(a,1). weight(b,1). weight(c,4). }
+  expect no.
+}
+
+test partition_reference on partition {
+  instances {                          % three or four items of weight 1 to 3
+    item(i(1..3)). { item(i(4)) }.
+    1 { weight(I,W) : W = 1..3 } 1 :- item(I).
+  }
+  limit 0.
+}

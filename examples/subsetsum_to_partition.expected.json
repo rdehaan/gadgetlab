@@ -1,0 +1,91 @@
+{
+  "statuses": {
+    "subsetsum_to_partition": "ok",
+    "subsetsum_to_partition_all": "tested",
+    "subsetsum_yes": "verified",
+    "subsetsum_no": "verified",
+    "subsetsum_zero": "verified",
+    "subsetsum_twice": "verified",
+    "subsetsum_reference": "tested",
+    "partition_yes": "verified",
+    "partition_odd": "verified",
+    "partition_empty": "verified",
+    "partition_even_no": "verified",
+    "partition_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "subsetsum_to_partition_all": {
+      "instances": 243,
+      "decided": 243,
+      "source": {
+        "yes": 158,
+        "no": 85
+      },
+      "target": {
+        "yes": 158,
+        "no": 85
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 215,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 430,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": true
+    },
+    "subsetsum_reference": {
+      "instances": 120,
+      "decided": 120,
+      "source": {
+        "yes": 91,
+        "no": 29
+      },
+      "target": {
+        "yes": 91,
+        "no": 29
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": false,
+      "subject": "problem"
+    },
+    "partition_reference": {
+      "instances": 108,
+      "decided": 108,
+      "source": {
+        "yes": 46,
+        "no": 62
+      },
+      "target": {
+        "yes": 46,
+        "no": 62
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

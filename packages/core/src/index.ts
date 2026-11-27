@@ -49,3 +49,5 @@ export * from './llms';
 export * from './known';
 export * from './problemtest';
 export * from './scaffold';
+export * from './formulaView';
+export * from './library';

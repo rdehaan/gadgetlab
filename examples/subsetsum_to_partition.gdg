@@ -1,0 +1,44 @@
+gadgetlab 1
+
+% Subset sum to partition, from the standard library: with S the total size
+% and T the target, add an item of weight S + T and one of weight 2S - T. The
+% total is 4S, so each side weighs 2S; the two new items cannot share a side,
+% and the originals beside the item of weight 2S - T add up to T. A target
+% above S has no subset, and is mapped to one item of weight 1.
+include "std:subsetsum".
+include "std:partition".
+
+reduction subsetsum_to_partition : subsetsum -> partition {
+  rules {
+    total(S) :- S = #sum { W,X : size(X,W) }.
+    fits     :- total(S), target(T), T <= S.
+    out(item(X))      :- item(X), fits.
+    out(weight(X,W))  :- size(X,W), fits.
+    out(item(big)).   out(item(small)) :- fits.
+    out(weight(big, S + T))    :- total(S), target(T), fits.
+    out(weight(small, 2*S - T)) :- total(S), target(T), fits.
+    out(weight(big, 1)) :- not fits.
+  }
+  % the chosen items go to the side of the item of weight 2S - T
+  forward concrete {
+    wit(left(X))   :- in(X).
+    nowit(left(X)) :- item(X), not in(X).
+    wit(left(small)). nowit(left(big)).
+  }
+  backward concrete {
+    in(X) :- item(X), wit(left(X)), wit(left(small)).
+    in(X) :- item(X), not wit(left(X)), not wit(left(small)).
+  }
+}
+
+% three items of size 1 to 3 with every target from 0 to 8: 243 instances
+test subsetsum_to_partition_all on subsetsum_to_partition {
+  instances {
+    item(i(1..3)).
+    1 { size(I,W) : W = 1..3 } 1 :- item(I).
+    1 { target(0..8) } 1.
+  }
+  limit 0.
+  witnesses all.
+  expect levin.
+}

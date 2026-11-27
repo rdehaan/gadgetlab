@@ -11,9 +11,15 @@ and CI runs `gadgetlab check` over every example.
 | [`partition_to_sched2.gdg`](partition_to_sched2.gdg) | Partition to two-machine scheduling: numeric parameters, `param/3` in the reduction, the fact table as the main editor                        |
 | [`sat3_to_hamcycle.gdg`](sat3_to_hamcycle.gdg)       | 3-SAT to Hamiltonian Cycle: a non-local target, hand-written observe rules over a witness with two `elem` arguments, tests in mode `concrete` |
 | [`qcnf2_to_colext2.gdg`](qcnf2_to_colext2.gdg)       | For-all-exists 3-CNF to 2-colouring extension (spec §7): quantified blocks, the quantified solver, and an included library file               |
+| [`sat3_to_is.gdg`](sat3_to_is.gdg)                   | 3-SAT to Independent Set: conflict edges with `out/1`, the `self` child at the contract level, and a deliberately broken reduction            |
+| [`clique_to_mcclique.gdg`](clique_to_mcclique.gdg)   | Clique to Multicoloured Clique: an fpt-reduction with no gadgets                                                                              |
+| [`qbf_to_acol.gdg`](qbf_to_acol.gdg)                 | QBF to the alternating colouring game: a PSPACE-complete source, game trees evaluated in a plain encoding, an included library file           |
+
+The last three have no guided tour (`tour` may be left out of a gallery entry); they are there to
+play with.
 
 [`gallery.json`](gallery.json) is the gallery of the start screen: a title, a blurb, feature
-tags and a guided tour per example. Core validates it (`packages/core/src/gallery.ts`), and
+tags and, for most examples, a guided tour. Core validates it (`packages/core/src/gallery.ts`), and
 `packages/core/test/gallery.test.ts` replays every tour against the solver: each step's edit is
 applied and its condition must then hold. The build publishes this directory beside the app, so
 an example opens by link: `?src=examples/<name>.gdg`.

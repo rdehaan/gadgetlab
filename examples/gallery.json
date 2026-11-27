@@ -383,5 +383,23 @@
         "text": "Undo the deletion and run the test once more. A failing row can also be saved as an `instance` block, so that it stays as a regression case."
       }
     ]
+  },
+  {
+    "file": "sat3_to_is.gdg",
+    "title": "3-SAT to Independent Set",
+    "blurb": "The textbook reduction: a triangle per clause and conflict edges written with out/1, which the contract level sees in the implicit child self. A second reduction leaves the conflict edges out; its test passes only in the yes direction.",
+    "features": ["out/1 edges", "self child", "accept", "witness maps", "a broken reduction"]
+  },
+  {
+    "file": "clique_to_mcclique.gdg",
+    "title": "Clique to Multicoloured Clique",
+    "blurb": "A parameterised reduction: k coloured copies of the graph, with k kept as the parameter. No gadgets at all: the target is written with out/1 alone.",
+    "features": ["fpt-reduction", "no gadgets", "witness maps", "mode concrete"]
+  },
+  {
+    "file": "qbf_to_acol.gdg",
+    "title": "QBF to the alternating colouring game",
+    "blurb": "A PSPACE-complete source with any quantifier prefix. Both problems evaluate their game tree in a plain encoding, and the gadgets of the worked example build the target.",
+    "features": ["PSPACE", "game-tree encoding", "bitwise arithmetic", "include", "mode concrete"]
   }
 ]

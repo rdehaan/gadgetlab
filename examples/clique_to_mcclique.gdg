@@ -1,0 +1,94 @@
+gadgetlab 1
+
+% Clique to Multicoloured Clique: a parameterised reduction. Take k copies of
+% the graph, give copy i the colour i, and join two copies of adjacent nodes
+% when they have different colours. A k-clique gives a multicoloured one (give
+% its nodes the colours 1..k in any order), and a multicoloured k-clique uses
+% k different nodes of the source, since the copies of one node are never
+% adjacent.
+%
+% It is an fpt-reduction: the new parameter is the old one (k' = k), and the
+% image has k*n nodes and at most k*k*m edges, so it is computed in polynomial
+% time. GadgetLab does not know about parameters; the rules make the claim
+% visible, since k' is copied from k. Multicoloured Clique is the usual
+% starting point for W[1]-hardness proofs.
+%
+% There are no gadgets: the target is written with out/1 alone, so the tests
+% run in mode concrete.
+
+problem clique {
+  instance { node(elem). edge(elem, elem). k(int). }
+  witness  { in(elem). }
+  encoding {
+    K { in(X) : node(X) } K :- k(K).
+    adj(X,Y) :- edge(X,Y).
+    adj(X,Y) :- edge(Y,X).
+    :- in(X), in(Y), X != Y, not adj(X,Y).
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+    paint  in(X)     ring.
+  }
+}
+
+% is there a clique with exactly one node of each colour 1..k?
+problem mcclique {
+  instance { node(elem). edge(elem, elem). colour(elem, int). k(int). }
+  witness  { in(elem). }
+  encoding {
+    1 { in(X) : colour(X,I) } 1 :- k(K), I = 1..K.
+    :- in(X), colour(X,I), k(K), I > K.
+    adj(X,Y) :- edge(X,Y).
+    adj(X,Y) :- edge(Y,X).
+    :- in(X), in(Y), X != Y, not adj(X,Y).
+  }
+  view {
+    vertex node(X)      shape circle.
+    link   edge(X,Y)    undirected.
+    attr   colour(X,I)  label "c" I.
+    paint  in(X)        ring.
+  }
+}
+
+reduction clique_to_mcclique : clique -> mcclique {
+  rules {
+    out(k(K)) :- k(K).                                         % the parameter is kept
+    out(node(v(X,I)))        :- node(X), k(K), I = 1..K.
+    out(colour(v(X,I),I))    :- node(X), k(K), I = 1..K.
+    out(edge(v(X,I),v(Y,J))) :- edge(X,Y), X != Y, k(K), I = 1..K, J = 1..K, I != J.
+  }
+  % a k-clique: colour its nodes 1..k in their term order
+  forward concrete {
+    wit(in(v(X,I))) :- in(X), I = #count { Y : in(Y), Y <= X }.
+  }
+  % a multicoloured clique: forget the colours
+  backward concrete {
+    in(X) :- wit(in(v(X,_))).
+  }
+}
+
+% every graph on four labelled nodes, with k from 2 to 4
+test tiny on clique_to_mcclique {
+  instances {
+    node(1..4).
+    { edge(X,Y) } :- node(X), node(Y), X < Y.
+    1 { k(2..4) } 1.
+  }
+  expect equivalent.
+  mode concrete.
+}
+
+% graphs on six nodes with at least 9 of the 15 edges, and k = 3 or 4; a
+% sample is not uniform
+test small on clique_to_mcclique {
+  instances {
+    node(1..6).
+    { edge(X,Y) } :- node(X), node(Y), X < Y.
+    :- #count { X,Y : edge(X,Y) } < 9.
+    1 { k(3..4) } 1.
+  }
+  sample 200 seed 1.
+  expect equivalent.
+  mode concrete.
+}

@@ -1,0 +1,59 @@
+gadgetlab 1
+
+% The 3-colouring gadgets of the worked example (specification, section 11),
+% declared over the problem acol of the project that includes this file. A
+% gadget belongs to one problem, so the gadgets of sat3_to_col3.gdg are
+% repeated here. Gadgets are checked with acol's fragment encoding, which is
+% plain 3-colouring, so they have the relations they have over col3.
+
+gadget palette : acol {
+  ports { t. f. base. }
+  facts { node(t;f;base). edge(t,f). edge(f,base). edge(t,base). }
+}
+
+gadget varg : acol {
+  ports { pos. neg. t. f. base. }
+  facts {
+    node(pos;neg;t;f;base).
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(pos,neg). edge(pos,base). edge(neg,base).
+  }
+}
+
+property varg_bool on varg {
+  forall A, B in {tt, ff, bb}:
+    sat(state(pos,A), state(neg,B)) <-> ((A = tt & B = ff) | (A = ff & B = tt)).
+}
+
+gadget or2 : acol {
+  ports { a. b. out. t. f. base. }
+  facts {
+    node(a;b;out;x;y;t;f;base).
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(a,x). edge(b,y). edge(x,y). edge(x,out). edge(y,out).
+  }
+}
+
+property or2_iff on or2 {
+  forall A, B in {tt, ff}:
+    sat(state(a,A), state(b,B), state(out,tt)) <-> (A = tt | B = tt).
+}
+
+gadget clause3 : acol composite {
+  ports { in(1). in(2). in(3). t. f. base. }
+  parts {
+    place(or2, o1). place(or2, o2).
+    glue((o1,out), (o2,a)).
+    expose((o1,a), in(1)). expose((o1,b), in(2)). expose((o2,b), in(3)).
+    expose((O,K), K) :- O = (o1;o2), K = (t;f;base).
+  }
+  facts {
+    edge(t,f). edge(f,base). edge(t,base).
+    edge(at(o2,out), f). edge(at(o2,out), base).
+  }
+}
+
+property clause3_iff on clause3 {
+  forall A, B, C in {tt, ff}:
+    sat(state(in(1),A), state(in(2),B), state(in(3),C)) <-> (A = tt | B = tt | C = tt).
+}

@@ -1,0 +1,71 @@
+{
+  "statuses": {
+    "clique_to_mcclique": "ok",
+    "tiny": "tested",
+    "small": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "tiny": {
+      "instances": 192,
+      "decided": 192,
+      "source": {
+        "yes": 87,
+        "no": 105
+      },
+      "target": {
+        "yes": 87,
+        "no": 105
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 225,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 592,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete"
+      ],
+      "complete": true
+    },
+    "small": {
+      "instances": 200,
+      "decided": 200,
+      "source": {
+        "yes": 65,
+        "no": 135
+      },
+      "target": {
+        "yes": 65,
+        "no": 135
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 73,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 1300,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete"
+      ],
+      "complete": false
+    }
+  }
+}

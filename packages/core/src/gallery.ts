@@ -70,6 +70,7 @@ export interface GalleryEntry {
   blurb: string;
   /** What the example exercises, as short tags. */
   features: string[];
+  /** The guided tour; empty for an example to play with. */
   tour: TourStep[];
 }
 
@@ -157,14 +158,15 @@ export function parseGallery(json: unknown): GalleryEntry[] {
     if (seen.has(file)) fail(`${where}.file`, `\`${file}\` is listed twice`);
     seen.add(file);
     if (!Array.isArray(v.features)) fail(`${where}.features`, 'expected a list of strings');
-    if (!Array.isArray(v.tour) || v.tour.length === 0)
-      fail(`${where}.tour`, 'expected a list of steps');
+    // an example without a tour is one to play with; the start screen offers only Open
+    const tour = v.tour ?? [];
+    if (!Array.isArray(tour)) fail(`${where}.tour`, 'expected a list of steps');
     return {
       file,
       title: str(v.title, `${where}.title`),
       blurb: str(v.blurb, `${where}.blurb`),
       features: v.features.map((f, k) => str(f, `${where}.features[${k}]`)),
-      tour: v.tour.map((s, k) => step(s, `${file}, step ${k + 1}`)),
+      tour: tour.map((s, k) => step(s, `${file}, step ${k + 1}`)),
     };
   });
 }

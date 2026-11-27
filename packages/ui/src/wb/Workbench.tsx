@@ -597,14 +597,16 @@ function StartScreen() {
                 ))}
               </p>
               <div className="row">
-                <button
-                  className="primary"
-                  data-testid={`tour-${g.file}`}
-                  aria-label={`Take the tour of ${g.title}`}
-                  onClick={() => void open(g.file, g.text, true)}
-                >
-                  Take the tour
-                </button>
+                {g.tour.length > 0 && (
+                  <button
+                    className="primary"
+                    data-testid={`tour-${g.file}`}
+                    aria-label={`Take the tour of ${g.title}`}
+                    onClick={() => void open(g.file, g.text, true)}
+                  >
+                    Take the tour
+                  </button>
+                )}
                 <button
                   data-testid={`example-${g.file}`}
                   aria-label={`Open ${g.title}`}

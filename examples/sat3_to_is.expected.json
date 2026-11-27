@@ -1,0 +1,124 @@
+{
+  "statuses": {
+    "tri": "ok",
+    "tri_at_most_one": "verified",
+    "tri_each": "verified",
+    "tri_spec": "verified",
+    "sat3_to_is": "ok",
+    "tiny": "tested",
+    "small": "tested",
+    "broken_no_conflicts": "ok",
+    "tiny_broken": "tested"
+  },
+  "relations": {
+    "tri": [
+      "state(l(1),in) state(l(2),out) state(l(3),out) summary(size,0)",
+      "state(l(1),out) state(l(2),in) state(l(3),out) summary(size,0)",
+      "state(l(1),out) state(l(2),out) state(l(3),in) summary(size,0)",
+      "state(l(1),out) state(l(2),out) state(l(3),out) summary(size,0)"
+    ]
+  },
+  "sides": {},
+  "tests": {
+    "tiny": {
+      "instances": 64,
+      "decided": 64,
+      "source": {
+        "yes": 46,
+        "no": 18
+      },
+      "target": {
+        "yes": 46,
+        "no": 18
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 54,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 418,
+          "failed": 0
+        },
+        "forward abstract": {
+          "checked": 54,
+          "failed": 0
+        },
+        "backward abstract": {
+          "checked": 418,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": true
+    },
+    "small": {
+      "instances": 400,
+      "decided": 400,
+      "source": {
+        "yes": 396,
+        "no": 4
+      },
+      "target": {
+        "yes": 396,
+        "no": 4
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 1024,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 2700,
+          "failed": 0
+        },
+        "forward abstract": {
+          "checked": 1024,
+          "failed": 0
+        },
+        "backward abstract": {
+          "checked": 2700,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": true
+    },
+    "tiny_broken": {
+      "instances": 64,
+      "decided": 64,
+      "source": {
+        "yes": 46,
+        "no": 18
+      },
+      "target": {
+        "yes": 64,
+        "no": 0
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": true
+    }
+  }
+}

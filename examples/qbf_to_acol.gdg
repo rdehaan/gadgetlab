@@ -1,0 +1,141 @@
+gadgetlab 1
+include "lib/col3_gadgets_acol.gdg".
+
+% QBF to the alternating colouring game: a PSPACE-complete source, with any
+% number of quantifier alternations.
+%
+% Quantified blocks (spec section 7) fix the number of alternations in the
+% problem, so they reach a fixed level of the polynomial hierarchy. A QBF here
+% has its own prefix, one quantifier per variable, so both problems use a plain
+% encoding instead. It evaluates the game tree bottom-up over all assignments:
+% exponential in the number of variables, and fine for the small instances of
+% a test.
+%
+% The game: a graph, and a sequence of pre-coloured vertices, one per level.
+% At level i its owner (e: the first player, a: the second) colours the
+% level-i vertex red or green. Then the first player must extend the colouring
+% to a proper 3-colouring. The game is in PSPACE (it has polynomially many
+% moves and an NP check at the end), and the reduction below shows it is
+% PSPACE-hard. It generalises the 2-colouring extension of qcnf2_to_colext2.gdg
+% from two levels to any number.
+
+problem qbf {
+  sorts    { sign = {pos, neg}. quant = {e, a}. }
+  % idx(X, I): X is the I-th variable, I = 1..n; q(X, Q): its quantifier
+  instance { var(elem). idx(elem, int). q(elem, quant). clause(elem). lit(elem, int, elem, sign). }
+  % the witness of a QBF is a strategy, not an assignment: true/1 stays empty
+  witness  { true(elem). }
+  encoding {
+    n(N) :- N = #count { X : var(X) }.
+    leaf(A) :- n(N), A = 0..2**N-1.
+    % in the assignment A, the I-th variable is true iff bit I-1 of A is set
+    tr(A,X) :- leaf(A), idx(X,I), (A & 2**(I-1)) != 0.
+    sat(A,C) :- leaf(A), lit(C,_,X,pos), tr(A,X).
+    sat(A,C) :- leaf(A), lit(C,_,X,neg), var(X), not tr(A,X).
+    good(A) :- leaf(A), sat(A,C) : clause(C).
+    % val(D, A): the formula holds once the first D variables are set as in A
+    val(N,A) :- n(N), good(A).
+    val(D,A) :- val(D+1,B), idx(X,D+1), q(X,e), A = B & (2**D - 1).
+    val(D,A) :- val(D+1,A), val(D+1,A+2**D), idx(X,D+1), q(X,a), A < 2**D.
+    :- not val(0,0).
+  }
+  view {
+    vertex var(X)        shape circle.
+    vertex clause(X)     shape square.
+    attr   q(X,Q)        label Q.
+    link   lit(C,I,X,S)  from C to X label (I,S).
+  }
+}
+
+problem acol {
+  sorts    { color = {r, g, b}. quant = {e, a}. }
+  % pre(N, I): N is the vertex of level I; level(I, Q): its owner. Levels are
+  % 0..L-1, with one vertex each.
+  instance { node(elem). edge(elem, elem). pre(elem, int). level(int, quant). }
+  witness  { col(elem, color). }
+  encoding {
+    n(L) :- L = #count { I : level(I,_) }.
+    leaf(A) :- n(L), A = 0..2**L-1.
+    % in the play A, the vertex of level I is green iff bit I of A is set
+    want(A,N,r) :- leaf(A), pre(N,I), (A & 2**I) = 0.
+    want(A,N,g) :- leaf(A), pre(N,I), (A & 2**I) != 0.
+    % the last move: an extension per play, guessed independently. The game
+    % value is monotone in which plays extend, so an answer set exists iff the
+    % first player wins.
+    1 { lcol(A,N,C) : color(C) } 1 :- leaf(A), node(N).
+    bad(A) :- want(A,N,C), not lcol(A,N,C).
+    bad(A) :- leaf(A), edge(X,Y), lcol(A,X,C), lcol(A,Y,C).
+    val(L,A) :- n(L), leaf(A), not bad(A).
+    val(D,A) :- val(D+1,B), level(D,e), A = B & (2**D - 1).
+    val(D,A) :- val(D+1,A), val(D+1,A+2**D), level(D,a), A < 2**D.
+    :- not val(0,0).
+    % shown on the canvas: the extension of the play in which every vertex is red
+    col(N,C) :- lcol(0,N,C).
+  }
+  % a gadget is a piece of the graph to be extended: plain 3-colouring
+  fragment {
+    1 { col(N,C) : color(C) } 1 :- node(N).
+    :- edge(X,Y), col(X,C), col(Y,C).
+  }
+  observe {
+    % state of a port, relative to the palette ports t, f, base
+    state(P,tt) :- port(P), col(P,C), col(t,C).
+    state(P,ff) :- port(P), col(P,C), col(f,C).
+    state(P,bb) :- port(P), col(P,C), col(base,C).
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+    attr   pre(X,I)  label "L" I.
+    paint  col(X,C)  fill C palette { r: red. g: green. b: blue. }.
+  }
+}
+
+% the gadgets palette, varg, or2 and clause3 come from the included file
+
+reduction qbf_to_acol : qbf -> acol {
+  rules {
+    place(palette, pal).
+    place(varg, v(X))    :- var(X).
+    place(clause3, c(C)) :- clause(C).
+    glue((v(X),S), (c(C),in(I))) :- lit(C,I,X,S).
+    glue((G,K), (pal,K)) :- place(_,G), G != pal, K = (t;f;base).
+    % level 0: the first player colours u0. It is adjacent to f and base, so it
+    % has the colour of t, and fixes which of red and green means true.
+    out(node(u0)).  out(pre(u0,0)).  out(level(0,e)).
+    out(edge(u0, at(pal,f))).  out(edge(u0, at(pal,base))).
+    % level I: the owner of the I-th variable colours its pos vertex
+    out(pre(at(v(X),pos), I)) :- idx(X,I).
+    out(level(I,Q))           :- idx(X,I), q(X,Q).
+  }
+}
+
+% every formula with two variables, one clause and any quantifier prefix, up to
+% the order of the literals in the clause
+test tiny on qbf_to_acol {
+  instances {
+    var(x(1..2)).  idx(x(I),I) :- I = 1..2.
+    1 { q(X,e); q(X,a) } 1 :- var(X).
+    clause(c).
+    lt(x(1),pos,1). lt(x(1),neg,2). lt(x(2),pos,3). lt(x(2),neg,4).
+    1 { lit(C,I,X,S) : lt(X,S,_) } 1 :- clause(C), I = 1..3.
+    :- lit(C,I,X,S), lit(C,I+1,Y,T), lt(X,S,A), lt(Y,T,B), A > B.
+  }
+  expect equivalent.
+  mode concrete.
+}
+
+% three variables, two of them universal, and three clauses, sampled; a
+% sample is not uniform
+test small on qbf_to_acol {
+  instances {
+    var(x(1..3)).  idx(x(I),I) :- I = 1..3.
+    1 { q(X,e); q(X,a) } 1 :- var(X).
+    :- #count { X : q(X,a) } != 2.
+    clause(c(1..3)).
+    1 { lit(C,I,X,S) : var(X), sign(S) } 1 :- clause(C), I = 1..3.
+  }
+  sample 100 seed 1.
+  expect equivalent.
+  mode concrete.
+}

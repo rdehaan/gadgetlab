@@ -11,7 +11,7 @@ app edits `.gdg` projects as text and by drawing, in one undo history. It comput
 relations and checks properties and contracts live, composes gadgets into composites with stubs
 for top-down design, expands reductions, runs bounded end-to-end tests with witness maps, and
 decides quantified problems with a nested solver. Projects are shared by link, include library
-files, and work offline. A gallery of five reductions opens with guided tours, and a Help area
+files, and work offline. A gallery of eight reductions, five of them with guided tours, and a Help area
 holds a user guide and an AI reference. The command-line checker runs the same checks:
 `pnpm cli check examples/sat3_to_col3.gdg`. The specification is in
 [`docs/SPEC.md`](docs/SPEC.md), and each milestone note is in
@@ -30,6 +30,11 @@ Every example opens by link, `<app>/?src=examples/<name>.gdg`; add `#tour` for i
 | `partition_to_sched2.gdg` | Partition to two-machine scheduling: numeric parameters, `param/3`, the fact table                   |
 | `sat3_to_hamcycle.gdg`    | 3-SAT to Hamiltonian Cycle: a non-local target, hand-written observe rules                           |
 | `qcnf2_to_colext2.gdg`    | For-all-exists 3-CNF to 2-colouring extension: quantified blocks, an included library file           |
+| `sat3_to_is.gdg`          | 3-SAT to Independent Set: conflict edges with `out/1`, the `self` child, and a deliberately broken reduction |
+| `clique_to_mcclique.gdg`  | Clique to Multicoloured Clique: an fpt-reduction, with no gadgets                                    |
+| `qbf_to_acol.gdg`         | QBF to the alternating colouring game: PSPACE-complete, game trees evaluated in a plain encoding      |
+
+The last three have no tour; they are there to play with.
 
 For language models, the app publishes its AI reference raw at `<app>/ai-reference.md`, with
 `<app>/llms.txt` linking to it, to the guide pages and to the examples. The sources are in

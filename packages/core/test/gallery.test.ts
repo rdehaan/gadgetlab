@@ -35,11 +35,16 @@ describe('parseGallery', () => {
   it('accepts a minimal entry', () => {
     expect(parseGallery([entry])).toEqual([entry]);
   });
+  it('takes an example without a tour: one to play with', () => {
+    const { tour: _, ...bare } = entry;
+    expect(parseGallery([bare])).toEqual([{ ...bare, tour: [] }]);
+    expect(parseGallery([{ ...entry, tour: [] }])).toEqual([{ ...entry, tour: [] }]);
+  });
   it('rejects malformed data with the place of the error', () => {
     expect(() => parseGallery({})).toThrow(GalleryError);
     expect(() => parseGallery([entry, entry])).toThrow(/listed twice/);
     expect(() => parseGallery([{ ...entry, extra: 1 }])).toThrow(/unknown key `extra`/);
-    expect(() => parseGallery([{ ...entry, tour: [] }])).toThrow(/list of steps/);
+    expect(() => parseGallery([{ ...entry, tour: {} }])).toThrow(/list of steps/);
     const step = (s: object) => [{ ...entry, tour: [{ title: 't', text: 'x', ...s }] }];
     expect(() => parseGallery(step({ anchor: 'moon' }))).toThrow(/a\.gdg, step 1\.anchor/);
     expect(() => parseGallery(step({ done: { status: { g: 'fine' } } }))).toThrow(/unknown status/);

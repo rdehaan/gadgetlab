@@ -2024,7 +2024,7 @@ yes-instances.
 
 ### Further gallery examples
 
-Four more complete projects ship in `examples/` and are published beside this file (see
+Seven more complete projects ship in `examples/` and are published beside this file (see
 section 9, "Files and links"). They are golden tests: each has its relations, statuses and test
 summaries checked in.
 
@@ -2034,6 +2034,9 @@ summaries checked in.
 | `examples/partition_to_sched2.gdg` | Partition to two-machine scheduling: `params`, `param/3`, a `for` sweep, per-machine load summaries, `instances from`           |
 | `examples/sat3_to_hamcycle.gdg`    | 3-SAT to directed Hamiltonian Cycle: a non-local target, hand-written `observe`, properties over witness atoms, `mode concrete` |
 | `examples/qcnf2_to_colext2.gdg`    | The quantified example above, with its library file `examples/lib/col3_gadgets_colext2.gdg`                                     |
+| `examples/sat3_to_is.gdg`          | 3-SAT to Independent Set: target edges written with `out/1`, which the contract level sees in the implicit child `self`; a deliberately broken second reduction tested with `expect yes_to_yes` |
+| `examples/clique_to_mcclique.gdg`  | Clique to Multicoloured Clique: an fpt-reduction (the parameter is copied); no gadgets, only `out/1`; concrete witness maps |
+| `examples/qbf_to_acol.gdg`         | QBF with any prefix to an alternating colouring game, both PSPACE-complete: each encoding evaluates its game tree bottom-up over bit-vector assignments (`**`, `&`); gadgets from `examples/lib/col3_gadgets_acol.gdg` |
 
 The budget of the Vertex Cover example, at both levels:
 

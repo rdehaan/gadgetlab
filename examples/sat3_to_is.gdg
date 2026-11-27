@@ -1,0 +1,159 @@
+gadgetlab 1
+
+% 3-SAT to Independent Set: the textbook reduction, with one triangle per
+% clause and a conflict edge between complementary literals. The conflict
+% edges are not glue between ports but extra edges written with out/1. At the
+% level of contracts they belong to the implicit child `self`, which holds the
+% reduction's own facts. A second reduction leaves the conflict edges out: it
+% is wrong, and its test shows how.
+
+problem sat3 {
+  sorts    { sign = {pos, neg}. }
+  instance { var(elem). clause(elem). lit(elem, int, elem, sign). }   % lit(C, I, X, S)
+  witness  { true(elem). }
+  encoding {
+    { true(X) } :- var(X).
+    ok(C) :- lit(C,_,X,pos), true(X).
+    ok(C) :- lit(C,_,X,neg), not true(X).
+    :- clause(C), not ok(C).
+  }
+}
+
+% is there an independent set of at least k nodes?
+problem indset {
+  instance { node(elem). edge(elem, elem). k(int). }
+  witness  { in(elem). }
+  encoding {
+    { in(X) } :- node(X).
+    :- edge(X,Y), in(X), in(Y).
+    :- k(K), #count { X : in(X) } < K.
+  }
+  % a gadget has no target size of its own
+  fragment {
+    { in(X) } :- node(X).
+    :- edge(X,Y), in(X), in(Y).
+  }
+  observe {
+    state(P,in)  :- port(P), in(P).
+    state(P,out) :- port(P), not in(P).
+    % ports may be shared with a neighbour, so a gadget counts only its inner nodes
+    summary(size,K) :- K = #count { X : in(X), not port(X) }.
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+    paint  in(X)     ring.
+  }
+}
+
+% a clause: a triangle of its three literal nodes, so at most one is chosen
+gadget tri : indset {
+  ports { l(1). l(2). l(3). }
+  facts { node(l(1..3)). edge(l(1),l(2)). edge(l(2),l(3)). edge(l(1),l(3)). }
+}
+
+property tri_at_most_one on tri {
+  forall I, J in 1..3: I != J -> !sat(state(l(I),in), state(l(J),in)).
+}
+
+% each corner can be the one chosen
+property tri_each on tri {
+  forall I in 1..3: sat(state(l(I),in)).
+}
+
+contract tri_spec on tri exact {
+  table {
+    state(l(1),out) state(l(2),out) state(l(3),out) summary(size,0).
+    state(l(1),in)  state(l(2),out) state(l(3),out) summary(size,0).
+    state(l(1),out) state(l(2),in)  state(l(3),out) summary(size,0).
+    state(l(1),out) state(l(2),out) state(l(3),in)  summary(size,0).
+  }
+}
+
+reduction sat3_to_is : sat3 -> indset {
+  rules {
+    place(tri, c(C)) :- clause(C).
+    % complementary literals cannot both be chosen
+    out(edge(at(c(C),l(I)), at(c(D),l(J)))) :- lit(C,I,X,pos), lit(D,J,X,neg).
+    % one node per clause
+    out(k(M)) :- M = #count { C : clause(C) }.
+  }
+  % The corners are ports, so the triangles report size 0 and accept counts the
+  % chosen corners itself. The conflict edges need no rule here: `self` holds
+  % them, and its relation already forbids both ends in the set.
+  accept {
+    :- out(k(K)), #sum { S,I : child(I, summary(size,S)) ;
+                         1,C,P : place(tri,C), child(C, state(P,in)) } < K.
+  }
+  % a satisfying assignment: in every clause, choose its first true literal
+  forward concrete {
+    holds(C,I) :- lit(C,I,X,pos), true(X).
+    holds(C,I) :- lit(C,I,X,neg), var(X), not true(X).
+    wit(in(at(c(C),l(I)))) :- holds(C,I), not holds(C,J) : J = 1..I-1.
+  }
+  forward abstract {
+    holds(C,I) :- lit(C,I,X,pos), true(X).
+    holds(C,I) :- lit(C,I,X,neg), var(X), not true(X).
+    st(c(C), state(l(I),in)) :- holds(C,I), not holds(C,J) : J = 1..I-1.
+  }
+  % an independent set of size m: a chosen positive literal makes its variable true
+  backward concrete {
+    true(X) :- lit(C,I,X,pos), wit(in(at(c(C),l(I)))).
+  }
+  backward abstract {
+    true(X) :- lit(C,I,X,pos), st(c(C), state(l(I),in)).
+  }
+}
+
+% every formula with one variable and three clauses, up to the order of the
+% literals in a clause: 64 formulas, 18 of them unsatisfiable
+test tiny on sat3_to_is {
+  instances {
+    var(x).  clause(c(1..3)).
+    lt(x,pos,1). lt(x,neg,2).
+    1 { lit(C,I,X,S) : lt(X,S,_) } 1 :- clause(C), I = 1..3.
+    :- lit(C,I,X,S), lit(C,I+1,Y,T), lt(X,S,A), lt(Y,T,B), A > B.
+  }
+  expect equivalent.
+  mode both.
+}
+
+% every formula with two variables and two clauses, up to the order of the
+% literals in a clause: 400 formulas, 4 of them unsatisfiable
+test small on sat3_to_is {
+  instances {
+    var(x(1..2)).  clause(c(1..2)).
+    lt(x(1),pos,1). lt(x(1),neg,2). lt(x(2),pos,3). lt(x(2),neg,4).
+    1 { lit(C,I,X,S) : lt(X,S,_) } 1 :- clause(C), I = 1..3.
+    :- lit(C,I,X,S), lit(C,I+1,Y,T), lt(X,S,A), lt(Y,T,B), A > B.
+  }
+  expect equivalent.
+  mode both.
+}
+
+% The same reduction without the conflict edges. A formula then always maps to
+% a yes-instance: pick any literal per clause. So yes-instances still map to
+% yes-instances, and the test passes with `expect yes_to_yes.`. Change it to
+% `expect equivalent.` and run it again: the 18 unsatisfiable formulas fail as
+% "no-instance mapped to a yes-instance".
+reduction broken_no_conflicts : sat3 -> indset {
+  rules {
+    place(tri, c(C)) :- clause(C).
+    out(k(M)) :- M = #count { C : clause(C) }.
+  }
+  accept {
+    :- out(k(K)), #sum { S,I : child(I, summary(size,S)) ;
+                         1,C,P : place(tri,C), child(C, state(P,in)) } < K.
+  }
+}
+
+test tiny_broken on broken_no_conflicts {
+  instances {
+    var(x).  clause(c(1..3)).
+    lt(x,pos,1). lt(x,neg,2).
+    1 { lit(C,I,X,S) : lt(X,S,_) } 1 :- clause(C), I = 1..3.
+    :- lit(C,I,X,S), lit(C,I+1,Y,T), lt(X,S,A), lt(Y,T,B), A > B.
+  }
+  expect yes_to_yes.
+  mode both.
+}

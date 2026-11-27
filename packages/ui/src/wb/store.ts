@@ -498,7 +498,8 @@ export function exampleLink(file: string, tour = false): string {
 /** Starts the tour of a gallery example; the project must be that example. */
 export function startTour(file: string): void {
   const entry = GALLERY.find((g) => g.file === file);
-  if (!entry) return;
+  // an example without a tour simply opens
+  if (!entry || entry.tour.length === 0) return;
   set({ tour: { entry, step: 0 } });
   enterStep();
 }

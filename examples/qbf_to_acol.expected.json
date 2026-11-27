@@ -1,0 +1,175 @@
+{
+  "statuses": {
+    "qbf_to_acol": "ok",
+    "tiny": "tested",
+    "small": "tested",
+    "palette": "ok",
+    "varg": "ok",
+    "varg_bool": "verified",
+    "or2": "ok",
+    "or2_iff": "verified",
+    "clause3": "verified",
+    "clause3_iff": "verified"
+  },
+  "relations": {
+    "palette": [
+      "state(base,bb) state(f,ff) state(t,tt)"
+    ],
+    "varg": [
+      "state(base,bb) state(f,ff) state(neg,ff) state(pos,tt) state(t,tt)",
+      "state(base,bb) state(f,ff) state(neg,tt) state(pos,ff) state(t,tt)"
+    ],
+    "or2": [
+      "state(a,bb) state(b,bb) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,bb) state(b,ff) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,bb) state(b,ff) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,bb) state(b,ff) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,bb) state(b,tt) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,bb) state(b,tt) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,bb) state(b,tt) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,ff) state(b,bb) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,ff) state(b,bb) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,ff) state(b,bb) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,ff) state(b,ff) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,ff) state(b,tt) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,ff) state(b,tt) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,ff) state(b,tt) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,tt) state(b,bb) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,tt) state(b,bb) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,tt) state(b,bb) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,tt) state(b,ff) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,tt) state(b,ff) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,tt) state(b,ff) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,tt) state(b,tt) state(base,bb) state(f,ff) state(out,tt) state(t,tt)"
+    ],
+    "clause3": [
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),tt)"
+    ]
+  },
+  "sides": {
+    "clause3": {
+      "abstract": [
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),tt)"
+      ],
+      "concrete": [
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),tt)"
+      ]
+    }
+  },
+  "tests": {
+    "tiny": {
+      "instances": 80,
+      "decided": 80,
+      "source": {
+        "yes": 64,
+        "no": 16
+      },
+      "target": {
+        "yes": 64,
+        "no": 16
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [
+        "concrete"
+      ],
+      "complete": true
+    },
+    "small": {
+      "instances": 100,
+      "decided": 100,
+      "source": {
+        "yes": 18,
+        "no": 82
+      },
+      "target": {
+        "yes": 18,
+        "no": 82
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [
+        "concrete"
+      ],
+      "complete": false
+    }
+  }
+}

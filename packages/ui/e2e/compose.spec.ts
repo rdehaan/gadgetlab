@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { selectLine } from './editor';
 
 // Composition (milestone 5), against the production build: the acceptance
 // checks of spec §12 first, then the composite canvas and nested navigation.
@@ -90,12 +91,12 @@ test('removing the palette triangle from the composite gives a refinement failur
   await page.getByTestId('tree-clause3').click();
   await expect(page.getByTestId('side-abstract')).toHaveText('Abstract (25)', { timeout: 30_000 });
   // delete the triangle line of clause3's facts in the editor: the line above the forcing edges
-  await page
-    .locator('.cm-line', { hasText: 'edge(at(o2,out), f). edge(at(o2,out), base).' })
-    .click();
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('Home');
-  await page.keyboard.press('Shift+End');
+  await selectLine(
+    page,
+    page
+      .locator('.cm-line', { hasText: 'edge(at(o2,out), f). edge(at(o2,out), base).' })
+      .locator('xpath=preceding-sibling::div[1]'),
+  );
   await page.keyboard.press('Delete');
   await expect(page.getByTestId('refinement')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('only-concrete')).toContainText('(25)');

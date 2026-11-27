@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { cursorAt, cursorBefore } from './editor';
 
 // The workbench (milestone 3), against the production build. Each test runs
 // in a fresh browser context, so IndexedDB starts empty.
@@ -20,8 +21,7 @@ async function openExample(page: Page, root = ROOT) {
 
 /** Puts the cursor at the end of the editor line containing `text`. */
 async function endOfLine(page: Page, text: string) {
-  await page.locator('.cm-line', { hasText: text }).first().click();
-  await page.keyboard.press('End');
+  await cursorAt(page, page.locator('.cm-line', { hasText: text }).first(), 'end');
 }
 
 test('starts on the start screen with the example and a blank project', async ({ page }) => {
@@ -113,12 +113,8 @@ test('properties are verified, and refuted with a counterexample', async ({ page
     'verified',
   );
   // without the edge x–y, two false inputs no longer force a false output
-  await page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y). edge(x,y)' }).first().click();
-  await page.keyboard.press('Home');
   const line = page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y). edge(x,y)' }).first();
-  const text = (await line.textContent())!;
-  const at = text.indexOf('edge(x,y). ');
-  for (let k = 0; k < at; k++) await page.keyboard.press('ArrowRight');
+  await cursorBefore(page, line, 'edge(x,y). ');
   for (let k = 0; k < 'edge(x,y). '.length; k++) await page.keyboard.press('Delete');
   await expect(claim.getByTestId('status-or2_iff')).toHaveAttribute('data-status', 'refuted', {
     timeout: 10_000,
@@ -285,8 +281,7 @@ test('Tab passes through the editor unless one works in it', async ({ page }) =>
   await expect(editor).not.toBeFocused();
   expect(await text()).toBe(before);
   // after a click in the text, Tab indents
-  await page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y)' }).first().click();
-  await page.keyboard.press('Home');
+  await cursorAt(page, page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y)' }).first(), 0);
   await page.keyboard.press('Tab');
   await expect(editor).toBeFocused();
   expect(await text()).not.toBe(before);

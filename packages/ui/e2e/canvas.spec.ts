@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { cursorAt } from './editor';
 
 // The canvas for concrete objects (milestone 4), against the production
 // build. The three acceptance checks of spec §12 come first.
@@ -209,11 +210,11 @@ test('undo and redo work across canvas and text', async ({ page }) => {
   await expect(page.getByTestId('link-edge(x,y)')).toHaveCount(0);
   const t1 = await text(page);
   // 2: a text edit
-  await page
-    .locator('.cm-line', { hasText: 'edge(t,f). edge(f,base). edge(t,base).' })
-    .nth(2)
-    .click();
-  await page.keyboard.press('End');
+  await cursorAt(
+    page,
+    page.locator('.cm-line', { hasText: 'edge(t,f). edge(f,base). edge(t,base).' }).nth(2),
+    'end',
+  );
   await page.keyboard.type(' % typed');
   const t2 = await text(page);
   expect(t2).toContain('% typed');
@@ -401,8 +402,7 @@ test('explore mode shows forced values under pins', async ({ page }) => {
 
 test('while the text has a syntax error the canvas keeps its last good state', async ({ page }) => {
   await openOr2(page);
-  await page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y).' }).click();
-  await page.keyboard.press('End');
+  await cursorAt(page, page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y).' }), 'end');
   await page.keyboard.type(' node(q');
   await expect(page.getByTestId('canvas-stale')).toBeVisible();
   await expect(el(page, 'out')).toBeVisible();
@@ -413,8 +413,7 @@ test('while the text has a syntax error the canvas keeps its last good state', a
   await expect(el(page, 'x')).toBeVisible();
   expect(await text(page)).toContain('edge(a,x).');
   // closeBrackets typed the `)`; finish the statement
-  await page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y).' }).click();
-  await page.keyboard.press('End');
+  await cursorAt(page, page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y).' }), 'end');
   await page.keyboard.type('.');
   await expect(page.getByTestId('canvas-stale')).toHaveCount(0);
   await expect(el(page, 'q')).toBeVisible();

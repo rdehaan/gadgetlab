@@ -7,6 +7,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { cursorBefore } from './editor';
 
 // Milestone 8, against the production build: share links, hosted files,
 // include management, fragment export and import, guided tours, the raw
@@ -287,10 +288,11 @@ test('the tour of the worked example: watch the relation, break a property, fix 
   await expect(tour.getByTestId('tour-title')).toHaveText('Break the gadget');
   await expect(tour.getByTestId('tour-status')).toHaveText('Not done yet.');
   await expect(tour.getByTestId('tour-next')).toHaveText('Skip');
-  await page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y).' }).first().click();
-  await page.keyboard.press('End');
-  for (let k = 0; k < 'edge(x,out). edge(y,out).'.length + 1; k++)
-    await page.keyboard.press('ArrowLeft');
+  await cursorBefore(
+    page,
+    page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y).' }).first(),
+    'edge(x,out).',
+  );
   for (let k = 0; k < 'edge(x,y). '.length; k++) await page.keyboard.press('Backspace');
   await expect(tour.getByTestId('tour-status')).toHaveText('Done ✓', { timeout: 20_000 });
   await expect(page.getByTestId('tree-or2_iff').getByTestId('status-or2_iff')).toHaveAttribute(

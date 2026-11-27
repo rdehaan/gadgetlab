@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { selectLine } from './editor';
 
 // Reductions and tests (milestone 6), against the production build: the
 // acceptance checks of spec §12 first, then the results panel, the reduction
@@ -157,15 +158,15 @@ test('swapping tt and ff in the forward abstract map yields "forward map not ext
     'Tested (40 instances)',
   );
   // swap the two states in the editor
-  await page.locator('.cm-line', { hasText: 'st(v(X), state(pos,tt)) :- true(X).' }).click();
-  await page.keyboard.press('Home');
-  await page.keyboard.press('Shift+End');
+  await selectLine(
+    page,
+    page.locator('.cm-line', { hasText: 'st(v(X), state(pos,tt)) :- true(X).' }),
+  );
   await page.keyboard.type('st(v(X), state(pos,ff)) :- true(X).');
-  await page
-    .locator('.cm-line', { hasText: 'st(v(X), state(pos,ff)) :- var(X), not true(X).' })
-    .click();
-  await page.keyboard.press('Home');
-  await page.keyboard.press('Shift+End');
+  await selectLine(
+    page,
+    page.locator('.cm-line', { hasText: 'st(v(X), state(pos,ff)) :- var(X), not true(X).' }),
+  );
   await page.keyboard.type('st(v(X), state(pos,tt)) :- var(X), not true(X).');
   // the cursor is in the reduction now, so its panel shows; an edit makes the
   // test's result stale, and the test waits for an explicit run

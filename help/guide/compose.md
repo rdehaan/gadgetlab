@@ -156,7 +156,8 @@ A composite opens with its **Boxes** view above the text.
 - **Glue** two ports by dragging from one pin to the other. **Expose** a pin by dragging it onto
   a port on the frame, or onto empty space for a new port. **Connect** in the toolbar does the
   same from the keyboard.
-- Drag empty space to pan, and use the mouse wheel to zoom; **Fit** shows everything. New
+- Drag empty space to pan; zoom with the mouse wheel, with **+** and **−**, or with the + and -
+  keys; **Fit** (F) shows everything. New
   instances are named after their gadget's first letter: `o1`, `o2` for `or2`.
 - Select a box or a wire and press Delete, or **Delete** in the toolbar, to remove it. F2 renames an instance, in `parts`, in
   `at(I, P)` terms of `facts`, and in `layout`.

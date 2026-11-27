@@ -62,7 +62,7 @@ export function ShareDialog() {
           <textarea
             className="wb-share-link"
             readOnly
-            rows={4}
+            rows={Math.min(4, Math.max(1, Math.ceil(link.url.length / 70)))}
             aria-label="Share link"
             data-testid="share-link"
             value={link.url}

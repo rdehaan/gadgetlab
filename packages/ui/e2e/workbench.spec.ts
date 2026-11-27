@@ -150,7 +150,7 @@ test('the relation table projects, filters and shows inputs and outputs', async 
   await page.getByLabel('Columns').getByText('f', { exact: true }).click();
   await page.getByLabel('Columns').getByText('base', { exact: true }).click();
   // the first column holds the button that paints a witness of the row
-  await expect(table.locator('thead th')).toHaveText(['', 'a', 'b', 'out']);
+  await expect(table.locator('thead th')).toHaveText(['Paint', 'a', 'b', 'out']);
   // 21 rows over the six ports; t, f and base are always tt, ff, bb
   await expect(table.locator('tbody tr')).toHaveCount(21);
   await table.locator('tbody tr').first().locator('button:not(.wb-paint)').first().click();
@@ -239,4 +239,55 @@ test('the colour theme follows the system on auto, and light or dark override it
   await expect(toggle).toHaveText(/Auto/);
   expect(await theme()).toBe('light');
   expect(errors).toEqual([]);
+});
+
+test('the console collapses and resizes, and the start screen leads back to the project', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  await openExample(page);
+  const body = page.locator('.wb-console-body');
+  await expect(body).toBeVisible();
+  await page.getByTestId('console-toggle').click();
+  await expect(body).toBeHidden();
+  // the strip still counts the problems, and a tab opens the console again
+  await expect(page.getByTestId('problem-count')).toHaveText('0 errors, 0 warnings');
+  await page.getByRole('tab', { name: /Log/ }).click();
+  await expect(body).toBeVisible();
+  // the top edge resizes it from the keyboard
+  const console_ = page.locator('.wb-console');
+  const before = (await console_.boundingBox())!.height;
+  await page.getByRole('separator', { name: 'Resize the console' }).focus();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(async () => (await console_.boundingBox())!.height).toBe(before + 40);
+  // New shows the start screen, which leads back to the open project
+  await page.getByRole('button', { name: 'New' }).click();
+  await page.getByTestId('back-to-project').click();
+  await expect(page.getByTestId('relation-rows')).toHaveText('21 rows');
+  await expect(page.locator('.wb-tree-item.active')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('Tab passes through the editor unless one works in it', async ({ page }) => {
+  await openExample(page);
+  const editor = page.getByTestId('editor');
+  const text = () => page.evaluate(() => document.querySelector('.cm-content')!.textContent);
+  const before = await text();
+  // reach the editor with Tab: the next Tab moves on and changes nothing
+  await page.getByRole('tab', { name: /or2/ }).first().focus();
+  for (let k = 0; k < 40; k++) {
+    await page.keyboard.press('Tab');
+    if (await editor.evaluate((e) => e === document.activeElement)) break;
+  }
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(editor).not.toBeFocused();
+  expect(await text()).toBe(before);
+  // after a click in the text, Tab indents
+  await page.locator('.cm-line', { hasText: 'edge(a,x). edge(b,y)' }).first().click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Tab');
+  await expect(editor).toBeFocused();
+  expect(await text()).not.toBe(before);
 });

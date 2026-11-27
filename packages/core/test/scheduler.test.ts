@@ -67,11 +67,17 @@ describe('CheckScheduler with clingo', () => {
     const text = readFileSync(new URL('./fixtures/budget.gdg', import.meta.url), 'utf8');
     const p = parseProject(text, 'budget.gdg');
     const progress: number[] = [];
+    // each snapshot's rows array is its own: one that grew is a new array, so that a UI
+    // memoising on it sees the change
+    const arrays: { rows: unknown[]; length: number }[] = [];
     const s = new CheckScheduler({
       engine,
       onChange: () => {
         const st = s.snapshot().objects.find((o) => o.name === 'all');
-        if (st?.progress) progress.push(st.progress.rows.length);
+        if (st?.progress) {
+          progress.push(st.progress.rows.length);
+          arrays.push({ rows: st.progress.rows, length: st.progress.rows.length });
+        }
       },
     });
     await s.update(p);
@@ -87,6 +93,7 @@ describe('CheckScheduler with clingo', () => {
     expect(done.progress).toBeUndefined();
     expect(progress.length).toBeGreaterThan(0);
     expect(Math.max(...progress)).toBeLessThanOrEqual(32);
+    for (const a of arrays) expect(a.rows.length).toBe(a.length);
 
     // an edit to a placed gadget makes the test stale
     await s.update(

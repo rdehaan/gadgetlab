@@ -17,6 +17,7 @@
 | Ctrl+/                     | Toggle a line comment (`%`)                              |
 | Tab, Shift+Tab             | Indent, unindent                                         |
 | Escape, then Tab           | Leave the editor with the keyboard                       |
+| Up, Down on the console    | Change the console's height (its top edge)               |
 | Up, Down on the divider    | Move the divider between canvas and text                 |
 
 ## On the canvas
@@ -47,7 +48,8 @@ The [fact table](canvas.md#the-fact-table) does everything the canvas does with 
 the arrow keys alone.
 
 On macOS, use Cmd in place of Ctrl. Every panel can be reached with Tab; buttons and table cells
-respond to Enter and Space. Inside the text editor Tab indents, so press Escape first to move on.
+respond to Enter and Space. Inside the text editor Tab indents once you have clicked or typed in it; when you reach the
+editor with Tab, the next Tab moves on. Escape, then Tab, always leaves it.
 
 ## On the composite canvas
 
@@ -63,6 +65,7 @@ Click the canvas, or reach it with Tab, to give it the keyboard.
 | Arrow keys           | Move the selected box by one grid step                       |
 | Delete, Backspace    | Remove the selected box, glue or exposure                    |
 | Escape               | Clear the selection                                          |
+| + and -, F           | Zoom in and out; fit the drawing in the view                 |
 | Ctrl+Z, Ctrl+Shift+Z | Undo and redo (also Ctrl+Y), one history for canvas and text |
 
 Placing an instance and wiring two pins also work from the toolbar: **Place** with a gadget, and

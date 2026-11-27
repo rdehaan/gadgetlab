@@ -4,7 +4,7 @@
 // check results.
 import { useEffect, useState, type ReactNode } from 'react';
 import { tourStepDone } from '@gadgetlab/core';
-import { endTour, tourDoEdit, tourGo, useWb } from './store';
+import { endTour, setConsoleOpen, tourDoEdit, tourGo, useWb } from './store';
 
 /** Step text: `code` in backquotes and **strong** in double asterisks. */
 function rich(text: string): ReactNode[] {
@@ -29,10 +29,19 @@ export function Tour() {
 
   // point at the part of the workbench the step is about
   const anchor = tour?.entry.tour[tour.step]?.anchor;
+  // while the tour is open, the results panel can scroll its end above the tour's panel
+  const open = tour !== null;
+  useEffect(() => {
+    const root = document.querySelector('.wb');
+    if (!root || !open) return;
+    root.setAttribute('data-tour-open', '');
+    return () => root.removeAttribute('data-tour-open');
+  }, [open]);
   useEffect(() => {
     const root = document.querySelector('.wb');
     if (!root || !anchor) return;
     root.setAttribute('data-tour-anchor', anchor);
+    if (anchor === 'console' && !useWb.getState().consoleOpen) setConsoleOpen(true);
     return () => root.removeAttribute('data-tour-anchor');
   }, [anchor]);
 

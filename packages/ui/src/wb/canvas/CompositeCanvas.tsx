@@ -305,6 +305,18 @@ export function CompositeCanvas({
     return () => svg.removeEventListener('wheel', onWheel);
   }, []);
 
+  /** Zoom by a factor about the centre of the canvas. */
+  const zoom = (f: number) => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const box = svg.getBoundingClientRect();
+    const cx = box.width / 2;
+    const cy = box.height / 2;
+    setT((tr) => {
+      const k = Math.min(3, Math.max(0.25, tr.k * f));
+      return { k, x: cx - ((cx - tr.x) / tr.k) * k, y: cy - ((cy - tr.y) / tr.k) * k };
+    });
+  };
   const fit = () => {
     const svg = svgRef.current;
     if (!svg) return;
@@ -506,6 +518,9 @@ export function CompositeCanvas({
       setMoved({ ...moved, [sel.inst]: at });
       apply([{ op: 'move', positions: [{ element: sel.inst, ...at }] }]);
     } else if (e.key === 'Escape') setSel(null);
+    else if (!mod && (e.key === '+' || e.key === '=')) zoom(1.25);
+    else if (!mod && e.key === '-') zoom(0.8);
+    else if (!mod && (e.key === 'f' || e.key === 'F')) fit();
     else return;
     e.preventDefault();
   };
@@ -618,8 +633,14 @@ export function CompositeCanvas({
           Connect
         </button>
         <span className="wb-sep" />
-        <button onClick={fit} title="Fit the drawing to the canvas">
+        <button onClick={fit} title="Fit the drawing to the canvas (F)">
           Fit
+        </button>
+        <button onClick={() => zoom(1.25)} title="Zoom in (+)" aria-label="Zoom in">
+          +
+        </button>
+        <button onClick={() => zoom(0.8)} title="Zoom out (-)" aria-label="Zoom out">
+          −
         </button>
         <button
           onClick={copyBox}

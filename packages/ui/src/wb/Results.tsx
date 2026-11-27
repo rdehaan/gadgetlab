@@ -507,9 +507,14 @@ function RelationPanel({
           </table>
         ) : (
           <table className="wb-table" data-testid="relation-table">
+            <caption className="wb-caption muted small">
+              ◉ paints a witness of the row on the canvas; click a value to show only rows with it.
+            </caption>
             <thead>
               <tr>
-                <th aria-label="Witness" />
+                <th className="wb-paint-head" title="Paint a witness of the row">
+                  Paint
+                </th>
                 {view.columns.map((c) => (
                   <th key={c.id}>{c.kind === 'summary' ? `Σ ${c.key}` : c.key}</th>
                 ))}
@@ -695,7 +700,13 @@ function Claim({
           disabled={
             busy || (state.current && (state.status === 'verified' || state.status === 'refuted'))
           }
-          title="Run this check"
+          title={
+            busy
+              ? 'This check is running'
+              : state.current && (state.status === 'verified' || state.status === 'refuted')
+                ? 'Up to date: the result is for the current text'
+                : 'Run this check'
+          }
         >
           {busy ? 'Running…' : 'Run'}
         </button>
@@ -784,7 +795,7 @@ function CounterexampleView({ cx, gadget }: { cx: Counterexample; gadget?: strin
               <td>
                 {q.witness && gadget && (
                   <button
-                    className="wb-cell wb-paint"
+                    className="wb-paint-button"
                     data-testid={`paint-cx-${k}`}
                     title="Paint this witness on the canvas"
                     onClick={() => {

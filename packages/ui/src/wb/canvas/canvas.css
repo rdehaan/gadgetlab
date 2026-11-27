@@ -276,6 +276,12 @@
 .cv-status button {
   padding: 0 6px;
 }
+/* an empty status line takes no room, but stays a live region */
+.cv-status:empty {
+  flex-basis: 0;
+  padding: 0;
+  border-top: 0;
+}
 .cv-inspector {
   display: inline-flex;
   flex-wrap: wrap;
@@ -491,11 +497,23 @@ path.cc-wire.draft {
   margin: 4px 0;
 }
 
-/* reduction viewer: source left, target right, gadget instances beside them */
+/* reduction viewer: source left, target right, gadget instances beside them; in a narrow
+   pane, source above target, with the instances in a strip below */
+.rv {
+  container-type: inline-size;
+}
 .rv-body {
   flex: 1;
   min-height: 0;
   display: flex;
+}
+.rv .cp-head {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.rv .cp-head > strong,
+.rv .cp-head button {
+  white-space: nowrap;
 }
 .rv-side {
   flex: 1;
@@ -540,6 +558,33 @@ path.cc-wire.draft {
   border-top: 1px solid var(--border);
   background: var(--panel);
 }
+@container (max-width: 760px) {
+  .rv-body {
+    flex-wrap: wrap;
+  }
+  .rv-side {
+    flex: 1 1 45%;
+    min-height: 140px;
+  }
+  .rv-groups {
+    flex: 1 0 100%;
+    width: auto;
+    max-height: 90px;
+    border-top: 1px solid var(--border);
+  }
+}
+@container (max-width: 420px) {
+  .rv-body {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .rv-side {
+    flex: 1 0 160px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
 @media (max-width: 900px) {
   .rv-body {
     flex-direction: column;
@@ -571,4 +616,13 @@ path.cc-wire.draft {
 .cc-pin.port.selected rect {
   stroke: var(--text);
   stroke-width: 3;
+}
+
+/* the two small canvases of the viewer: compact tool rows */
+.rv .cv-tools {
+  padding: 2px 4px;
+  gap: 2px;
+}
+.wb .rv .cv-tools button {
+  padding: 0 6px;
 }

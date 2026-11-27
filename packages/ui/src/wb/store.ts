@@ -111,6 +111,20 @@ export interface WorkbenchState {
   tour: { entry: GalleryEntry; step: number } | null;
   /** Why a link could not be opened; shown on the start screen. */
   startMessage: string | null;
+  /** The console's tab, and whether its body is shown or only its tab strip. */
+  consoleTab: ConsoleTab;
+  consoleOpen: boolean;
+}
+
+export type ConsoleTab = 'problems' | 'log' | 'jobs';
+const CONSOLE_KEY = 'gadgetlab.console';
+
+function storedConsoleOpen(): boolean {
+  try {
+    return localStorage.getItem(CONSOLE_KEY) !== 'closed';
+  } catch {
+    return true;
+  }
 }
 
 const EMPTY_SNAP: SchedulerSnapshot = { version: 0, objects: [], jobs: [], diagnostics: [] };
@@ -148,6 +162,8 @@ export const useWb = create<WorkbenchState>(() => ({
   includes: [],
   dialog: null,
   tour: null,
+  consoleTab: 'problems',
+  consoleOpen: storedConsoleOpen(),
   startMessage: null,
 }));
 
@@ -528,6 +544,11 @@ export function showStart(): void {
   set({ screen: 'start' });
 }
 
+/** Leave the start screen for the project that is still open behind it. */
+export function backToWorkbench(): void {
+  if (useWb.getState().id !== null) set({ screen: 'workbench' });
+}
+
 type PickerWindow = Window & {
   showOpenFilePicker?: (o?: unknown) => Promise<FileSystemFileHandle[]>;
   showSaveFilePicker?: (o?: unknown) => Promise<FileSystemFileHandle>;
@@ -686,6 +707,22 @@ export function closeHelp(): void {
 
 export function setSettingsOpen(open: boolean): void {
   set({ settingsOpen: open });
+}
+
+/** Show the console's body or only its tab strip; the choice outlives a reload. */
+export function setConsoleOpen(open: boolean): void {
+  set({ consoleOpen: open });
+  try {
+    localStorage.setItem(CONSOLE_KEY, open ? 'open' : 'closed');
+  } catch {
+    // not persisted
+  }
+}
+
+/** Show a tab of the console, opening it if it was collapsed. */
+export function showConsoleTab(tab: ConsoleTab): void {
+  set({ consoleTab: tab });
+  if (!useWb.getState().consoleOpen) setConsoleOpen(true);
 }
 
 // A small hook for browser tests and for scripting from the console: the

@@ -29,6 +29,7 @@ import { recentProjects, deleteStoredProject, type StoredProject } from './persi
 import { Results } from './Results';
 import { StatusBadge } from './StatusBadge';
 import {
+  backToWorkbench,
   BLANK_PROJECT,
   canChooseFolder,
   chooseIncludeFolder,
@@ -52,6 +53,7 @@ import {
   setDialog,
   setLimits,
   setSettingsOpen,
+  showConsoleTab,
   showStart,
   startTour,
   useWb,
@@ -195,11 +197,21 @@ function Toolbar() {
       </button>
       <span className="wb-spacer" />
       {inWb && (
-        <span className="wb-file muted" data-testid="file-name">
+        <span className="wb-file muted" data-testid="file-name" title={fileName}>
           {fileName}
           {unsaved ? ' •' : ''}
-          {jobs > 0 ? ` · ${jobs} job${jobs === 1 ? '' : 's'}` : ''}
         </span>
+      )}
+      {inWb && jobs > 0 && (
+        <button
+          className="wb-jobs-button"
+          data-testid="jobs-button"
+          onClick={() => showConsoleTab('jobs')}
+          title="Checks running or queued; click to see them and cancel"
+        >
+          <span className="wb-spinner" aria-hidden="true" />
+          {jobs} job{jobs === 1 ? '' : 's'}
+        </button>
       )}
       <ThemeToggle />
       <button onClick={() => setSettingsOpen(true)} title="Limits and colour theme">
@@ -518,15 +530,31 @@ function IncludedNotice() {
 // ---------------------------------------------------------------------------
 // Start screen
 
+/**
+ * After the start screen, put the keyboard focus where work begins: the tour's panel when a tour
+ * runs, else the active item of the project tree, else its first item.
+ */
+function focusWorkbench() {
+  requestAnimationFrame(() => {
+    const el =
+      document.querySelector<HTMLElement>('[data-testid="tour"] button') ??
+      document.querySelector<HTMLElement>('.wb-tree-item.active') ??
+      document.querySelector<HTMLElement>('.wb-tree-item');
+    el?.focus();
+  });
+}
+
 function StartScreen() {
   const [recent, setRecent] = useState<StoredProject[] | null>(null);
   const message = useWb((s) => s.startMessage);
   useEffect(() => {
     void recentProjects().then(setRecent);
   }, []);
+  const current = useWb((s) => (s.id !== null ? s.fileName : null));
   const open = async (file: string, text: string, tour: boolean) => {
     await openProject(text, file);
     if (tour) startTour(file);
+    focusWorkbench();
   };
   return (
     <main className="wb-start">
@@ -541,6 +569,20 @@ function StartScreen() {
           GadgetLab checks reduction gadgets exhaustively with clingo, in your browser. Take the
           tour of an example, start from a blank project, or open a <code>.gdg</code> file.
         </p>
+        {current && (
+          <p>
+            <button
+              className="primary"
+              data-testid="back-to-project"
+              onClick={() => {
+                backToWorkbench();
+                focusWorkbench();
+              }}
+            >
+              ← Back to {current}
+            </button>
+          </p>
+        )}
         <h3>Example gallery</h3>
         <ul className="wb-gallery">
           {GALLERY.map((g) => (
@@ -558,6 +600,7 @@ function StartScreen() {
                 <button
                   className="primary"
                   data-testid={`tour-${g.file}`}
+                  aria-label={`Take the tour of ${g.title}`}
                   onClick={() => void open(g.file, g.text, true)}
                 >
                   Take the tour
@@ -688,7 +731,8 @@ function ThemeToggle() {
       aria-label={`Colour theme: ${now}. Switch to ${THEME_LABEL[next].toLowerCase()}`}
       title={`Colour theme: ${now}. Click for ${THEME_LABEL[next].toLowerCase()}`}
     >
-      <ThemeIcon choice={choice} /> {THEME_LABEL[choice]}
+      <ThemeIcon choice={choice} />
+      <span className="wb-theme-text">{THEME_LABEL[choice]}</span>
     </button>
   );
 }

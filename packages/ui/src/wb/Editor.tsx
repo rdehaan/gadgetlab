@@ -17,7 +17,8 @@ import {
   history,
   historyKeymap,
   isolateHistory,
-  indentWithTab,
+  indentLess,
+  indentMore,
   redo,
   undo,
 } from '@codemirror/commands';
@@ -68,6 +69,20 @@ const activeBlockField = StateField.define<DecorationSet>({
 });
 
 // ---------------------------------------------------------------------------
+// Tab: indent, or move on when the editor was only passed through
+
+let lastTabKey = 0;
+if (typeof window !== 'undefined')
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Tab') lastTabKey = Date.now();
+    },
+    true,
+  );
+const tabPasses = { on: false };
+
+// ---------------------------------------------------------------------------
 // Completion and hover, from core and the help sources
 
 function complete(ctx: CompletionContext): CompletionResult | null {
@@ -82,9 +97,12 @@ function complete(ctx: CompletionContext): CompletionResult | null {
     gadget: 'class',
     formula: 'keyword',
   };
+  // inside a block, the names that belong there come before the words of block headers
+  const boost: Record<string, number> = { 'sub-block': 20, port: 10, predicate: 5, keyword: -10 };
   const options = completions(project, fileName, ctx.pos).map((c) => ({
     label: c.label,
     type: type[c.type] ?? 'text',
+    boost: boost[c.type] ?? 0,
     ...(c.detail ? { detail: c.detail } : {}),
   }));
   return { from: word ? word.from : ctx.pos, options, validFor: /^[\w']*$/ };
@@ -254,9 +272,30 @@ export function Editor() {
         ...historyKeymap,
         ...completionKeymap,
         ...lintKeymap,
-        indentWithTab,
+        // Tab indents, except right after the editor was reached with Tab: then it moves on,
+        // so that tabbing through the page does not get stuck here (Escape, then Tab, also
+        // leaves the editor)
+        {
+          key: 'Tab',
+          run: (v) => !tabPasses.on && indentMore(v),
+          shift: (v) => !tabPasses.on && indentLess(v),
+        },
       ]),
+      EditorView.domEventHandlers({
+        focus: () => {
+          tabPasses.on = Date.now() - lastTabKey < 200;
+        },
+        mousedown: () => {
+          // a click comes before the focus it gives: it is not a Tab arriving
+          lastTabKey = 0;
+          tabPasses.on = false;
+        },
+        keydown: (e) => {
+          if (e.key !== 'Tab' && e.key !== 'Shift') tabPasses.on = false;
+        },
+      }),
       EditorView.contentAttributes.of({
+        'aria-description': 'Tab indents. Press Escape, then Tab, to leave the editor.',
         'aria-label': 'Project text',
         'data-testid': 'editor',
         tabindex: '0',

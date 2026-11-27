@@ -204,7 +204,7 @@ export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
       {!shown ? (
         <p className="muted cp-none" data-testid="viewer-empty">
           {isTest
-            ? 'Run the test, then open a row of its results table here to see the source instance and its image.'
+            ? 'Press View on a row of the instance table, in the results panel, to see that source instance and its image here. Run the test first if the table is empty.'
             : instances.length
               ? 'Choose a source instance to expand the reduction on it.'
               : `Write an instance block of ${red.source.name} to expand the reduction on it, or open a row of one of its tests.`}

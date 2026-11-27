@@ -347,8 +347,9 @@ export class CheckScheduler {
         ...(this.opts.cache ? { cache: this.opts.cache } : {}),
         concurrency: this.concurrency,
         onProgress: (p) => {
-          const rows = j.progress?.rows ?? [];
-          if (p.row) rows.push(p.row);
+          // a new array per row: the UI memoises on it, so it must not be changed in place
+          const before = j.progress?.rows ?? [];
+          const rows = p.row ? [...before, p.row] : before;
           j.progress = { done: p.done, total: p.total, failures: p.failures, rows };
           this.progressed();
         },

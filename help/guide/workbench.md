@@ -10,8 +10,8 @@ checks of the active object run.
 - **Diagnostics** from lint and clingo are underlined at your own line and column, with a mark
   in the gutter. Hover for the message; a lint code links to its entry in
   [Lint codes](lint.md). Clingo messages come from the assembled program and are mapped back.
-- **Completion** (Ctrl+Space) offers block keywords at the top level, sub-block names inside a
-  block, and inside a body the predicates of the signature, reserved names, port names and,
+- **Completion** (Ctrl+Space) offers block keywords at the top level, sub-block names first
+  inside a block, and inside a body the predicates of the signature, reserved names, port names and,
   in `parts` and `rules`, gadget names.
 - **Hover** over a block keyword or sub-block name for a one-paragraph summary.
 - **Undo and redo** cover every edit, including Freeze as contract and every edit made on the
@@ -34,9 +34,11 @@ shows the flattened structure instead. A stub shows its ports. See
 ## Tabs and the project tree
 
 The project tree lists every block, with properties and contracts nested under their gadget, and
-a status mark on each: ✓ Verified, ✗ Refuted, ● relation computed, ○ Stale, ? Unknown,
-✓* Verified, assuming stubs, ! error, ⊘ blocked, – not checked, T Tested (a bounded test passed; the tab states the number
-of instances).
+a status mark on each: ✓ Verified, ✗ Refuted, ● relation computed, ○ Stale or not run yet,
+? Unknown, ✓* Verified, assuming stubs, ! error, ⊘ blocked, – not checked, T Tested (a bounded
+test passed; the tab states the number of instances). A turning ring marks a check that is
+running; in the results panel its badge says **Running**, with the instances done for a test,
+or **Queued**. A check that has never run reads **Not run** rather than Stale.
 
 Clicking an item opens its tab and moves the editor to the block. Moving the cursor into a block
 also selects its object, in a preview tab (shown in italics) that the next cursor move
@@ -45,7 +47,8 @@ replaces. The active block is shaded in the editor.
 ## Live checking
 
 The relation and all properties and contracts of the active gadget run automatically, within a
-2-second budget; on the tab of a stub, so does its `implement` check. A check that needs longer is stopped and stays **Stale** until you run it with
+2-second budget; on the tab of a stub, so does its `implement` check. A check that needs longer
+is stopped and stays **Stale** until you run it with
 its **Run** button (**Compute** for a relation) or with **Run all checks**. **Run all checks**
 also runs every test, which can take minutes; tests never run after an edit. Everything outside the active tab is Stale until
 it is run. Results are cached by fingerprint in the browser, so an unchanged check is never run
@@ -61,7 +64,7 @@ One column per port and per summary (Σ), one row per interface state.
   it.
 - **Inputs and outputs:** tick _inputs/outputs_ and mark some columns as inputs. For each input
   combination, the table shows the set of achievable values of every other column.
-- **Witnesses:** click ◉ in front of a row to paint a witness of that state on the canvas. With
+- **Witnesses:** click ◉ in the **Paint** column, in front of a row, to paint a witness of that state on the canvas. With
   the button focused, the arrow keys step through further witnesses.
 - **Freeze as contract** writes the current relation into an exact `table` contract after the
   gadget.
@@ -79,13 +82,20 @@ realisable_. **Paint** and ◉ show a witness on the canvas.
 
 - **Problems:** all diagnostics; click a position to jump there.
 - **Log:** finished checks with their status and time, saves and other events.
-- **Jobs:** queued and running checks, each with a Cancel button. Cancelling restarts that
-  solver engine.
+- **Jobs:** queued and running checks, each with a Cancel button, and **Cancel all**.
+  Cancelling restarts that solver engine. While checks run, the toolbar shows how many, with a
+  turning ring; click it to open this tab.
+
+**Hide** collapses the console to its tab strip, which still shows the counts; a tab opens it
+again. Drag its top edge, or focus the edge and press Up or Down, to change its height. Both
+choices are kept in the browser.
 
 ## Files and storage
 
 - **Autosave:** every edit is saved in the browser (IndexedDB). Reloading the page reopens the
-  project, and the start screen lists recent projects.
+  project, and the start screen lists recent projects; **forget** removes one from the list.
+- **New** shows the start screen: the gallery, a blank project, a file, or **Back to** the
+  project that is open.
 - **Open** reads a `.gdg` file; you can also drop one on the window.
 - **Save** writes back to the opened file where the browser supports it (Chrome, Edge);
   elsewhere it downloads the file.

@@ -1,0 +1,81 @@
+{
+  "statuses": {
+    "palette": "ok",
+    "varg": "ok",
+    "varg_bool": "verified",
+    "nae": "ok",
+    "nae_iff": "verified",
+    "nae_spec": "verified",
+    "nae3_to_col3": "ok",
+    "tiny": "tested"
+  },
+  "relations": {
+    "palette": [
+      "state(base,bb) state(f,ff) state(t,tt)"
+    ],
+    "varg": [
+      "state(base,bb) state(f,ff) state(neg,ff) state(pos,tt) state(t,tt)",
+      "state(base,bb) state(f,ff) state(neg,tt) state(pos,ff) state(t,tt)"
+    ],
+    "nae": [
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),ff)"
+    ]
+  },
+  "sides": {},
+  "tests": {
+    "tiny": {
+      "instances": 400,
+      "decided": 400,
+      "source": {
+        "yes": 224,
+        "no": 176
+      },
+      "target": {
+        "yes": 224,
+        "no": 176
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward abstract": {
+          "checked": 576,
+          "failed": 0
+        },
+        "backward abstract": {
+          "checked": 576,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": true
+    }
+  }
+}

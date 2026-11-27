@@ -14,9 +14,10 @@ and CI runs `gadgetlab check` over every example.
 | [`sat3_to_is.gdg`](sat3_to_is.gdg)                   | 3-SAT to Independent Set: conflict edges with `out/1`, the `self` child at the contract level, and a deliberately broken reduction            |
 | [`clique_to_mcclique.gdg`](clique_to_mcclique.gdg)   | Clique to Multicoloured Clique: an fpt-reduction with no gadgets                                                                              |
 | [`qbf_to_acol.gdg`](qbf_to_acol.gdg)                 | QBF to the alternating colouring game: a PSPACE-complete source, game trees evaluated in a plain encoding, an included library file           |
+| [`nae3_to_col3.gdg`](nae3_to_col3.gdg)               | NAE-3-SAT to 3-colouring: the solution of the user guide's exercise, "A reduction from scratch"; its blocks are quoted there as excerpts      |
 
-The last three have no guided tour (`tour` may be left out of a gallery entry); they are there to
-play with.
+The last four have no guided tour (`tour` may be left out of a gallery entry); three are there to play with, and
+the last is the exercise's solution.
 
 [`gallery.json`](gallery.json) is the gallery of the start screen: a title, a blurb, feature
 tags and, for most examples, a guided tour. Core validates it (`packages/core/src/gallery.ts`), and

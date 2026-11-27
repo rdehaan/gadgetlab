@@ -401,5 +401,17 @@
     "title": "QBF to the alternating colouring game",
     "blurb": "A PSPACE-complete source with any quantifier prefix. Both problems evaluate their game tree in a plain encoding, and the gadgets of the worked example build the target.",
     "features": ["PSPACE", "game-tree encoding", "bitwise arithmetic", "include", "mode concrete"]
+  },
+  {
+    "file": "nae3_to_col3.gdg",
+    "title": "Exercise: NAE-3-SAT to 3-colouring",
+    "blurb": "The solution of the guide's exercise, \"A reduction from scratch\": build it yourself from a blank project first, then compare.",
+    "features": [
+      "exercise solution",
+      "drawn gadget",
+      "spec contract",
+      "witness maps",
+      "test in mode both"
+    ]
   }
 ]

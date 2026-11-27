@@ -2,6 +2,7 @@
 //   gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
 //   gadgetlab export <project.gdg> <name> [--out <dir>]
 //   gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
+//   gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...]
 // Exit codes: 0 when every check passes, 1 on any error, Unknown or Refuted
 // result, 2 on a usage error or an unreadable project file. `decide` exits
 // with 0 when every instance is decided, yes or no.
@@ -27,6 +28,13 @@ import {
   type ObjectReport,
   type Project,
   type ProjectDiagnostic,
+  scaffoldError,
+  scaffoldProblem,
+  scaffoldRoles,
+  SCAFFOLD_SHAPES,
+  SCAFFOLD_WITNESSES,
+  type ScaffoldShape,
+  type ScaffoldWitness,
 } from '@gadgetlab/core';
 import { CLINGO_VERSION, CLINGO_WASM_VERSION } from '@gadgetlab/engine';
 import { createNodePool } from '@gadgetlab/engine/node';
@@ -34,6 +42,7 @@ import { createNodePool } from '@gadgetlab/engine/node';
 const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
        gadgetlab export <project.gdg> <name> [--out <dir>]
        gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
+       gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
        gadgetlab --version`;
 
 /** Reads local files from disk and https URLs over the network. */
@@ -176,9 +185,10 @@ function formatTest(o: ObjectReport): string[] {
   ];
   if (s.instances === 0) return [...out, ''];
   const overBudget = t.rows.filter((r) => r.overBudget).length;
+  const [left, right] = s.subject === 'problem' ? ['encoding', 'reference'] : ['source', 'target'];
   out.push(
-    `  instances: ${s.instances}${s.complete ? ' (all there are)' : ''}; source ${s.source.yes} yes, ${s.source.no} no; ` +
-      `target ${s.target.yes} yes, ${s.target.no} no (${s.levels.join(' and ')}); ` +
+    `  instances: ${s.instances}${s.complete ? ' (all there are)' : ''}; ${left} ${s.source.yes} yes, ${s.source.no} no; ` +
+      `${right} ${s.target.yes} yes, ${s.target.no} no${s.levels.length ? ` (${s.levels.join(' and ')})` : ''}; ` +
       `${s.failures} failing, ${s.timeouts - overBudget} timed out` +
       `${overBudget ? `, ${overBudget} over the limit on solver calls` : ''}${s.errors ? `, ${s.errors} with errors` : ''}`,
   );
@@ -191,6 +201,7 @@ function formatTest(o: ObjectReport): string[] {
     out.push(
       `  ${d.text}: ${d.compared} of ${d.groups} groups with two or more instances, ${d.failed} instances failing`,
     );
+  for (const w of s.warnings ?? []) out.push(`  warning: ${w}`);
   const counted = t.rows.filter((r) => r.counts?.source !== undefined);
   if (counted.length)
     out.push(
@@ -209,7 +220,13 @@ function formatTest(o: ObjectReport): string[] {
     );
     for (const f of r.failures) {
       // these kinds say what they found only in their message
-      const told = ['error', 'count-mismatch', 'no-solution', 'dependency'].includes(f.kind);
+      const told = [
+        'error',
+        'count-mismatch',
+        'no-solution',
+        'dependency',
+        'reference-mismatch',
+      ].includes(f.kind);
       out.push(
         `    ${failureLabel(f.kind)}${f.level ? ` (${f.level})` : ''}${told ? `: ${f.message}` : ''}`,
       );
@@ -251,6 +268,10 @@ function formatText(report: CheckReport, file: string, project: Project): string
     } else if (o.kind === 'test' && o.test) {
       if (out.length && out[out.length - 1] !== '') out.push('');
       out.push(...formatTest(o));
+    } else if (o.kind === 'instance' && o.known) {
+      out.push(`instance ${o.name}: ${statusLabel(o.status)}${o.message ? ` (${o.message})` : ''}`);
+      if (o.status === 'refuted' && o.known.witness?.length)
+        out.push(`  solution: ${o.known.witness.join(' ')}`);
     } else if (o.kind === 'property' && o.bindings) {
       out.push(...formatProperty(o));
     } else if ((o.kind === 'contract' || o.kind === 'implement') && o.contract) {
@@ -308,6 +329,7 @@ function toJson(report: CheckReport, project: Project) {
           }
         : {}),
       ...(o.refinement ? { refinement: o.refinement } : {}),
+      ...(o.known ? { known: o.known } : {}),
       ...(o.test
         ? {
             test: {
@@ -556,6 +578,64 @@ async function decide(args: string[]): Promise<number> {
   }
 }
 
+/**
+ * `gadgetlab new problem <name> --shape S --witness W`: prints a new problem
+ * (the problem wizard of M14) as a complete file, or with `--blocks` as blocks
+ * to paste into a project.
+ */
+function newCommand(args: string[]): number {
+  const [what, name, ...rest] = args;
+  const usage = () => {
+    console.error(
+      `${USAGE}\n\nshapes: ${SCAFFOLD_SHAPES.join(', ')}\nwitnesses: ${SCAFFOLD_WITNESSES.join(', ')}\n` +
+        SCAFFOLD_SHAPES.map(
+          (s) =>
+            `roles of ${s}: ${scaffoldRoles(s)
+              .map((r) => r.role)
+              .join(', ')}, witness`,
+        ).join('\n'),
+    );
+    return 2;
+  };
+  if (what !== 'problem' || !name) return usage();
+  let shape: string | undefined;
+  let witness: string | undefined;
+  let header = true;
+  const names: Record<string, string> = {};
+  for (let k = 0; k < rest.length; k++) {
+    const a = rest[k]!;
+    if (a === '--shape') shape = rest[++k];
+    else if (a === '--witness') witness = rest[++k];
+    else if (a === '--blocks') header = false;
+    else if (a === '--pred') {
+      const m = /^(\w+)=(.+)$/.exec(rest[++k] ?? '');
+      if (!m) {
+        console.error('gadgetlab new: --pred takes <role>=<name>, such as --pred edge=adj');
+        return 2;
+      }
+      names[m[1]!] = m[2]!;
+    } else {
+      console.error(`gadgetlab new: unknown option ${a}`);
+      return usage();
+    }
+  }
+  if (!shape || !witness) return usage();
+  const opts = {
+    name,
+    shape: shape as ScaffoldShape,
+    witness: witness as ScaffoldWitness,
+    names,
+    header,
+  };
+  const problem = scaffoldError(opts);
+  if (problem) {
+    console.error(`gadgetlab new: ${problem}`);
+    return 2;
+  }
+  process.stdout.write(scaffoldProblem(opts));
+  return 0;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === '--version' || command === '-v') {
@@ -567,6 +647,7 @@ export async function main(argv: string[]): Promise<number> {
   if (command === 'check') return check(rest);
   if (command === 'export') return exportCommand(rest);
   if (command === 'decide') return decide(rest);
+  if (command === 'new') return newCommand(rest);
   console.error(USAGE);
   return command === undefined || command === '--help' || command === '-h' ? 0 : 2;
 }

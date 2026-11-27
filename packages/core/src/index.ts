@@ -46,3 +46,6 @@ export * from './share';
 export * from './fragmentFile';
 export * from './gallery';
 export * from './llms';
+export * from './known';
+export * from './problemtest';
+export * from './scaffold';

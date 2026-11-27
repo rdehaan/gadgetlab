@@ -37,7 +37,8 @@ include     = "include" string "." ;                  (* https URL or relative p
 block       = problem | instance | gadget | contract | property | implement | reduction | test ;
 
 problem     = "problem" name "{" { subblock } "}" ;
-instance    = "instance" name ":" name "{" { subblock } "}" ;
+instance    = "instance" name ":" name "{" { subblock | known } "}" ;
+known       = "expect" ( "yes" | "no" | "count" int ) "." ;        (* each at most once (M14) *)
 gadget      = "gadget" name ":" name [ "composite" | "stub" ] "{" { subblock | modestmt } "}" ;
 contract    = "contract" name "on" name ( "exact" | "sound" | "complete" ) "{" { subblock } "}" ;
 property    = "property" name "on" name [ "for" sweep { "," sweep } ] "{" [ subblock ] formula "." "}" ;
@@ -46,7 +47,7 @@ implement   = "implement" name "by" name [ "with" rename { "," rename } ] "." ;
 rename      = term "->" term ;
 reduction   = "reduction" name ":" name "->" name "{" { subblock | depends } "}" ;
 depends     = "depends" name { "," name } "on" ( name { "," name } | "nothing" ) "." ;
-test        = "test" name "on" name "{" { subblock | instfrom | option } "}" ;
+test        = "test" name "on" name "{" { subblock | instfrom | option } "}" ;   (* on a reduction or a problem *)
 instfrom    = "instances" "from" name { "," name } "." ;
 option      = ( "limit" int | "sample" int "seed" int | "timeout" int
               | "expect" expectval { "," expectval }
@@ -119,6 +120,7 @@ an integer, so it can be compared and computed with, as in `count(state(a,A)) <=
 |  | `forall` (repeatable) | clingo | Quantified block (spec §7) |
 |  | `check` | clingo | Final check of a quantified problem (spec §7) |
 |  | `fragment` | clingo | Encoding used for gadgets; defaults to the encoding |
+|  | `reference` | clingo | A second, independent decider (M14): plain clingo, may call Lua; tests on the problem compare it with the encoding |
 |  | `observe` | clingo | Rules with heads `state/2` or `summary/2` |
 |  | `view` | declarations | Drawing declarations |
 | `instance` | `facts` | clingo | Clingo, normally ground facts |
@@ -161,6 +163,7 @@ What each clingo sub-block sees and must derive:
 | Sub-block                   | Sees                                                | Derives                                    | Constraint                                                                                                                                                                                               |
 | --------------------------- | --------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `encoding`, `fragment`      | sort facts, instance facts, `port/1` (gadgets)      | witness atoms                              | no `#show`, `#minimize`, `#maximize`, weak constraints                                                                                                                                                   |
+| `reference`                 | sort facts, instance facts, Lua table `instance`    | nothing required; witness atoms optional   | as `encoding`; used only by tests on the problem; with `#script (lua)` the tool prepends a Lua table `instance` (predicate name to a list of argument lists; integers as numbers, other terms as their text)                                         |
 | `exists`, `forall`, `check` | sort facts, instance facts, earlier blocks' atoms   | witness atoms                              | as above; decided by the quantified solver (section 6)                                                                                                                                                   |
 | `observe`                   | witness atoms, instance facts, `port/1`, sort facts | `state/2`, `summary/2`                     | the only place besides `spec` and `combine` to derive them                                                                                                                                               |
 | `facts`                     | sort facts, gadget parameters as constants          | instance facts                             | ground facts are linted (L05); rules are legal                                                                                                                                                           |
@@ -514,6 +517,28 @@ direction (`equivalent`, `yes_to_yes`, `no_to_no`; default `equivalent`), and an
   fact of the fixed part), and for prediction-preserving reductions, where examples and concepts
   are mapped separately.
 
+**Known answers (M14).** An instance block may hold `expect yes.`, `expect no.` and
+`expect count N.` (at most one answer and one count; `count 0` means no, and contradictions are
+parse errors). The instance then gets an object report of kind `instance`: it is decided with the
+encoding (the quantified solver for quantified problems), and for a count its solutions are
+enumerated, projected onto the witness signature, up to the table row limit. `verified` if all
+agree, `refuted` otherwise, with `known.answer`, `known.count` and one solution in
+`known.witness`; a count beyond the row limit is `unknown`. `expect count` on a quantified problem
+is L17. Instances without `expect` get no report.
+
+**Tests on a problem (M14).** `test T on P` with P a problem needs `P.reference` (L17). Per
+instance of the family: decide with the encoding (row `source`), decide with the reference (row
+`reference`; one plain clingo call, even for a quantified P), and fail with
+`reference-mismatch` where they differ (only one direction with `yes_to_yes` or `no_to_no`).
+With `expect parsimonious` both sides' solutions are counted on the witness signature
+(`count-mismatch`); the reference must derive a witness predicate (L17). `mode`, `levin` and
+`pls` are L17; `witnesses` is ignored. The summary has `subject: "problem"`, with `source` the
+encoding's answers and `target` the reference's, and `warnings`, from three sanity checks over
+the family: the encoding never said no (or never yes); a witness predicate is true in no
+solution (from the brave consequences of each yes-instance); for a problem with `fragment`, an
+instance where the fragment (with the facts, `#defined port/1`) is unsatisfiable but the encoding
+is not. Warnings appear in the message after "warning:" and never change the status.
+
 **Quantified problems.** A problem may replace `encoding` by blocks Q1 B1, …, Qk Bk (each
 `exists` or `forall`, in the order written) and a `check` C. An instance I is a yes-instance
 iff: Q1 answer set M1 of B1 with I, Q2 answer set M2 of B2 with I and M1, …, such that C with I
@@ -629,7 +654,8 @@ problem if a `place` has a variable gadget name), and a stub's contracts and imp
 fingerprint differs from the current one is Stale.
 
 **Live checking in the app.** After an edit and a 300 ms pause, the active gadget's relation,
-properties and contracts (and, for a stub, its `implement` check) run within the
+properties and contracts (and, for a stub, its `implement` check; for an instance its known
+answer; for a problem the known answers of its instances) run within the
 automatic-check budget; tests never run automatically, but **Run all checks** includes them; checks over budget stay Stale
 until run explicitly.
 
@@ -687,6 +713,7 @@ keep the blocks of test instances small (a handful of quantified variables per b
 | [L14](#l14) | A declared port occurs in no fact | Warning |
 | [L15](#l15) | A `depends` statement names a predicate that is not in the instance signature of its problem | Error |
 | [L16](#l16) | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract | Error |
+| [L17](#l17) | A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks | Error |
 <!-- /generated -->
 
 Errors without a code: syntax errors, malformed declarations, unresolved block references
@@ -850,14 +877,33 @@ test l16t on l16 { instances { var(x). } expect levin. }
 Fix: `expect levin` needs `forward concrete` and `backward concrete`, `expect pls` a backward
 map; `expect parsimonious` and `levin` need mode `concrete` or `both`.
 
+### L17
+
+```gdg lint L17
+test l17 on sat3 { instances { var(x). } }
+```
+
+Fix: give the problem a `reference { … }`; drop `mode`, `expect levin` and `expect pls` from a
+test on a problem; with `expect parsimonious`, let the reference derive the witness predicates;
+use only `expect yes.` or `expect no.` on an instance of a quantified problem.
+
 ## 9. CLI
 
 ```bash
 gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
 gadgetlab export <project.gdg> <name> [--out <dir>]
 gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
+gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
 gadgetlab --version
 ```
+
+- `new problem` prints a new problem (the problem wizard): shapes `graph`, `digraph`, `cnf`,
+  `numbers`, `sets`, `schedule`; witnesses `subset`, `colouring`, `assignment`, `order`. The
+  output has the signature, the guess, `% TODO` lines for the constraints, a `reference`
+  skeleton, observe rules, a view, instances `<name>_yes` (`expect yes.`) and `<name>_no`
+  (`expect no.`, Refuted until the constraints exist) and `test <name>_encoding on <name>`. It
+  parses and passes lint. `--pred edge=adj` renames a role; `--blocks` leaves out the version
+  line. Exit code 2 on bad options.
 
 - `check` loads the project and its includes (https URLs and paths relative to the including
   file), lints it, computes the relations of concrete gadgets, and checks their properties and
@@ -1003,7 +1049,8 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
               "property",
               "implement",
               "reduction",
-              "test"
+              "test",
+              "instance"
             ]
           },
           "status": {
@@ -1641,6 +1688,20 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                   "complete": {
                     "type": "boolean",
                     "description": "True if these are all the instances the generator has"
+                  },
+                  "subject": {
+                    "type": "string",
+                    "enum": [
+                      "problem"
+                    ],
+                    "description": "A test on a problem: source counts the answers of the encoding, target those of the reference"
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "A test on a problem: the sanity checks that found something (warnings, not failures)"
                   }
                 },
                 "required": [
@@ -1700,6 +1761,15 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                         "no",
                         "unknown"
                       ]
+                    },
+                    "reference": {
+                      "type": "string",
+                      "enum": [
+                        "yes",
+                        "no",
+                        "unknown"
+                      ],
+                      "description": "A test on a problem: the reference's answer"
                     },
                     "sourceSize": {
                       "type": "object",
@@ -1770,6 +1840,7 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                               "count-mismatch",
                               "no-solution",
                               "dependency",
+                              "reference-mismatch",
                               "error"
                             ]
                           },
@@ -1837,6 +1908,52 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
               "rows"
             ],
             "description": "Tests: the options, the summary, and the instances that did not pass"
+          },
+          "known": {
+            "type": "object",
+            "properties": {
+              "expected": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "enum": [
+                      "yes",
+                      "no"
+                    ]
+                  },
+                  "count": {
+                    "type": "number"
+                  }
+                },
+                "required": []
+              },
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "yes",
+                  "no",
+                  "unknown",
+                  "error"
+                ]
+              },
+              "count": {
+                "type": "number",
+                "description": "The number of solutions, when a count was expected"
+              },
+              "witness": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "One solution of a yes-instance of a plain problem"
+              }
+            },
+            "required": [
+              "expected",
+              "answer"
+            ],
+            "description": "Instances with `expect` statements: what was expected and what the encoding gave"
           }
         },
         "required": [
@@ -2232,6 +2349,10 @@ The fragment encoding and the observe rules of the Hamiltonian Cycle example:
 
 ## 11. Patterns and pitfalls
 
+- **Trust the problems first.** Before any gadget: two or three known answers per problem, a
+  `reference` written as a brute force (clingo without the encoding's tricks, or a Lua loop over
+  `instance`), and `test … on <problem>` over a family small enough to have no-instances. A
+  warning "the encoding never said no" means the family cannot catch a missing constraint.
 - **The palette pattern.** Give every gadget the ports `t`, `f`, `base` and the triangle
   `edge(t,f). edge(f,base). edge(t,base).`, and glue all palettes together in the reduction.
   Duplicate facts vanish when ports are glued, and each gadget's states are defined on its own.

@@ -120,8 +120,8 @@ include "<https url or relative path>".
 
 problem  <name> { sorts{}? instance{} witness{}
                   ( encoding{} | (exists{} | forall{})+ check{} )
-                  fragment{}? observe{}? view{}? }
-instance <name> : <problem> { facts{} layout{}? }
+                  fragment{}? reference{}? observe{}? view{}? }
+instance <name> : <problem> { facts{} layout{}? [expect yes|no.] [expect count <n>.] }
 gadget   <name> : <problem> { params{}? ports{} facts{} observe{}? layout{}? }
 gadget   <name> : <problem> composite { params{}? ports{} parts{} facts{}? observe{}? combine{}?
                                         layout{}? [mode both|abstract|concrete.] }
@@ -133,7 +133,7 @@ reduction <name> : <problem> -> <problem> { rules{} accept{}?
                                             [forward concrete{}] [forward abstract{}]
                                             [backward concrete{}] [backward abstract{}]
                                             [depends <pred>, ... on <pred>, ... .]* }
-test     <name> on <reduction> { ( instances{} | instances from <name>, ... . ) <option>. ... }
+test     <name> on <reduction>|<problem> { ( instances{} | instances from <name>, ... . ) <option>. ... }
 ```
 
 ### Sub-block contents
@@ -144,6 +144,7 @@ test     <name> on <reduction> { ( instances{} | instances from <name>, ... . ) 
 | `instance`, `witness` | `edge(elem, elem). dur(elem, int).` | Argument sorts: `elem`, `int`, or a declared sort |
 | `encoding`, `fragment` | Any clingo program | No `#show`; the tool controls projection |
 | `exists`, `forall`, `check` | Clingo programs | Quantified alternative to `encoding`; see section 7 |
+| `reference` | Any clingo program, may call Lua | A second, independent decider, used by tests on the problem; see section 6 (added in M14) |
 | `observe` | Clingo rules with heads `state/2` or `summary/2` | May use witness atoms, instance facts, and `port/1` |
 | `params` | `w = 3. k = 2.` | Integer parameters with default values |
 | `ports` | `a. b. in(1). out.` | Ground terms naming elements; become `port/1` facts |
@@ -287,6 +288,7 @@ The lint pass runs on every edit, before any solver call. Errors block the check
 | L14 | A declared port occurs in no fact | Warning |
 | L15 | A `depends` statement names a predicate that is not in the instance signature of its problem (added in M13) | Error |
 | L16 | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract (added in M13) | Error |
+| L17 | A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks (added in M14) | Error |
 
 Some conditions can only be detected when a block is grounded: a `rules`, `parts`, `forward` or `backward` block with zero or several answer sets, and rule-derived facts that violate L05. These are reported as errors of the same codes at that time.
 
@@ -628,6 +630,46 @@ A reduction may also hold statements `depends T1, ... on S1, ... .`, with instan
 
 None of these checks covers running time or size bounds; they stay in the proof.
 
+### Known answers and tests on a problem
+
+Added in milestone 14, so that an encoding bug shows up at the problem, before any reduction is
+written.
+
+**Known answers.** An `instance` block may hold `expect yes.`, `expect no.` and `expect count N.`,
+each at most once and consistent with each other (`expect count 0.` means no). Such an instance
+is checked like a property, automatically on edit within the 2-second budget: it is decided with
+the encoding, and for a count its solutions are enumerated, projected onto the witness signature
+(as `expect parsimonious` counts them), up to the table row limit. The status is Verified or
+Refuted; a Refuted known answer shows the answer, a solution or the count found. Instances without
+`expect` have no check of their own.
+
+**The reference decider.** A problem may hold `reference { … }`: a second decider in plain clingo,
+written to be trusted by reading, such as a brute force. It may call Lua functions. When it holds a
+`#script (lua)` section, the tool prepends a Lua script that defines a global table `instance`,
+mapping each instance predicate name to the list of its facts' argument lists, with integers as
+Lua numbers and every other term as its clingo text. The reference sees the sort facts and the
+instance facts; it is used only by tests on the problem.
+
+**Tests on a problem.** `test <name> on <problem>` takes its family exactly like a test on a
+reduction (`instances`, `instances from`, `limit`, `sample`, `timeout`). Per instance it decides
+with the encoding and with the reference, and fails with "encoding and reference disagree" when
+the answers differ; `yes_to_yes` and `no_to_no` check one direction. With `expect parsimonious` it
+also compares the numbers of solutions on the witness signature, which needs a reference that
+derives witness predicates. `mode`, `levin` and `pls` do not apply (L17). The results reuse the
+test panel: the instance table shows the encoding's and the reference's answers, and any instance
+can be saved as an `instance` block.
+
+**Sanity checks.** A test on a problem also reports, as warnings in its message and never as
+failures: an encoding that never said no (or never yes) on the family; a witness predicate that
+is true in no solution of any instance; and, for a problem with a `fragment`, an instance where
+the fragment has no solution but the encoding has one (a fragment may only drop constraints).
+
+**The problem wizard.** The app's New problem dialog and `gadgetlab new problem` write a complete
+problem from a shape (graph, directed graph, CNF formula, numbers, set system, schedule) and a kind
+of witness (subset, colouring, assignment, order): signature, guess, `% TODO` lines for the
+constraints, a reference skeleton, observe rules, a view, two known-answer stubs and a test on the
+problem. The text is generated by core.
+
 ```
 reduction sat3_to_col3 : sat3 -> col3 {
   rules { ... }
@@ -700,7 +742,7 @@ Local lemmas for such reductions are usually about the check relation, not about
 - `qsat(...)` uses the quantified reading on the gadget's facts, for the rare local lemma that needs it.
 - Formula quantifiers over port states already express statements such as "for every state of the universal ports there is a state of the output".
 
-In tests, source and target instances of quantified problems are decided with the quantified solver. Abstract mode for quantified targets is out of scope for v1; such tests run in concrete mode. `expect parsimonious`, `levin` and `pls` need solutions of both problems and are not available either (L11); `depends` statements are.
+In tests, source and target instances of quantified problems are decided with the quantified solver. Known answers of their instances are decided the same way; `expect count` is not available (L17). A `reference` of a quantified problem is decided by one plain clingo call, so it is typically a disjunctive (saturation) encoding. Abstract mode for quantified targets is out of scope for v1; such tests run in concrete mode. `expect parsimonious`, `levin` and `pls` need solutions of both problems and are not available either (L11); `depends` statements are.
 
 ### Gallery example: 2-colouring extension
 

@@ -62,17 +62,22 @@ instance mixed : nae3 {
     lit(c1,1,x,pos). lit(c1,2,y,pos). lit(c1,3,z,pos).
     lit(c2,1,x,neg). lit(c2,2,y,neg). lit(c2,3,z,pos).
   }
+  expect yes.
 }
 ```
 
 ```gdg excerpt nae3_to_col3.gdg
 instance stuck : nae3 {
   facts { var(x). clause(c1). lit(c1,1,x,pos). lit(c1,2,x,pos). lit(c1,3,x,pos). }
+  expect no.
 }
 ```
 
 Open `mixed` and press **Solve** above its canvas: a solution is painted. `stuck` says "This is
-a no-instance: it has no solution." The canvas draws `lit` as links from clauses to variables,
+a no-instance: it has no solution." The `expect yes.` and `expect no.` lines state these known
+answers, so they are checked on every edit, like properties: both instances show a Verified
+badge in the tree, and if a later edit of the encoding breaks one, its badge turns red. See
+[Writing a problem you can trust](trust.md). The canvas draws `lit` as links from clauses to variables,
 because `lit` has two `elem` arguments; a [view](language.md#view) can change that, but it is
 not needed here.
 

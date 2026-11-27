@@ -39,6 +39,11 @@ const FRAGMENT = d('fragment', true, 'Encoding used for gadgets; defaults to the
 const EXISTS = d('exists', true, 'Quantified block (spec §7)', true);
 const FORALL = d('forall', true, 'Quantified block (spec §7)', true);
 const CHECK = d('check', true, 'Final check of a quantified problem (spec §7)');
+const REFERENCE = d(
+  'reference',
+  true,
+  'A second, independent decider (M14): plain clingo, may call Lua; tests on the problem compare it with the encoding',
+);
 const OBSERVE = d('observe', true, 'Rules with heads `state/2` or `summary/2`');
 const VIEW = d('view', false, 'Drawing declarations');
 const PARAMS = d('params', false, 'Integer parameters with defaults, such as `w = 3.`');
@@ -59,7 +64,19 @@ const BWD_A = d('backward abstract', true, 'Backward witness map over interface 
 const INSTANCES = d('instances', true, 'Clingo program; one source instance per answer set');
 
 export const SUB_BLOCKS: Record<BlockShape, SubBlockDef[]> = {
-  problem: [SORTS, INSTANCE, WITNESS, ENCODING, EXISTS, FORALL, CHECK, FRAGMENT, OBSERVE, VIEW],
+  problem: [
+    SORTS,
+    INSTANCE,
+    WITNESS,
+    ENCODING,
+    EXISTS,
+    FORALL,
+    CHECK,
+    FRAGMENT,
+    REFERENCE,
+    OBSERVE,
+    VIEW,
+  ],
   instance: [FACTS, LAYOUT],
   gadget: [PARAMS, PORTS, FACTS, OBSERVE, LAYOUT],
   composite: [PARAMS, PORTS, PARTS, FACTS, OBSERVE, COMBINE, LAYOUT],

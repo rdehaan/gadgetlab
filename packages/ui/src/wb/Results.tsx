@@ -105,6 +105,19 @@ export function Results() {
     );
   } else {
     const st = byName.get(b.name);
+    // known answers (M14): an instance's own, or every one of a problem, with its tests
+    const problemName =
+      b.kind === 'problem' ? b.name : b.kind === 'instance' ? b.problem.name : undefined;
+    const known = problemName
+      ? project.blocks.filter(
+          (x) =>
+            (x.kind === 'instance' &&
+              x.expect &&
+              (b.kind === 'problem' ? x.problem.name === problemName : x.name === b.name)) ||
+            (b.kind === 'problem' && x.kind === 'test' && x.reduction.name === problemName),
+        )
+      : [];
+    const hasReference = b.kind === 'problem' && b.subs.some((x) => x.name === 'reference');
     body = (
       <>
         <h2 className="wb-results-title">
@@ -113,10 +126,53 @@ export function Results() {
         </h2>
         <p className="muted small">
           {st?.note ??
-            (b.kind === 'problem' || b.kind === 'instance'
-              ? `${b.kind === 'instance' ? 'An instance' : 'A problem'} has no check of its own${b.kind === 'instance' ? '. Solve it on the canvas, or feed it to a reduction or a test.' : '; its gadgets and claims are checked.'}`
-              : 'Nothing to show for this object yet.')}
+            (b.kind === 'instance' && b.expect
+              ? 'Its known answer is checked on every edit, like a property.'
+              : b.kind === 'problem' || b.kind === 'instance'
+                ? `${b.kind === 'instance' ? 'An instance' : 'A problem'} has no check of its own${b.kind === 'instance' ? '. Solve it on the canvas, feed it to a reduction or a test, or state its answer with expect yes. or expect no.' : '; its gadgets, known answers and tests are checked.'}`
+                : 'Nothing to show for this object yet.')}
         </p>
+        {problemName && (
+          <section className="wb-section" aria-label="Known answers" data-testid="known-answers">
+            <h3>
+              Known answers and tests <HelpIcon page="guide/trust" />
+            </h3>
+            {known.length === 0 && (
+              <p className="muted small">
+                None yet. Add <code>expect yes.</code>, <code>expect no.</code> or{' '}
+                <code>expect count N.</code> to an instance of {problemName}
+                {b.kind === 'problem'
+                  ? hasReference
+                    ? `, or write a test on ${problemName}.`
+                    : `, or give ${problemName} a reference { … } and write a test on it.`
+                  : '.'}
+              </p>
+            )}
+            <ul className="wb-claims">
+              {known.map((c) =>
+                c.kind === 'test' ? (
+                  <li key={c.name} className="wb-claim" data-testid={`claim-${c.name}`}>
+                    <div className="wb-claim-head">
+                      <button className="wb-link" onClick={() => openTab(c.name, true)}>
+                        {c.name}
+                      </button>
+                      <span className="muted small">test on {problemName}</span>
+                      {byName.get(c.name) && <StatusBadge state={byName.get(c.name)!} />}
+                    </div>
+                  </li>
+                ) : (
+                  <Claim
+                    key={c.name}
+                    state={byName.get(c.name)}
+                    name={c.name}
+                    gadget={c.name}
+                    focused={c.name === active}
+                  />
+                ),
+              )}
+            </ul>
+          </section>
+        )}
         {b.readOnly && (
           <CodeView
             text={b.file.text.slice(b.span.start, b.span.end)}
@@ -720,6 +776,20 @@ function Claim({
             </p>
           )}
           {r?.message && <p className="small">{r.message}</p>}
+          {r?.known?.witness && r.known.witness.length > 0 && (
+            <p className="small">
+              A solution: <code>{r.known.witness.join(' ')}</code>{' '}
+              <button
+                onClick={() => {
+                  openTab(name, true);
+                  paintAtoms(name, r.known!.witness!, `a solution of ${name}`);
+                }}
+                data-testid={`paint-known-${name}`}
+              >
+                ◉ Paint
+              </button>
+            </p>
+          )}
           {r?.bindings && <Bindings bindings={r.bindings} gadget={gadget} />}
           {r?.contract && <ContractDetails c={r.contract} gadget={gadget} />}
           {r?.calls && r.calls.length > 0 && (

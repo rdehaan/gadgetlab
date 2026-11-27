@@ -25,6 +25,7 @@ import { Dialog } from './Dialog';
 import { ShareDialog } from './Share';
 import { Tour } from './Tour';
 import { TransferDialog } from './Transfer';
+import { NewProblemDialog } from './NewProblem';
 import { recentProjects, deleteStoredProject, type StoredProject } from './persist';
 import { Results } from './Results';
 import { StatusBadge } from './StatusBadge';
@@ -113,6 +114,7 @@ export function Workbench() {
       {settingsOpen && <Settings />}
       {dialog === 'share' && <ShareDialog />}
       {dialog === 'transfer' && <TransferDialog />}
+      {dialog === 'problem' && <NewProblemDialog />}
       {help && (
         <Suspense fallback={null}>
           <Help />
@@ -152,6 +154,14 @@ function Toolbar() {
       <strong className="wb-brand">GadgetLab</strong>
       <button onClick={showStart} title="New project or example">
         New
+      </button>
+      <button
+        onClick={() => setDialog('problem')}
+        disabled={!inWb}
+        title="Add a new problem to the project, from a shape and a kind of witness"
+        data-testid="new-problem"
+      >
+        New problem
       </button>
       <button onClick={() => void openFile()} title="Open a .gdg file (Ctrl+O)">
         Open

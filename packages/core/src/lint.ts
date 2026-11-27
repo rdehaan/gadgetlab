@@ -105,6 +105,11 @@ export const LINT_CODES: LintCode[] = [
     rule: '`expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract',
     severity: 'error',
   },
+  {
+    code: 'L17',
+    rule: 'A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks',
+    severity: 'error',
+  },
 ];
 
 /** The statements of a clingo sub-block, split once and cached. */
@@ -143,7 +148,7 @@ export function problemsOf(project: Project, block: Block): Problem[] {
       break;
     case 'test': {
       const r = getBlock(project, block.reduction.name, 'reduction');
-      out = r ? [p(r.source.name), p(r.target.name)] : [];
+      out = r ? [p(r.source.name), p(r.target.name)] : [p(block.reduction.name)];
       break;
     }
   }
@@ -195,6 +200,7 @@ class Linter {
     for (const b of this.project.blocks) if (b.kind === 'property') this.property(b);
     this.quantified();
     this.reductionKinds();
+    this.trust();
     for (const b of this.project.blocks) {
       if (b.kind === 'problem') {
         this.problemWarnings(b);
@@ -260,10 +266,13 @@ class Linter {
         want(b.source, 'problem');
         want(b.target, 'problem');
         break;
-      case 'test':
-        want(b.reduction, 'reduction');
+      case 'test': {
+        // a test is on a reduction, or (M14) on a problem
+        const on = this.project.byName.get(b.reduction.name);
+        if (on?.kind !== 'problem') want(b.reduction, 'reduction');
         for (const r of b.instancesFrom ?? []) want(r, 'instance');
         break;
+      }
       case 'implement':
         break; // L07, below
     }
@@ -879,6 +888,75 @@ class Linter {
         flag(
           `\`expect ${concreteOnly}\` is checked at the concrete level, so it needs mode concrete or both`,
         );
+    }
+  }
+
+  /** L17: tests on problems and known answers (M14). */
+  private trust() {
+    for (const b of this.project.blocks) {
+      if (b.kind === 'instance' && b.expect?.count !== undefined) {
+        const p = getBlock(this.project, b.problem.name, 'problem');
+        const span = b.statements.find(
+          (s) => s.words[0] === 'expect' && s.words[1] === 'count',
+        )?.span;
+        if (p && isQuantified(p) && span)
+          this.at(
+            b,
+            span.start,
+            span.end,
+            'L17',
+            `\`expect count\` needs solutions of \`${p.name}\`, which has quantified blocks; use \`expect yes.\` or \`expect no.\``,
+          );
+      }
+      if (b.kind !== 'test') continue;
+      const p = getBlock(this.project, b.reduction.name, 'problem');
+      if (!p) continue;
+      const reference = p.subs.find((s) => s.name === 'reference');
+      if (!reference)
+        this.at(
+          b,
+          b.reduction.span.start,
+          b.reduction.span.end,
+          'L17',
+          `problem \`${p.name}\` has no \`reference\`; a test on a problem compares its encoding with its reference`,
+        );
+      for (const o of b.options) {
+        if (o.name === 'mode')
+          this.at(b, o.span.start, o.span.end, 'L17', '`mode` applies to tests on reductions only');
+        if (o.name === 'expect') {
+          const bad = o.args.find((v) => v === 'levin' || v === 'pls');
+          if (bad)
+            this.at(
+              b,
+              o.span.start,
+              o.span.end,
+              'L17',
+              `\`expect ${bad}\` applies to tests on reductions only`,
+            );
+          if (o.args.includes('parsimonious') && isQuantified(p))
+            this.at(
+              b,
+              o.span.start,
+              o.span.end,
+              'L11',
+              `\`expect parsimonious\` needs solutions of \`${p.name}\`, which has quantified blocks`,
+            );
+          else if (o.args.includes('parsimonious') && reference) {
+            const witness = new Set(p.witnessSig.map((w) => `${w.name}/${w.args.length}`));
+            const derives = statementsOf(reference).some((st) =>
+              st.head.some((h) => witness.has(`${h.name}/${h.arity}`)),
+            );
+            if (!derives)
+              this.at(
+                b,
+                o.span.start,
+                o.span.end,
+                'L17',
+                `\`expect parsimonious\` compares solutions on the witness signature, but the reference of \`${p.name}\` derives no witness predicate`,
+              );
+          }
+        }
+      }
     }
   }
 

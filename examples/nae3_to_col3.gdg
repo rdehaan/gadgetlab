@@ -24,17 +24,20 @@ problem nae3 {
   }
 }
 
-% two instances to try the problem on: Solve paints a solution, or says there is none
+% two instances to try the problem on, with their known answers: Solve paints a
+% solution or says there is none, and `expect` lines are checked on every edit
 instance mixed : nae3 {
   facts {
     var(x;y;z).  clause(c1;c2).
     lit(c1,1,x,pos). lit(c1,2,y,pos). lit(c1,3,z,pos).
     lit(c2,1,x,neg). lit(c2,2,y,neg). lit(c2,3,z,pos).
   }
+  expect yes.
 }
 
 instance stuck : nae3 {
   facts { var(x). clause(c1). lit(c1,1,x,pos). lit(c1,2,x,pos). lit(c1,3,x,pos). }
+  expect no.
 }
 
 % the target, as in the worked example: states are colours relative to the palette

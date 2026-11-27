@@ -75,9 +75,23 @@ export interface Problem extends BlockBase {
   witnessSig: PredDecl[];
 }
 
+/**
+ * The known answer of an `instance` block (added in M14): `expect yes.`,
+ * `expect no.` and `expect count N.`, each at most once.
+ */
+export interface KnownAnswer {
+  answer?: 'yes' | 'no';
+  /** Solutions, projected onto the witness signature. */
+  count?: number;
+  /** The `expect` statements, for diagnostics. */
+  spans: Span[];
+}
+
 export interface Instance extends BlockBase {
   kind: 'instance';
   problem: Ref;
+  /** Present when the block states its answer. */
+  expect?: KnownAnswer;
 }
 
 export interface Port {
@@ -179,6 +193,10 @@ export interface TestOption {
 
 export interface Test extends BlockBase {
   kind: 'test';
+  /**
+   * What the test is on: a reduction, or (since M14) a problem, whose encoding
+   * is then compared with its `reference`. See `testSubject`.
+   */
   reduction: Ref;
   instancesFrom?: Ref[];
   options: TestOption[];
@@ -226,6 +244,17 @@ export function getBlock<K extends BlockKind>(
 ): Extract<Block, { kind: K }> | undefined {
   const b = project.byName.get(name);
   return b && b.kind === kind ? (b as Extract<Block, { kind: K }>) : undefined;
+}
+
+/** What a test is on: a reduction, a problem (M14), or nothing known. */
+export function testSubject(
+  project: Project,
+  test: Test,
+): { kind: 'reduction'; reduction: Reduction } | { kind: 'problem'; problem: Problem } | undefined {
+  const b = project.byName.get(test.reduction.name);
+  if (b?.kind === 'reduction') return { kind: 'reduction', reduction: b };
+  if (b?.kind === 'problem') return { kind: 'problem', problem: b };
+  return undefined;
 }
 
 /** True if the problem uses quantified blocks instead of an encoding (spec §7). */

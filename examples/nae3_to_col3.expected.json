@@ -1,5 +1,7 @@
 {
   "statuses": {
+    "mixed": "verified",
+    "stuck": "verified",
     "palette": "ok",
     "varg": "ok",
     "varg_bool": "verified",

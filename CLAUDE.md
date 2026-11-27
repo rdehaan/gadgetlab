@@ -13,7 +13,9 @@ whole before starting a milestone.
   M12 added the guide's exercise, `help/guide/exercise.md`, whose solution is
   `examples/nae3_to_col3.gdg`: its code blocks are excerpts of that file; M13 added kinds of
   reductions beyond Karp (`expect parsimonious, levin, pls`, `witnesses all`, `depends`,
-  `count(…)`), five examples and `help/guide/reduction-kinds.md`.
+  `count(…)`), five examples and `help/guide/reduction-kinds.md`. M14 to M16 follow
+  `docs/PLAN-M14-M16.md`: M14 added known answers (`expect yes|no|count N` in instances), a
+  problem's `reference`, tests on a problem with sanity checks, and the problem wizard.
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -43,6 +45,7 @@ pnpm e2e              # build + Playwright browser tests
 pnpm serve            # build + serve at http://localhost:4173
 pnpm cli check examples/<name>.gdg          # add --no-tests to leave the tests out
 pnpm cli decide <file>.gdg                  # is each instance block a yes-instance?
+pnpm cli new problem <name> --shape graph --witness subset   # the problem wizard
 pnpm gen-help        # rewrite the generated sections of help/*.md from core
 pnpm gen-golden <name>    # write examples/<name>.expected.json (new examples only)
 pnpm release-archive      # build + release/gadgetlab-<version>.zip
@@ -98,6 +101,9 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   and `exploreFacts` (ground facts as an instance: the two sides of the reduction viewer). The
   canvas state holds one explored canvas at a time (`exploring` is its slot).
 - The instance table of a test is filtered and sorted by core's `viewRows` (`rowsView.ts`).
+- Trusted encodings (M14): `known.ts` (known answers, the reference program and its Lua table
+  `instance`), `problemtest.ts` (tests on a problem and their sanity checks), `scaffold.ts`
+  (the problem wizard; the app's `NewProblem.tsx` only collects options).
 - Kinds of reductions live in `testrun.ts` too: solution counts (`expect parsimonious`), the
   total forward map (`expect levin`, in `witnessmap.ts`), `expect pls`, and `checkDependencies`
   for a reduction's `depends` statements, run over the whole family after its instances.

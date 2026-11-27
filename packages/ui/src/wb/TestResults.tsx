@@ -42,6 +42,8 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
   const jobs = useWb((s) => s.snap.jobs);
   const [showProgram, setShowProgram] = useState(false);
   const red = getBlock(project, test.reduction.name, 'reduction');
+  // a test on a problem (M14) compares its encoding with its reference
+  const onProblem = getBlock(project, test.reduction.name, 'problem');
   const report = state?.report;
   const running = state?.running || state?.queued;
   const job = jobs.find((j) => j.name === test.name);
@@ -63,7 +65,7 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
               : {})}
           />
         )}
-        <HelpIcon page="guide/reductions" />
+        <HelpIcon page={onProblem ? 'guide/trust' : 'guide/reductions'} />
       </h2>
       <div className="row">
         <button
@@ -107,6 +109,7 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
       {summary && summary.instances > 0 && (
         <Summary
           s={summary}
+          problem={Boolean(onProblem)}
           overBudget={rows.filter((r) => r.overBudget).length}
           counted={
             rows.filter(
@@ -121,8 +124,11 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
       {rows.length > 0 && red && (
         <>
           <SizePlot rows={rows} />
-          <InstanceTable rows={rows} test={test} red={red} />
+          <InstanceTable rows={rows} test={test} red={red} source={red.source.name} />
         </>
+      )}
+      {rows.length > 0 && onProblem && (
+        <InstanceTable rows={rows} test={test} source={onProblem.name} />
       )}
     </>
   );
@@ -130,10 +136,13 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
 
 function Summary({
   s,
+  problem,
   overBudget,
   counted,
 }: {
   s: TestSummary;
+  /** A test on a problem: source and target are the encoding and the reference. */
+  problem: boolean;
   overBudget: number;
   /** Yes-instances whose solutions were counted on both sides (`expect parsimonious`). */
   counted: number;
@@ -152,15 +161,16 @@ function Summary({
             </td>
           </tr>
           <tr>
-            <th>Source</th>
+            <th>{problem ? 'Encoding' : 'Source'}</th>
             <td>
               {s.source.yes} yes, {s.source.no} no
             </td>
           </tr>
           <tr>
-            <th>Target</th>
+            <th>{problem ? 'Reference' : 'Target'}</th>
             <td>
-              {s.target.yes} yes, {s.target.no} no ({s.levels.join(' and ')})
+              {s.target.yes} yes, {s.target.no} no
+              {s.levels.length ? ` (${s.levels.join(' and ')})` : ''}
             </td>
           </tr>
           <tr>
@@ -203,6 +213,14 @@ function Summary({
               </td>
             </tr>
           )}
+          {(s.warnings ?? []).map((w) => (
+            <tr key={w} data-testid="summary-warning">
+              <th title="A sanity check of the encoding found something; a warning, not a failure">
+                Warning
+              </th>
+              <td className="v-warn">{w}</td>
+            </tr>
+          ))}
           {(s.depends ?? []).map((d) => (
             <tr key={d.text} data-testid="summary-depends">
               <th title="Instances that agree on the source predicates must have images that agree on the target predicates">
@@ -377,6 +395,14 @@ function Mark({
 
 // ---------------------------------------------------------------------------
 
+const PROBLEM_COLUMNS: { key?: RowSortKey; label: string; title: string }[] = [
+  { key: 'index', label: '#', title: 'Position in the family' },
+  { key: 'outcome', label: 'Result', title: 'Failures first' },
+  { key: 'source', label: 'Encoding', title: "The encoding's answer" },
+  { label: 'Reference', title: "The reference's answer" },
+  { key: 'time', label: 'ms', title: 'Time for this instance' },
+];
+
 const COLUMNS: { key?: RowSortKey; label: string; title: string }[] = [
   { key: 'index', label: '#', title: 'Position in the family' },
   { key: 'outcome', label: 'Result', title: 'Failures first' },
@@ -386,7 +412,19 @@ const COLUMNS: { key?: RowSortKey; label: string; title: string }[] = [
   { key: 'time', label: 'ms', title: 'Time for this instance' },
 ];
 
-function InstanceTable({ rows, test, red }: { rows: InstanceRow[]; test: Test; red: Reduction }) {
+function InstanceTable({
+  rows,
+  test,
+  red,
+  source,
+}: {
+  rows: InstanceRow[];
+  test: Test;
+  /** Absent for a test on a problem: its rows have no image to view. */
+  red?: Reduction;
+  /** The problem of the instances. */
+  source: string;
+}) {
   const [limit, setLimit] = useState(PAGE);
   const [open, setOpen] = useState<number | null>(null);
   const [filter, setFilter] = useState<RowFilter>({});
@@ -394,12 +432,14 @@ function InstanceTable({ rows, test, red }: { rows: InstanceRow[]; test: Test; r
   // filtering and ordering are core's (`viewRows`); the table only pages
   const sorted = useMemo(() => viewRows(rows, filter, sort), [rows, filter, sort]);
   const title = (r: InstanceRow) => r.name ?? `instance ${r.index + 1} of ${test.name}`;
-  const view = (r: InstanceRow, failure?: TestFailure) =>
-    showInViewer(test.name, red.name, r.facts, title(r), failure);
+  const view = red
+    ? (r: InstanceRow, failure?: TestFailure) =>
+        showInViewer(test.name, red.name, r.facts, title(r), failure)
+    : undefined;
   const save = (r: InstanceRow) =>
     saveAsInstance(
       test.name,
-      red.source.name,
+      source,
       r.facts,
       r.outcome === 'fail' ? `${test.name}_counterexample` : `${test.name}_instance`,
       r.outcome === 'fail'
@@ -486,7 +526,7 @@ function InstanceTable({ rows, test, red }: { rows: InstanceRow[]; test: Test; r
         <table className="wb-table" data-testid="instance-table">
           <thead>
             <tr>
-              {COLUMNS.map((c) => {
+              {(red ? COLUMNS : PROBLEM_COLUMNS).map((c) => {
                 const key = c.key;
                 const on = key !== undefined && sort.key === key;
                 return (
@@ -555,10 +595,10 @@ function Row({
   r: InstanceRow;
   open: boolean;
   toggle: () => void;
-  view: (r: InstanceRow, f?: TestFailure) => void;
+  view: ((r: InstanceRow, f?: TestFailure) => void) | undefined;
   save: (r: InstanceRow) => void;
 }) {
-  const target = [r.concrete, r.abstract].filter((x) => x !== undefined).map(answer);
+  const target = [r.concrete, r.abstract, r.reference].filter((x) => x !== undefined).map(answer);
   return (
     <>
       <tr
@@ -588,22 +628,26 @@ function Row({
           {target.join(' / ') || '–'}
           {r.counts?.target !== undefined ? ` (${r.counts.target})` : ''}
         </td>
-        <td>{r.targetSize ? `${r.targetSize.elements}, ${r.targetSize.facts}` : '–'}</td>
+        {view && <td>{r.targetSize ? `${r.targetSize.elements}, ${r.targetSize.facts}` : '–'}</td>}
         <td>{r.timeMs.toFixed(0)}</td>
         <td className="tr-actions">
-          <button
-            className="link"
-            onClick={() =>
-              view(
-                r,
-                r.failures.find((f) => f.input && f.kind !== 'dependency'),
-              )
-            }
-            data-testid={`view-row-${r.index}`}
-            title="Open the source instance and its image in the reduction viewer"
-          >
-            View
-          </button>{' '}
+          {view && (
+            <>
+              <button
+                className="link"
+                onClick={() =>
+                  view(
+                    r,
+                    r.failures.find((f) => f.input && f.kind !== 'dependency'),
+                  )
+                }
+                data-testid={`view-row-${r.index}`}
+                title="Open the source instance and its image in the reduction viewer"
+              >
+                View
+              </button>{' '}
+            </>
+          )}
           <button
             className="link"
             onClick={() => save(r)}
@@ -638,7 +682,7 @@ function Row({
                     derived: <code>{f.derived.join(' ') || '(nothing)'}</code>
                   </p>
                 )}
-                {f.input && f.kind !== 'dependency' && (
+                {view && f.input && f.kind !== 'dependency' && (
                   <button onClick={() => view(r, f)} data-testid="paint-failure">
                     ◉ Paint in the viewer
                   </button>

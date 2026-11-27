@@ -24,6 +24,7 @@ warnings appear inline in the editor and in the console, each with a link to its
 | [L14](#l14) | A declared port occurs in no fact | Warning |
 | [L15](#l15) | A `depends` statement names a predicate that is not in the instance signature of its problem | Error |
 | [L16](#l16) | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract | Error |
+| [L17](#l17) | A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks | Error |
 <!-- /generated -->
 
 Some errors have no code: syntax errors, malformed declarations, unknown block names after `:`
@@ -270,3 +271,19 @@ test l16t on l16 {
 
 **Fix:** write the witness maps that the kind of reduction is about, or change `expect`. See
 [Kinds of reductions](reduction-kinds.md).
+
+### L17
+
+A test on a problem whose problem has no `reference`, with an option that applies to reductions
+only (`mode`, `expect levin`, `expect pls`), or with `expect parsimonious` when the reference
+derives no witness predicate; or `expect count` on an instance of a problem with quantified
+blocks.
+
+```gdg lint L17
+test l17 on col3 {
+  instances { node(a;b). { edge(a,b) }. }
+}
+```
+
+**Fix:** give the problem a `reference { … }`, drop the option, or state only `expect yes.` or
+`expect no.` for a quantified problem. See [Writing a problem you can trust](trust.md).

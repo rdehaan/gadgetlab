@@ -124,6 +124,7 @@ export type FailureKind =
   | 'count-mismatch' // `expect parsimonious`: the two sides have different numbers of solutions
   | 'no-solution' // `expect pls`: a source instance without a solution
   | 'dependency' // a `depends` statement: equal source parts, different image parts
+  | 'reference-mismatch' // a test on a problem (M14): the encoding and the reference disagree
   | 'error';
 
 export interface TestFailure {
@@ -157,6 +158,8 @@ export function failureLabel(kind: FailureKind): string {
       return 'source instance without a solution';
     case 'dependency':
       return 'image depends on more than declared';
+    case 'reference-mismatch':
+      return 'encoding and reference disagree';
     case 'error':
       return 'error';
   }
@@ -173,6 +176,8 @@ export interface InstanceRow {
   /** The target's answer by level; absent when the level was not run. */
   concrete?: Answer;
   abstract?: Answer;
+  /** A test on a problem (M14): the reference's answer; `source` is then the encoding's. */
+  reference?: Answer;
   sourceSize: { elements: number; facts: number };
   /** Size of the expanded target; absent when it could not be expanded. */
   targetSize?: { elements: number; facts: number };
@@ -213,6 +218,13 @@ export interface TestSummary {
   levels: ('concrete' | 'abstract')[];
   /** True if the generator was exhausted: these are all its instances. */
   complete: boolean;
+  /**
+   * `problem` for a test on a problem (M14): `source` then counts the
+   * encoding's answers and `target` the reference's. Absent for reductions.
+   */
+  subject?: 'problem';
+  /** A test on a problem: the sanity checks that found something (warnings, not failures). */
+  warnings?: string[];
 }
 
 export interface TestResult {
@@ -866,7 +878,7 @@ export function summarise(
   };
   for (const r of rows) {
     if (r.source !== 'unknown') s.source[r.source]++;
-    const t = r.concrete ?? r.abstract;
+    const t = r.concrete ?? r.abstract ?? r.reference;
     if (t && t !== 'unknown') s.target[t]++;
     if (r.source !== 'unknown' && t && t !== 'unknown') s.decided++;
     if (r.outcome === 'unknown') s.timeouts++;

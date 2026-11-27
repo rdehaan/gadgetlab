@@ -298,7 +298,8 @@ The full schema of the output, as JSON Schema:
               "property",
               "implement",
               "reduction",
-              "test"
+              "test",
+              "instance"
             ]
           },
           "status": {
@@ -936,6 +937,20 @@ The full schema of the output, as JSON Schema:
                   "complete": {
                     "type": "boolean",
                     "description": "True if these are all the instances the generator has"
+                  },
+                  "subject": {
+                    "type": "string",
+                    "enum": [
+                      "problem"
+                    ],
+                    "description": "A test on a problem: source counts the answers of the encoding, target those of the reference"
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "A test on a problem: the sanity checks that found something (warnings, not failures)"
                   }
                 },
                 "required": [
@@ -995,6 +1010,15 @@ The full schema of the output, as JSON Schema:
                         "no",
                         "unknown"
                       ]
+                    },
+                    "reference": {
+                      "type": "string",
+                      "enum": [
+                        "yes",
+                        "no",
+                        "unknown"
+                      ],
+                      "description": "A test on a problem: the reference's answer"
                     },
                     "sourceSize": {
                       "type": "object",
@@ -1065,6 +1089,7 @@ The full schema of the output, as JSON Schema:
                               "count-mismatch",
                               "no-solution",
                               "dependency",
+                              "reference-mismatch",
                               "error"
                             ]
                           },
@@ -1132,6 +1157,52 @@ The full schema of the output, as JSON Schema:
               "rows"
             ],
             "description": "Tests: the options, the summary, and the instances that did not pass"
+          },
+          "known": {
+            "type": "object",
+            "properties": {
+              "expected": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "string",
+                    "enum": [
+                      "yes",
+                      "no"
+                    ]
+                  },
+                  "count": {
+                    "type": "number"
+                  }
+                },
+                "required": []
+              },
+              "answer": {
+                "type": "string",
+                "enum": [
+                  "yes",
+                  "no",
+                  "unknown",
+                  "error"
+                ]
+              },
+              "count": {
+                "type": "number",
+                "description": "The number of solutions, when a count was expected"
+              },
+              "witness": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "One solution of a yes-instance of a plain problem"
+              }
+            },
+            "required": [
+              "expected",
+              "answer"
+            ],
+            "description": "Instances with `expect` statements: what was expected and what the encoding gave"
           }
         },
         "required": [

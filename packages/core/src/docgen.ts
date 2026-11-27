@@ -146,6 +146,7 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                 'implement',
                 'reduction',
                 'test',
+                'instance',
               ],
             },
             status: { type: 'string', enum: OBJECT_STATUSES },
@@ -281,6 +282,16 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                       type: 'boolean',
                       description: 'True if these are all the instances the generator has',
                     },
+                    subject: {
+                      type: 'string',
+                      enum: ['problem'],
+                      description:
+                        'A test on a problem: source counts the answers of the encoding, target those of the reference',
+                    },
+                    warnings: arr(
+                      str(),
+                      'A test on a problem: the sanity checks that found something (warnings, not failures)',
+                    ),
                   },
                   [
                     'instances',
@@ -305,6 +316,11 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                       source: { type: 'string', enum: ['yes', 'no', 'unknown'] },
                       concrete: { type: 'string', enum: ['yes', 'no', 'unknown'] },
                       abstract: { type: 'string', enum: ['yes', 'no', 'unknown'] },
+                      reference: {
+                        type: 'string',
+                        enum: ['yes', 'no', 'unknown'],
+                        description: "A test on a problem: the reference's answer",
+                      },
                       sourceSize: obj({ elements: num(), facts: num() }, ['elements', 'facts']),
                       targetSize: obj({ elements: num(), facts: num() }, ['elements', 'facts']),
                       counts: obj(
@@ -328,6 +344,7 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                                 'count-mismatch',
                                 'no-solution',
                                 'dependency',
+                                'reference-mismatch',
                                 'error',
                               ],
                             },
@@ -361,6 +378,19 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
               },
               ['options', 'summary', 'rows'],
               'Tests: the options, the summary, and the instances that did not pass',
+            ),
+            known: obj(
+              {
+                expected: obj(
+                  { answer: { type: 'string', enum: ['yes', 'no'] }, count: num() },
+                  [],
+                ),
+                answer: { type: 'string', enum: ['yes', 'no', 'unknown', 'error'] },
+                count: num('The number of solutions, when a count was expected'),
+                witness: arr(str(), 'One solution of a yes-instance of a plain problem'),
+              },
+              ['expected', 'answer'],
+              'Instances with `expect` statements: what was expected and what the encoding gave',
             ),
           },
           ['name', 'kind', 'status'],

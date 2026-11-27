@@ -49,13 +49,17 @@ test     <name> on <reduction> { ( instances{} | instances from <name>, ... . ) 
 
 A problem declares sorts, an instance signature and a witness signature, and gives a clingo
 encoding: an instance is a yes-instance if and only if the encoding with its facts has an answer
-set. It may add a fragment encoding for gadgets, default observe rules and a view.
+set. It may add a fragment encoding for gadgets, a `reference` decider, default observe rules
+and a view. See [Writing a problem you can trust](trust.md).
 
 ### `instance`
 
 A named, closed set of facts over a problem's instance signature, in a `facts` sub-block.
 Instances are drawn and solved on the canvas, fed to a reduction in the reduction viewer, and
-named by tests with `instances from`. See [Writing a reduction and a test](reductions.md).
+named by tests with `instances from`. An instance may state its known answer with
+`expect yes.`, `expect no.` and `expect count N.`; it is then checked on every edit, like a
+property. See [Writing a reduction and a test](reductions.md) and
+[Writing a problem you can trust](trust.md).
 
 ### `gadget`
 
@@ -109,12 +113,14 @@ Ti depends only on the source over the predicates Si; every test checks them. Se
 
 ### `test`
 
-A bounded end-to-end test of a reduction over a family of source instances, given by an
+A bounded end-to-end test of a reduction, or of a problem's encoding against its `reference`
+(`test <name> on <problem>`), over a family of instances, given by an
 `instances` generator or by `instances from`. Its options are `limit`, `sample … seed …`,
 `timeout`, `expect`, `mode` and `witnesses`. `expect` takes a direction and any of
 `parsimonious`, `levin` and `pls`, separated by commas; `witnesses all.` tries every witness. A
 passing test reads "Tested (n instances)": it is evidence, not proof. See
-[Writing a reduction and a test](reductions.md) and [Kinds of reductions](reduction-kinds.md).
+[Writing a reduction and a test](reductions.md), [Kinds of reductions](reduction-kinds.md) and
+[Writing a problem you can trust](trust.md).
 
 ### `include`
 
@@ -137,6 +143,7 @@ folder the project came from. See [Sharing and including files](sharing.md).
 |  | `forall` (repeatable) | clingo | Quantified block (spec §7) |
 |  | `check` | clingo | Final check of a quantified problem (spec §7) |
 |  | `fragment` | clingo | Encoding used for gadgets; defaults to the encoding |
+|  | `reference` | clingo | A second, independent decider (M14): plain clingo, may call Lua; tests on the problem compare it with the encoding |
 |  | `observe` | clingo | Rules with heads `state/2` or `summary/2` |
 |  | `view` | declarations | Drawing declarations |
 | `instance` | `facts` | clingo | Clingo, normally ground facts |
@@ -187,6 +194,13 @@ projection.
 
 The encoding used for gadgets, when the full encoding has global constraints (a budget,
 connectivity) that only make sense on a whole instance. It defaults to the encoding.
+
+### `reference`
+
+A second, independent decider of a problem, for tests on the problem: plain clingo, which may
+call Lua functions. It sees the sort facts and the instance facts; when it holds a Lua script,
+a Lua table `instance` maps every instance predicate to its facts. See
+[Writing a problem you can trust](trust.md).
 
 ### `exists`
 

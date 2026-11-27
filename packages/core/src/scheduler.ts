@@ -131,6 +131,11 @@ interface Stored {
 export function activeChecks(project: Project, name: string): string[] {
   const b = project.byName.get(name);
   if (!b) return [];
+  // a problem's tab checks the known answers of its instances (M14)
+  if (b.kind === 'problem')
+    return project.blocks
+      .filter((x) => x.kind === 'instance' && x.expect && x.problem.name === name)
+      .map((x) => x.name);
   const g = targetGadget(project, b);
   if (!g) return [name];
   const out = [g.name];

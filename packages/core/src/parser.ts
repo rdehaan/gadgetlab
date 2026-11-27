@@ -612,7 +612,43 @@ class FileParser {
       return this.testOption(block, stmt, err);
     }
     if (block.kind === 'reduction' && w0 === 'depends') return this.depends(block, stmt, toks, err);
+    if (block.kind === 'instance' && w0 === 'expect') return this.knownAnswer(block, stmt, err);
     err(`unexpected statement \`${stmt.text}\`; expected a sub-block such as \`facts { … }\``);
+  }
+
+  /** `expect yes.`, `expect no.` or `expect count N.` in an instance (M14). */
+  private knownAnswer(
+    block: Extract<Block, { kind: 'instance' }>,
+    stmt: LayerStatement,
+    err: (m: string) => void,
+  ) {
+    const w = stmt.words;
+    const known = block.expect ?? { spans: [] };
+    if (w.length === 2 && (w[1] === 'yes' || w[1] === 'no')) {
+      if (known.answer)
+        return err('the answer is given twice; write one `expect yes.` or `expect no.`');
+      if (w[1] === 'no' && known.count !== undefined && known.count > 0)
+        return err(`\`expect no.\` contradicts \`expect count ${known.count}.\``);
+      if (w[1] === 'yes' && known.count === 0)
+        return err('`expect yes.` contradicts `expect count 0.`');
+      known.answer = w[1];
+      known.spans.push(stmt.span);
+      block.expect = known;
+      return;
+    }
+    if (w.length === 3 && w[1] === 'count' && /^[0-9]+$/.test(w[2]!)) {
+      if (known.count !== undefined) return err('`expect count` is given twice');
+      const n = Number(w[2]);
+      if (known.answer === 'no' && n > 0)
+        return err(`\`expect count ${n}.\` contradicts \`expect no.\``);
+      if (known.answer === 'yes' && n === 0)
+        return err('`expect count 0.` contradicts `expect yes.`');
+      known.count = n;
+      known.spans.push(stmt.span);
+      block.expect = known;
+      return;
+    }
+    err('expected `expect yes.`, `expect no.` or `expect count N.` with a number N');
   }
 
   /** `depends p, q on r, s.` or `depends p on nothing.` in a reduction. */

@@ -20,6 +20,7 @@ import {
   type Project,
   type ProjectDiagnostic,
   type Property,
+  testSubject,
 } from './model';
 import { ComposeError, composeContext, type ComposeContext } from './parts';
 import { evaluateProperty, sweepBindings, type Counterexample } from './property';
@@ -32,6 +33,8 @@ import {
   type RelationTable,
   type SolverCall,
 } from './relation';
+import { checkKnownAnswer, type KnownReport } from './known';
+import { runProblemTest } from './problemtest';
 import { isFailure, type ObjectStatus } from './status';
 import {
   runTest,
@@ -85,6 +88,8 @@ export interface ObjectReport {
   calls?: SolverCall[];
   /** For tests: the summary and one row per source instance (spec §6, "Results"). */
   test?: { summary: TestSummary; rows: InstanceRow[]; options: ResolvedTestOptions };
+  /** For instances with `expect` statements (M14): what was expected and what was found. */
+  known?: KnownReport;
   timeMs?: number;
 }
 
@@ -240,6 +245,15 @@ export async function checkFingerprint(
   };
   try {
     if (block.kind === 'reduction') return undefined;
+    if (block.kind === 'instance') {
+      // a known answer: the instance and its problem decide it
+      return await fingerprint({
+        ...common,
+        check: 'known answer',
+        expect: { answer: block.expect?.answer, count: block.expect?.count },
+        blocks: dependencyTexts(project, block.name),
+      });
+    }
     if (block.kind === 'test') {
       // a test's programs exist only per instance: the fingerprint covers the
       // text of the test, its reduction, both problems, the placed gadgets
@@ -315,9 +329,14 @@ export function projectDiagnostics(
   return { diagnostics, blocked };
 }
 
-/** The blocks that get an object report: everything but problems and instances. */
+/**
+ * The blocks that get an object report: everything but problems, and
+ * instances only when they state their answer (M14).
+ */
 export function reportedBlocks(project: Project): Block[] {
-  return project.blocks.filter((b) => b.kind !== 'problem' && b.kind !== 'instance');
+  return project.blocks.filter(
+    (b) => b.kind !== 'problem' && (b.kind !== 'instance' || b.expect !== undefined),
+  );
 }
 
 /** The gadget a check is about: the gadget itself, or the gadget of a property or contract. */
@@ -349,6 +368,7 @@ export function staticReport(
         status: 'blocked',
         message: `not ${b.kind === 'test' ? 'run' : 'checked'}: fix the errors in ${bad === b.name ? 'this block' : `\`${bad}\``} first`,
       };
+    if (b.kind === 'test' && testSubject(project, b)?.kind === 'problem') return undefined;
     const red = b.kind === 'test' ? getBlock(project, b.reduction.name, 'reduction') : b;
     const problems = red
       ? [red.source.name, red.target.name].map((n) => getBlock(project, n, 'problem'))
@@ -371,6 +391,17 @@ export function staticReport(
           : 'no test runs it yet',
       };
     }
+    return undefined;
+  }
+  if (b.kind === 'instance') {
+    const bad = [b.name, b.problem.name].find((d) => blocked.has(d));
+    if (bad !== undefined || !getBlock(project, b.problem.name, 'problem'))
+      return {
+        name: b.name,
+        kind,
+        status: 'blocked',
+        message: `not checked: fix the errors in ${bad && bad !== b.name ? `\`${bad}\`` : 'this instance or its problem'} first`,
+      };
     return undefined;
   }
   const checkable =
@@ -518,8 +549,27 @@ async function runCheck(
   run: RunTestOptions = {},
 ): Promise<{ object: ObjectReport; diagnostics: ProjectDiagnostic[] }> {
   const kind = kindOf(b);
+  if (b.kind === 'instance') {
+    const r = await checkKnownAnswer(project, b, engine, { limits, ...signal });
+    return {
+      diagnostics: r.diagnostics,
+      object: {
+        name: b.name,
+        kind,
+        status: r.status,
+        message: r.message,
+        known: r.known,
+        calls: r.calls,
+        timeMs: r.timeMs,
+      },
+    };
+  }
   if (b.kind === 'test') {
-    const r = await runTest(b, ctx, run);
+    const subject = testSubject(project, b);
+    const r =
+      subject?.kind === 'problem'
+        ? await runProblemTest(b, subject.problem, ctx, run)
+        : await runTest(b, ctx, run);
     const red = getBlock(project, b.reduction.name, 'reduction');
     const target = red && getBlock(project, red.target.name, 'problem');
     return {

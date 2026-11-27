@@ -208,6 +208,12 @@ function formatTest(o: ObjectReport): string[] {
       `  ${d.text}: ${d.compared} of ${d.groups} groups with two or more instances, ${d.failed} instances failing`,
     );
   for (const w of s.warnings ?? []) out.push(`  warning: ${w}`);
+  for (const c of s.claims ?? [])
+    out.push(`  ${c.text}: ${c.checked - c.failed} of ${c.checked} instances within the bound`);
+  if (s.growth)
+    out.push(
+      `  growth of the image (elements) in n, per k: ${s.growth.byK.map((g) => `k = ${g.k}: n^${g.exponent}`).join(', ')}`,
+    );
   const counted = t.rows.filter((r) => r.counts?.source !== undefined);
   if (counted.length)
     out.push(
@@ -232,6 +238,8 @@ function formatTest(o: ObjectReport): string[] {
         'no-solution',
         'dependency',
         'reference-mismatch',
+        'parameter-bound',
+        'size-bound',
       ].includes(f.kind);
       out.push(
         `    ${failureLabel(f.kind)}${f.level ? ` (${f.level})` : ''}${told ? `: ${f.message}` : ''}`,

@@ -8,6 +8,7 @@ import { GraphCanvas } from './Canvas';
 import { CompositeCanvas, StubBox } from './CompositeCanvas';
 import { FactTable } from './FactTable';
 import { FormulaView } from './FormulaView';
+import { GridView } from './GridView';
 // the viewer is only needed once a reduction or a test is opened
 const ReductionViewer = lazy(() =>
   import('./ReductionViewer').then((m) => ({ default: m.ReductionViewer })),
@@ -197,12 +198,15 @@ export function CanvasPane() {
   const stats = ready ? ground.result : undefined;
   // the formula view (M15) is offered when the problem's view declares one
   const formula = problem ? viewOf(problem).formula : undefined;
+  const grid = problem ? viewOf(problem).grid : undefined;
   const shown =
     mode === 'auto'
       ? formula
         ? 'formula'
-        : 'graph'
-      : mode === 'formula' && !formula
+        : grid
+          ? 'grid'
+          : 'graph'
+      : (mode === 'formula' && !formula) || (mode === 'grid' && !grid)
         ? 'graph'
         : mode;
 
@@ -220,6 +224,17 @@ export function CanvasPane() {
               data-testid="mode-formula"
             >
               Formula
+            </button>
+          )}
+          {grid && (
+            <button
+              role="tab"
+              aria-selected={shown === 'grid'}
+              className={shown === 'grid' ? 'on' : ''}
+              onClick={() => setMode('grid')}
+              data-testid="mode-grid"
+            >
+              Grid
             </button>
           )}
           <button
@@ -282,6 +297,8 @@ export function CanvasPane() {
           editable={editable}
           spec={formula}
         />
+      ) : shown === 'grid' && grid ? (
+        <GridView key={b.name} block={b} problem={problem} facts={ground.facts} spec={grid} />
       ) : shown === 'graph' ? (
         <GraphCanvas
           key={b.name}

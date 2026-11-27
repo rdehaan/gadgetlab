@@ -1,5 +1,6 @@
 // The project model: typed blocks as written in a `.gdg` file (spec §3).
 import type { Domain, Formula } from './formula';
+import type { Bound } from './parameter';
 import type { SourceFile, Span } from './source';
 import type { Statement } from './statements';
 import type { Term } from './term';
@@ -73,6 +74,11 @@ export interface Problem extends BlockBase {
   sorts: Map<string, Term[]>;
   instanceSig: PredDecl[];
   witnessSig: PredDecl[];
+  /**
+   * The parameter (M16): `parameter k.` names an instance fact `k(K)`;
+   * `parameter { … }` derives `param(N)` from the instance.
+   */
+  parameter?: { kind: 'fact'; pred: string; span: Span } | { kind: 'rules'; span: Span };
 }
 
 /**
@@ -152,11 +158,27 @@ export interface Depends {
   span: Span;
 }
 
+/**
+ * A claim of a reduction about its image (M16): `parameter <= <bound>.` or
+ * `size [facts|elements] <= <bound>.`, with a bound over k and n.
+ */
+export interface ImageClaim {
+  kind: 'parameter' | 'size';
+  measure: 'facts' | 'elements';
+  /** The bound as written, after `<=`. */
+  bound: string;
+  /** Absent when the bound does not parse. */
+  ast?: Bound;
+  text: string;
+  span: Span;
+}
+
 export interface Reduction extends BlockBase {
   kind: 'reduction';
   source: Ref;
   target: Ref;
   depends: Depends[];
+  claims: ImageClaim[];
 }
 
 /** The values of a test's `expect` option; several may be given, separated by commas. */

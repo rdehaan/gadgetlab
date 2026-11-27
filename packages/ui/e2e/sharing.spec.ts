@@ -28,7 +28,7 @@ async function openText(page: Page, content: string, name: string) {
   await page.goto('./');
   // a project that was open before is restored: go to the start screen
   await expect(page.locator('.wb-loading')).toHaveCount(0);
-  await page.getByRole('button', { name: 'New' }).click();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
   await expect(page.getByTestId('blank-project')).toBeVisible();
   const data = await page.evaluateHandle(
     ([c, n]) => {
@@ -133,7 +133,7 @@ test('a hosted file resolves its relative include against its URL; a bundled one
   await expect(page.locator('.wb-console-body')).toContainText('again');
 
   // the same example from the start screen has no URL: the bundled copy
-  await page.getByRole('button', { name: 'New' }).click();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
   await page.getByTestId('example-qcnf2_to_colext2.gdg').click();
   await expect(page.getByTestId('include-lib/col3_gadgets_colext2.gdg')).toContainText(
     'bundled with the app',
@@ -458,7 +458,7 @@ test('no serious accessibility violations on the main screens', async ({ page })
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.getByTestId('tree-or2').click();
   await check('workbench, dark theme');
-  await page.getByRole('button', { name: 'New' }).click();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
   await check('start screen, dark theme');
 });
 

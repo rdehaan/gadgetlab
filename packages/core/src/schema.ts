@@ -44,6 +44,11 @@ const REFERENCE = d(
   true,
   'A second, independent decider (M14): plain clingo, may call Lua; tests on the problem compare it with the encoding',
 );
+const PARAMETER = d(
+  'parameter',
+  true,
+  'The parameter (M16), derived from the instance as `param(N)`; or write `parameter k.` for an instance fact',
+);
 const OBSERVE = d('observe', true, 'Rules with heads `state/2` or `summary/2`');
 const VIEW = d('view', false, 'Drawing declarations');
 const PARAMS = d('params', false, 'Integer parameters with defaults, such as `w = 3.`');
@@ -74,6 +79,7 @@ export const SUB_BLOCKS: Record<BlockShape, SubBlockDef[]> = {
     CHECK,
     FRAGMENT,
     REFERENCE,
+    PARAMETER,
     OBSERVE,
     VIEW,
   ],

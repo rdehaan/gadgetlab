@@ -1,0 +1,68 @@
+gadgetlab 1
+
+% Multicoloured clique to grid tiling (Marx): the first step of many
+% W[1]-hardness proofs. The grid is k x k. Number the nodes of colour i by
+% 1, 2, ... in term order. Cell (i, j) with i != j allows the pair (a, b) when
+% node a of colour i and node b of colour j are adjacent; cell (i, i) allows
+% (a, a) for every node a of colour i. A row agrees on its first numbers, so
+% row i chooses one node of colour i; a column agrees on its second numbers,
+% so column j chooses one node of colour j; the diagonal makes the two choices
+% the same, and the cells off the diagonal make them adjacent.
+%
+% The parameter of the image is the size of the grid, k; its size is about
+% k^2 cells and at most k^2 n^2 pairs. Both claims are checked on every
+% instance, and the growth of the image in n is fitted per value of k.
+include "std:mcclique".
+include "std:gridtiling".
+
+reduction mcclique_to_gridtiling : mcclique -> gridtiling {
+  rules {
+    class(I) :- k(K), I = 1..K.
+    num(X,A) :- colour(X,I), class(I), A = #count { Y : colour(Y,I), Y <= X }.
+    out(cell(c(I,J)))      :- class(I), class(J).
+    out(coord(c(I,J),I,J)) :- class(I), class(J).
+    out(option(c(I,I),A,A)) :- num(X,A), colour(X,I).
+    out(option(c(I,J),A,B)) :- num(X,A), colour(X,I), num(Y,B), colour(Y,J), I != J, edge(X,Y).
+    out(option(c(I,J),A,B)) :- num(X,A), colour(X,I), num(Y,B), colour(Y,J), I != J, edge(Y,X).
+  }
+  parameter <= k.
+  size elements <= k*k.
+  % a multicoloured clique picks one pair in every cell: the whole tiling
+  forward concrete {
+    class(I) :- k(K), I = 1..K.
+    num(X,A) :- colour(X,I), class(I), A = #count { Y : colour(Y,I), Y <= X }.
+    wit(pick(c(I,J),A,B)) :- in(X), colour(X,I), num(X,A), in(Y), colour(Y,J), num(Y,B), class(I), class(J).
+  }
+  % a tiling: the diagonal names the chosen node of each colour
+  backward concrete {
+    class(I) :- k(K), I = 1..K.
+    num(X,A) :- colour(X,I), class(I), A = #count { Y : colour(Y,I), Y <= X }.
+    in(X) :- colour(X,I), num(X,A), wit(pick(c(I,I),A,A)).
+  }
+}
+
+% two colours with one to three nodes each, every edge set between them, k = 2
+test mcclique_to_gridtiling_two on mcclique_to_gridtiling {
+  instances {
+    k(2). size(1..3).
+    1 { n(1,S) : size(S) } 1. 1 { n(2,S) : size(S) } 1.
+    node(v(I,C)) :- n(C,S), I = 1..S.
+    colour(v(I,C),C) :- node(v(I,C)).
+    { edge(v(I,1),v(J,2)) } :- node(v(I,1)), node(v(J,2)).
+  }
+  sample 150 seed 1.
+  expect levin.
+}
+
+% three colours of one or two nodes, sampled edges, k from 1 to 3
+test mcclique_to_gridtiling_three on mcclique_to_gridtiling {
+  instances {
+    1 { k(1..3) } 1.
+    1 { n(C,1..2) } 1 :- C = 1..3.
+    node(v(I,C)) :- n(C,S), I = 1..S.
+    colour(v(I,C),C) :- node(v(I,C)).
+    { edge(v(I,C),v(J,D)) } :- node(v(I,C)), node(v(J,D)), C < D.
+  }
+  sample 150 seed 2.
+  expect levin.
+}

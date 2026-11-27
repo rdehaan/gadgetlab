@@ -20,6 +20,7 @@ import {
 import { engineFor, openHelp, useWb } from '../store';
 import { GraphCanvas } from './Canvas';
 import { FormulaView } from './FormulaView';
+import { GridView } from './GridView';
 import { select, type ExploreRunner } from './state';
 import {
   closeViewer,
@@ -279,17 +280,29 @@ export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
                   </span>
                 )}
               </p>
-              <GraphCanvas
-                key={`${tab}:target:${shown.title}`}
-                block={targetBlock}
-                problem={target.problem}
-                facts={drawn.facts}
-                editable={false}
-                groups={groups}
-                viewKey={`${tab}:target:${shown.facts.join(' ')}`}
-                overlay={targetOverlay}
-                {...(exploreTarget ? { explore: exploreTarget } : {})}
-              />
+              {viewOf(target.problem).grid ? (
+                <GridView
+                  key={`${tab}:target:${shown.title}`}
+                  block={undefined}
+                  problem={target.problem}
+                  facts={target.facts}
+                  spec={viewOf(target.problem).grid!}
+                  witness={paint.target.length ? paint.target : undefined}
+                  caption="The image as a grid, read-only"
+                />
+              ) : (
+                <GraphCanvas
+                  key={`${tab}:target:${shown.title}`}
+                  block={targetBlock}
+                  problem={target.problem}
+                  facts={drawn.facts}
+                  editable={false}
+                  groups={groups}
+                  viewKey={`${tab}:target:${shown.facts.join(' ')}`}
+                  overlay={targetOverlay}
+                  {...(exploreTarget ? { explore: exploreTarget } : {})}
+                />
+              )}
             </div>
           )}
           {target && (

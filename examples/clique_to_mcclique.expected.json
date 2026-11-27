@@ -35,7 +35,19 @@
       "levels": [
         "concrete"
       ],
-      "complete": true
+      "complete": true,
+      "claims": [
+        {
+          "text": "parameter <= k",
+          "checked": 192,
+          "failed": 0
+        },
+        {
+          "text": "size elements <= k*n",
+          "checked": 192,
+          "failed": 0
+        }
+      ]
     },
     "small": {
       "instances": 200,
@@ -65,7 +77,19 @@
       "levels": [
         "concrete"
       ],
-      "complete": false
+      "complete": false,
+      "claims": [
+        {
+          "text": "parameter <= k",
+          "checked": 200,
+          "failed": 0
+        },
+        {
+          "text": "size elements <= k*n",
+          "checked": 200,
+          "failed": 0
+        }
+      ]
     }
   }
 }

@@ -290,7 +290,36 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                     },
                     warnings: arr(
                       str(),
-                      'A test on a problem: the sanity checks that found something (warnings, not failures)',
+                      'A test on a problem: the sanity checks that found something; a test on a reduction: the FPT growth warning (warnings, not failures)',
+                    ),
+                    claims: arr(
+                      obj(
+                        {
+                          text: str('The claim, such as `size elements <= k*k + k`'),
+                          checked: num('Instances on which it was checked'),
+                          failed: num('Instances above the bound'),
+                        },
+                        ['text', 'checked', 'failed'],
+                      ),
+                      'Per claim of the reduction (M16); absent when it has none',
+                    ),
+                    growth: obj(
+                      {
+                        byK: arr(
+                          obj({ k: num(), exponent: num(), instances: num() }, [
+                            'k',
+                            'exponent',
+                            'instances',
+                          ]),
+                          'Per value of the source parameter with three or more source sizes: the fitted exponent of the image size (elements) in the source size (elements)',
+                        ),
+                        warn: {
+                          type: 'boolean',
+                          description: 'True if the exponent grows with k (the FPT warning)',
+                        },
+                      },
+                      ['byK', 'warn'],
+                      'When the source problem declares a parameter (M16)',
                     ),
                   },
                   [
@@ -328,6 +357,11 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                         [],
                         'With `expect parsimonious`: the numbers of solutions on each side',
                       ),
+                      parameter: obj(
+                        { source: num(), target: num() },
+                        [],
+                        'M16: the parameters of the source and of the image, when declared',
+                      ),
                       outcome: { type: 'string', enum: ['pass', 'fail', 'unknown', 'error'] },
                       failures: arr(
                         obj(
@@ -345,6 +379,8 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                                 'no-solution',
                                 'dependency',
                                 'reference-mismatch',
+                                'parameter-bound',
+                                'size-bound',
                                 'error',
                               ],
                             },

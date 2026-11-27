@@ -25,6 +25,7 @@ warnings appear inline in the editor and in the console, each with a link to its
 | [L15](#l15) | A `depends` statement names a predicate that is not in the instance signature of its problem | Error |
 | [L16](#l16) | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract | Error |
 | [L17](#l17) | A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks | Error |
+| [L18](#l18) | A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none | Error |
 <!-- /generated -->
 
 Some errors have no code: syntax errors, malformed declarations, unknown block names after `:`
@@ -287,3 +288,22 @@ test l17 on col3 {
 
 **Fix:** give the problem a `reference { … }`, drop the option, or state only `expect yes.` or
 `expect no.` for a quantified problem. See [Writing a problem you can trust](trust.md).
+
+### L18
+
+A parameter that names no unary `int` instance predicate, is declared both as a statement and as
+a sub-block, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose
+target declares no parameter, or a bound that uses `k` when the source declares none.
+
+```gdg lint L18
+problem p18 {
+  instance { node(elem). }
+  witness  { in(elem). }
+  encoding { { in(X) } :- node(X). }
+  parameter node.
+}
+```
+
+**Fix:** name a predicate such as `k(int)` of the instance signature, or derive `param(N)` in a
+`parameter { … }` sub-block; declare the parameters that the claims use. See
+[Parameterised reductions and kernels](parameterised.md).

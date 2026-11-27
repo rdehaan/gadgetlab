@@ -50,7 +50,9 @@ test     <name> on <reduction> { ( instances{} | instances from <name>, ... . ) 
 A problem declares sorts, an instance signature and a witness signature, and gives a clingo
 encoding: an instance is a yes-instance if and only if the encoding with its facts has an answer
 set. It may add a fragment encoding for gadgets, a `reference` decider, default observe rules
-and a view. See [Writing a problem you can trust](trust.md).
+and a view. `parameter k.` or a `parameter { … }` sub-block names its parameter. See
+[Writing a problem you can trust](trust.md) and
+[Parameterised reductions and kernels](parameterised.md).
 
 ### `instance`
 
@@ -109,7 +111,9 @@ facts, with optional witness maps. Its `rules` block derives `place/2`, `glue/2`
 its tests. Statements `depends T1, … on S1, ….` declare that the image over the target predicates
 Ti depends only on the source over the predicates Si; every test checks them. See
 [Writing a reduction and a test](reductions.md), [Writing witness maps](witness-maps.md) and
-[Kinds of reductions](reduction-kinds.md).
+[Kinds of reductions](reduction-kinds.md). The claims `parameter <= <bound>.` and
+`size [facts|elements] <= <bound>.`, with bounds over `k` and `n`, are checked by every test;
+see [Parameterised reductions and kernels](parameterised.md).
 
 ### `test`
 
@@ -146,6 +150,7 @@ library, offline. See [Sharing and including files](sharing.md) and
 |  | `check` | clingo | Final check of a quantified problem (spec §7) |
 |  | `fragment` | clingo | Encoding used for gadgets; defaults to the encoding |
 |  | `reference` | clingo | A second, independent decider (M14): plain clingo, may call Lua; tests on the problem compare it with the encoding |
+|  | `parameter` | clingo | The parameter (M16), derived from the instance as `param(N)`; or write `parameter k.` for an instance fact |
 |  | `observe` | clingo | Rules with heads `state/2` or `summary/2` |
 |  | `view` | declarations | Drawing declarations |
 | `instance` | `facts` | clingo | Clingo, normally ground facts |
@@ -196,6 +201,12 @@ projection.
 
 The encoding used for gadgets, when the full encoding has global constraints (a budget,
 connectivity) that only make sense on a whole instance. It defaults to the encoding.
+
+### `parameter`
+
+The parameter of a problem, derived from the instance: a clingo program that derives exactly one
+`param(N)`. For a parameter that is an instance fact, write the statement `parameter k.` instead.
+See [Parameterised reductions and kernels](parameterised.md).
 
 ### `reference`
 
@@ -284,6 +295,10 @@ predicate, the literal predicate (with the clause, the variable and the sign, an
 position), one or more variable predicates (one group each, such as the quantifier blocks), and
 the two sign values. The canvas then offers a **Formula** tab. See
 [The standard library](library.md#the-formula-view).
+
+A line `grid coord(C,I,J).` declares the grid view: the predicate that puts the element C in row
+I and column J. Every other fact about a cell is listed inside it, and a solution marks its
+picks. See [Parameterised reductions and kernels](parameterised.md).
 
 A mistake in a view line is a warning. The line is ignored and the default applies.
 

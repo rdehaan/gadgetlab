@@ -455,5 +455,17 @@
     "title": "Subset sum to partition",
     "blurb": "A numeric reduction against the standard library: two items added to the subset-sum instance, a guard for targets above the total, and a total forward map checked with expect levin.",
     "features": ["standard library", "numbers", "expect levin", "witnesses all"]
+  },
+  {
+    "file": "mcclique_to_gridtiling.gdg",
+    "title": "Multicoloured clique to grid tiling",
+    "blurb": "The first step of many W[1]-hardness proofs (Marx): rows choose a node of each colour, columns check the edges. The image's parameter and size are claimed and checked, its growth in n fitted per k, and the grid is drawn as a grid.",
+    "features": ["parameterised", "parameter claim", "size claim", "grid view", "expect levin"]
+  },
+  {
+    "file": "vc_kernel.gdg",
+    "title": "A kernel for vertex cover",
+    "blurb": "The Buss kernel as a reduction from vertex cover to itself: the high-degree rule, then a size check. Its claims parameter <= k and size elements <= k*k + k are checked on every graph with four nodes.",
+    "features": ["parameterised", "kernel", "size claim", "standard library"]
   }
 ]

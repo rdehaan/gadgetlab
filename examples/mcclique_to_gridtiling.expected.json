@@ -1,0 +1,157 @@
+{
+  "statuses": {
+    "mcclique_to_gridtiling": "ok",
+    "mcclique_to_gridtiling_two": "tested",
+    "mcclique_to_gridtiling_three": "tested",
+    "mcclique_triangle": "verified",
+    "mcclique_same_colour": "verified",
+    "mcclique_two_choices": "verified",
+    "mcclique_missing_edge": "verified",
+    "mcclique_reference": "tested",
+    "gridtiling_one_cell": "verified",
+    "gridtiling_row": "verified",
+    "gridtiling_column_clash": "verified",
+    "gridtiling_square": "verified",
+    "gridtiling_reference": "tested"
+  },
+  "relations": {},
+  "sides": {},
+  "tests": {
+    "mcclique_to_gridtiling_two": {
+      "instances": 150,
+      "decided": 150,
+      "source": {
+        "yes": 143,
+        "no": 7
+      },
+      "target": {
+        "yes": 143,
+        "no": 7
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 389,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 389,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": false,
+      "claims": [
+        {
+          "text": "parameter <= k",
+          "checked": 150,
+          "failed": 0
+        },
+        {
+          "text": "size elements <= k*k",
+          "checked": 150,
+          "failed": 0
+        }
+      ],
+      "growth": {
+        "byK": [
+          {
+            "k": 2,
+            "exponent": 0,
+            "instances": 150
+          }
+        ],
+        "warn": false
+      }
+    },
+    "mcclique_to_gridtiling_three": {
+      "instances": 150,
+      "decided": 150,
+      "source": {
+        "yes": 116,
+        "no": 34
+      },
+      "target": {
+        "yes": 116,
+        "no": 34
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 198,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 198,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": false,
+      "claims": [
+        {
+          "text": "parameter <= k",
+          "checked": 150,
+          "failed": 0
+        },
+        {
+          "text": "size elements <= k*k",
+          "checked": 150,
+          "failed": 0
+        }
+      ]
+    },
+    "mcclique_reference": {
+      "instances": 64,
+      "decided": 64,
+      "source": {
+        "yes": 60,
+        "no": 4
+      },
+      "target": {
+        "yes": 60,
+        "no": 4
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    },
+    "gridtiling_reference": {
+      "instances": 150,
+      "decided": 150,
+      "source": {
+        "yes": 93,
+        "no": 57
+      },
+      "target": {
+        "yes": 93,
+        "no": 57
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": false,
+      "subject": "problem"
+    }
+  }
+}

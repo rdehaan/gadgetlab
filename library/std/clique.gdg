@@ -5,6 +5,7 @@ gadgetlab 1
 
 problem clique {
   instance { node(elem). edge(elem, elem). k(int). }
+  parameter k.
   witness  { in(elem). }
   encoding {
     K { in(X) : node(X) } K :- k(K).

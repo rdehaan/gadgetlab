@@ -1482,3 +1482,47 @@
     max-height: 30vh;
   }
 }
+/* the grid view (M16) */
+.gv {
+  padding: 8px 12px;
+  overflow: auto;
+}
+.gv-table {
+  border-collapse: collapse;
+}
+.gv-table th {
+  color: var(--muted);
+  font-weight: normal;
+  padding: 2px 6px;
+}
+.gv-table td {
+  border: 1px solid var(--border);
+  vertical-align: top;
+  padding: 4px 6px;
+  min-width: 70px;
+}
+.gv-name {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.gv-entries {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.gv-entry {
+  font-family: var(--mono);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0 5px;
+}
+.gv-marked {
+  border-color: var(--sat);
+  color: var(--sat);
+  font-weight: 700;
+}
+.gv-extra {
+  border-style: dashed;
+}

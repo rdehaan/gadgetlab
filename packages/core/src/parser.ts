@@ -20,6 +20,7 @@ import {
   type TestOption,
 } from './model';
 import { FormulaError, parseDomain, parseFormula, type Domain } from './formula';
+import { BoundError, parseBound, type Bound } from './parameter';
 import { BUILTIN_SORTS, SUPPORTED_VERSIONS } from './schema';
 import { matchBrace, splitTopLevel, type SourceFile } from './source';
 import { splitStatements } from './statements';
@@ -338,6 +339,7 @@ class FileParser {
           source,
           target: this.name('the target problem'),
           depends: [],
+          claims: [],
         };
         break;
       }
@@ -612,8 +614,54 @@ class FileParser {
       return this.testOption(block, stmt, err);
     }
     if (block.kind === 'reduction' && w0 === 'depends') return this.depends(block, stmt, toks, err);
+    if (block.kind === 'reduction' && (w0 === 'parameter' || w0 === 'size'))
+      return this.claim(block, stmt, err);
+    if (block.kind === 'problem' && w0 === 'parameter') {
+      if (block.parameter) return err('the parameter is declared twice');
+      if (rest.length !== 1 || !/^[a-z][A-Za-z0-9_]*$/.test(rest[0]!))
+        return err(
+          'expected `parameter <predicate>.`, such as `parameter k.`, or a `parameter { … }` sub-block',
+        );
+      block.parameter = { kind: 'fact', pred: rest[0]!, span: stmt.span };
+      return;
+    }
     if (block.kind === 'instance' && w0 === 'expect') return this.knownAnswer(block, stmt, err);
     err(`unexpected statement \`${stmt.text}\`; expected a sub-block such as \`facts { … }\``);
+  }
+
+  /** `parameter <= <bound>.` or `size [facts|elements] <= <bound>.` in a reduction (M16). */
+  private claim(
+    block: Extract<Block, { kind: 'reduction' }>,
+    stmt: LayerStatement,
+    err: (m: string) => void,
+  ) {
+    const m = /^(parameter|size)(?:\s+(facts|elements))?\s*<=\s*([\s\S]*)$/.exec(stmt.text);
+    if (!m)
+      return err(
+        'expected `parameter <= <bound>.` or `size <= <bound>.` (optionally `size facts` or `size elements`)',
+      );
+    const kind = m[1] as 'parameter' | 'size';
+    if (kind === 'parameter' && m[2])
+      return err('`parameter` takes no measure: write `parameter <= <bound>.`');
+    const measure = (m[2] ?? 'facts') as 'facts' | 'elements';
+    if (block.claims.some((c) => c.kind === kind && c.measure === measure))
+      return err(`\`${kind}${kind === 'size' ? ` ${measure}` : ''} <= …\` is given twice`);
+    const bound = m[3]!.trim();
+    let ast: Bound | undefined;
+    try {
+      ast = parseBound(bound);
+    } catch (e) {
+      if (!(e instanceof BoundError)) throw e;
+      err(e.message);
+    }
+    block.claims.push({
+      kind,
+      measure,
+      bound,
+      ...(ast ? { ast } : {}),
+      text: stmt.text,
+      span: stmt.span,
+    });
   }
 
   /** `expect yes.`, `expect no.` or `expect count N.` in an instance (M14). */
@@ -798,6 +846,8 @@ class FileParser {
   }
 
   private problemDecls(block: Problem) {
+    const param = block.subs.find((s) => s.name === 'parameter');
+    if (param && !block.parameter) block.parameter = { kind: 'rules', span: param.nameSpan };
     const sorts = block.subs.find((s) => s.name === 'sorts');
     if (sorts) {
       for (const st of this.statements(block, sorts)) {

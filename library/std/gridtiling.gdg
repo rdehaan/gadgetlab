@@ -5,11 +5,13 @@ gadgetlab 1
 % row agree on the first number and cells next to each other in a column agree
 % on the second. coord(C, I, J) puts cell C in row I and column J;
 % option(C, A, B) allows the pair (A, B) in cell C. W[1]-hard in the size k of
-% the grid.
+% the grid, which the `parameter` sub-block derives.
 
 problem gridtiling {
   instance { cell(elem). coord(elem, int, int). option(elem, int, int). }
   witness  { pick(elem, int, int). }
+  % the parameter: the size of the grid, its largest row or column
+  parameter { param(K) :- K = #max { I : coord(_,I,_) ; J : coord(_,_,J) ; 0 }. }
   encoding {
     1 { pick(C,A,B) : option(C,A,B) } 1 :- cell(C).
     right(C,D) :- coord(C,I,J), coord(D,I,J+1).
@@ -56,6 +58,7 @@ problem gridtiling {
     :- @exists() = 0.
   }
   view {
+    grid   coord(C,I,J).
     vertex cell(X)          shape square.
     attr   coord(X,I,J)     label "(" I "," J ")".
     attr   option(X,A,B)    label A ":" B.

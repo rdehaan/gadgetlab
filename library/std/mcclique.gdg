@@ -6,6 +6,7 @@ gadgetlab 1
 
 problem mcclique {
   instance { node(elem). edge(elem, elem). colour(elem, int). k(int). }
+  parameter k.
   witness  { in(elem). }
   encoding {
     1 { in(X) : colour(X,I) } 1 :- k(K), I = 1..K.

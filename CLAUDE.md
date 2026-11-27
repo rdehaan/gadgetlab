@@ -17,7 +17,9 @@ whole before starting a milestone.
   `docs/PLAN-M14-M16.md`: M14 added known answers (`expect yes|no|count N` in instances), a
   problem's `reference`, tests on a problem with sanity checks, and the problem wizard. M15
   added the standard library (`library/std/*.gdg`, included as `std:<name>`, each a golden test
-  with its `.expected.json`), the library browser and the formula view.
+  with its `.expected.json`), the library browser and the formula view. M16 added parameters
+  (`parameter k.` or `parameter { param(N) :- … }`), the claims `parameter <= …` and
+  `size [facts|elements] <= …` in reductions, the FPT growth warning and the grid view.
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -111,6 +113,8 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
 - Trusted encodings (M14): `known.ts` (known answers, the reference program and its Lua table
   `instance`), `problemtest.ts` (tests on a problem and their sanity checks), `scaffold.ts`
   (the problem wizard; the app's `NewProblem.tsx` only collects options).
+- Parameters (M16): `parameter.ts` (bounds, parameter values, the growth fit); `testrun.ts`
+  checks the claims per instance; `gridView.ts` is the grid view's scene (`GridView.tsx` draws it).
 - Kinds of reductions live in `testrun.ts` too: solution counts (`expect parsimonious`), the
   total forward map (`expect levin`, in `witnessmap.ts`), `expect pls`, and `checkDependencies`
   for a reduction's `depends` statements, run over the whole family after its instances.

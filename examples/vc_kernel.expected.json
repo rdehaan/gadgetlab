@@ -1,0 +1,207 @@
+{
+  "statuses": {
+    "vc_kernel": "ok",
+    "vc_kernel_all": "tested",
+    "vc_kernel_growth": "tested",
+    "vc_triangle": "verified",
+    "vc_triangle_one": "verified",
+    "vc_star": "verified",
+    "vc_no_edges": "verified",
+    "vc_reference": "tested",
+    "vc_edge": "ok",
+    "vc_edge_cover": "verified",
+    "vc_tri": "ok",
+    "vc_tri_two": "verified",
+    "vc_clause": "verified",
+    "vc_clause_two": "verified"
+  },
+  "relations": {
+    "vc_edge": [
+      "state(a,in) state(b,in) summary(cost,0)",
+      "state(a,in) state(b,out) summary(cost,0)",
+      "state(a,out) state(b,in) summary(cost,0)"
+    ],
+    "vc_tri": [
+      "state(k(1),in) state(k(2),in) state(k(3),in) summary(cost,0)",
+      "state(k(1),in) state(k(2),in) state(k(3),out) summary(cost,0)",
+      "state(k(1),in) state(k(2),out) state(k(3),in) summary(cost,0)",
+      "state(k(1),out) state(k(2),in) state(k(3),in) summary(cost,0)"
+    ],
+    "vc_clause": [
+      "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,2)",
+      "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,3)",
+      "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,2)",
+      "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,3)",
+      "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,2)",
+      "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,3)",
+      "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,2)",
+      "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,3)",
+      "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,2)",
+      "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,3)",
+      "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,2)",
+      "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,3)",
+      "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,2)",
+      "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,3)",
+      "state(in(1),out) state(in(2),out) state(in(3),out) summary(cost,3)"
+    ]
+  },
+  "sides": {
+    "vc_clause": {
+      "abstract": [
+        "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,2)",
+        "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,3)",
+        "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,2)",
+        "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,3)",
+        "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,2)",
+        "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,3)",
+        "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,2)",
+        "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,3)",
+        "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,2)",
+        "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,3)",
+        "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,2)",
+        "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,3)",
+        "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,2)",
+        "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,3)",
+        "state(in(1),out) state(in(2),out) state(in(3),out) summary(cost,3)"
+      ],
+      "concrete": [
+        "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,2)",
+        "state(in(1),in) state(in(2),in) state(in(3),in) summary(cost,3)",
+        "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,2)",
+        "state(in(1),in) state(in(2),in) state(in(3),out) summary(cost,3)",
+        "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,2)",
+        "state(in(1),in) state(in(2),out) state(in(3),in) summary(cost,3)",
+        "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,2)",
+        "state(in(1),in) state(in(2),out) state(in(3),out) summary(cost,3)",
+        "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,2)",
+        "state(in(1),out) state(in(2),in) state(in(3),in) summary(cost,3)",
+        "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,2)",
+        "state(in(1),out) state(in(2),in) state(in(3),out) summary(cost,3)",
+        "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,2)",
+        "state(in(1),out) state(in(2),out) state(in(3),in) summary(cost,3)",
+        "state(in(1),out) state(in(2),out) state(in(3),out) summary(cost,3)"
+      ]
+    }
+  },
+  "tests": {
+    "vc_kernel_all": {
+      "instances": 256,
+      "decided": 256,
+      "source": {
+        "yes": 151,
+        "no": 105
+      },
+      "target": {
+        "yes": 151,
+        "no": 105
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 740,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 556,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete"
+      ],
+      "complete": true,
+      "claims": [
+        {
+          "text": "parameter <= k",
+          "checked": 256,
+          "failed": 0
+        },
+        {
+          "text": "size elements <= k*k + k",
+          "checked": 256,
+          "failed": 0
+        }
+      ]
+    },
+    "vc_kernel_growth": {
+      "instances": 30,
+      "decided": 30,
+      "source": {
+        "yes": 24,
+        "no": 6
+      },
+      "target": {
+        "yes": 24,
+        "no": 6
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 124,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 62,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete"
+      ],
+      "complete": true,
+      "claims": [
+        {
+          "text": "parameter <= k",
+          "checked": 30,
+          "failed": 0
+        },
+        {
+          "text": "size elements <= k*k + k",
+          "checked": 30,
+          "failed": 0
+        }
+      ],
+      "growth": {
+        "byK": [
+          {
+            "k": 2,
+            "exponent": 1,
+            "instances": 10
+          },
+          {
+            "k": 3,
+            "exponent": 1,
+            "instances": 10
+          }
+        ],
+        "warn": false
+      }
+    },
+    "vc_reference": {
+      "instances": 24,
+      "decided": 24,
+      "source": {
+        "yes": 16,
+        "no": 8
+      },
+      "target": {
+        "yes": 16,
+        "no": 8
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  }
+}

@@ -213,6 +213,24 @@ function Summary({
               </td>
             </tr>
           )}
+          {(s.claims ?? []).map((c) => (
+            <tr key={c.text} data-testid="summary-claim">
+              <th title="A claim of the reduction about its image, checked on every instance">
+                <code>{c.text}</code>
+              </th>
+              <td className={c.failed ? 'v-false' : ''}>
+                {c.checked - c.failed} of {c.checked} instances within the bound
+              </td>
+            </tr>
+          ))}
+          {s.growth && (
+            <tr data-testid="summary-growth">
+              <th title="The exponent e of the image's size (elements) ~ n^e, fitted per value of the source parameter: evidence, not a proof">
+                Growth in n
+              </th>
+              <td>{s.growth.byK.map((g) => `k = ${g.k}: n^${g.exponent}`).join(', ')}</td>
+            </tr>
+          )}
           {(s.warnings ?? []).map((w) => (
             <tr key={w} data-testid="summary-warning">
               <th title="A sanity check of the encoding found something; a warning, not a failure">

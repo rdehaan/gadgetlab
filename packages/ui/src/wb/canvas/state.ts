@@ -67,8 +67,8 @@ export interface BoxClipboard {
 }
 
 export interface CanvasState {
-  /** `auto`: the formula view when the problem has one (M15), else the graph. */
-  mode: 'auto' | 'graph' | 'table' | 'formula';
+  /** `auto`: the formula (M15) or grid (M16) view when the problem has one, else the graph. */
+  mode: 'auto' | 'graph' | 'table' | 'formula' | 'grid';
   /** `select`, `pan`, or `<kind>:<pred>/<arity>` for a drawing tool. */
   tool: string;
   /** Selected element ids. */

@@ -9,15 +9,16 @@ gadgetlab 1
 %
 % It is an fpt-reduction: the new parameter is the old one (k' = k), and the
 % image has k*n nodes and at most k*k*m edges, so it is computed in polynomial
-% time. GadgetLab does not know about parameters; the rules make the claim
-% visible, since k' is copied from k. Multicoloured Clique is the usual
-% starting point for W[1]-hardness proofs.
+% time. Both problems declare their parameter, and the reduction states
+% `parameter <= k.`, which every test checks; the size claim is checked too.
+% Multicoloured Clique is the usual starting point for W[1]-hardness proofs.
 %
 % There are no gadgets: the target is written with out/1 alone, so the tests
 % run in mode concrete.
 
 problem clique {
   instance { node(elem). edge(elem, elem). k(int). }
+  parameter k.
   witness  { in(elem). }
   encoding {
     K { in(X) : node(X) } K :- k(K).
@@ -35,6 +36,7 @@ problem clique {
 % is there a clique with exactly one node of each colour 1..k?
 problem mcclique {
   instance { node(elem). edge(elem, elem). colour(elem, int). k(int). }
+  parameter k.
   witness  { in(elem). }
   encoding {
     1 { in(X) : colour(X,I) } 1 :- k(K), I = 1..K.
@@ -58,6 +60,8 @@ reduction clique_to_mcclique : clique -> mcclique {
     out(colour(v(X,I),I))    :- node(X), k(K), I = 1..K.
     out(edge(v(X,I),v(Y,J))) :- edge(X,Y), X != Y, k(K), I = 1..K, J = 1..K, I != J.
   }
+  parameter <= k.                                              % checked on every instance
+  size elements <= k*n.
   % a k-clique: colour its nodes 1..k in their term order
   forward concrete {
     wit(in(v(X,I))) :- in(X), I = #count { Y : in(Y), Y <= X }.

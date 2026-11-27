@@ -27,7 +27,8 @@ The examples from `sat3_to_is.gdg` on have no guided tour (`tour` may be left ou
 entry). `nae3_to_col3.gdg` is the exercise's solution, and the last five show the kinds of
 reduction of the guide page "Kinds of reductions". The last two (M15) use only the standard
 library ([`../library/`](../library/)) for their problems and gadgets; the existing examples keep
-their own problem blocks.
+their own problem blocks. The last two (M16) are parameterised reductions with claims about the
+image's parameter and size.
 
 [`gallery.json`](gallery.json) is the gallery of the start screen: a title, a blurb, feature
 tags and, for some examples, a guided tour. Core validates it (`packages/core/src/gallery.ts`), and

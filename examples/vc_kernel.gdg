@@ -1,0 +1,82 @@
+gadgetlab 1
+
+% The Buss kernel for vertex cover, as a reduction from std:vc to itself. A
+% node of degree more than k must be in every cover of size at most k, so it
+% is taken: removed with its edges, and k drops by one for each (one round
+% of the high-degree rule). Isolated nodes are dropped too. Every other node
+% then has degree at most k, so a cover of size k' covers at most k'*k edges:
+% with more edges left, the image is a fixed no-instance. Otherwise it has at
+% most k'*k edges and k' + k'*k <= k*k + k nodes: a kernel, whose size is
+% bounded in k alone. There are no gadgets, and the budget is a global
+% constraint, so the tests run in mode concrete.
+include "std:vc".
+
+reduction vc_kernel : vc -> vc {
+  rules {
+    nb(X,Y) :- edge(X,Y).
+    nb(X,Y) :- edge(Y,X).
+    high(X) :- node(X), k(K), #count { Y : nb(X,Y), Y != X } > K.
+    loop(X) :- edge(X,X).
+    taken(X) :- high(X).
+    taken(X) :- loop(X).                     % a loop needs its node in the cover
+    left(K - T) :- k(K), T = #count { X : taken(X) }.
+    keep(X,Y) :- edge(X,Y), not taken(X), not taken(Y).
+    kept(X) :- keep(X,_).
+    kept(Y) :- keep(_,Y).
+    too_big :- left(L), L < 0.
+    too_big :- left(L), k(K), #count { X,Y : keep(X,Y) } > L * K.
+    out(node(X))   :- kept(X), not too_big.
+    out(edge(X,Y)) :- keep(X,Y), not too_big.
+    out(k(L))      :- left(L), not too_big.
+    out(k(-1))     :- too_big.               % no cover has size -1
+  }
+  parameter <= k.
+  size elements <= k*k + k.
+  % a cover of the source, without the taken nodes, covers the image
+  forward concrete {
+    nb(X,Y) :- edge(X,Y).
+    nb(X,Y) :- edge(Y,X).
+    high(X) :- node(X), k(K), #count { Y : nb(X,Y), Y != X } > K.
+    loop(X) :- edge(X,X).
+    taken(X) :- high(X).
+    taken(X) :- loop(X).
+    keep(X,Y) :- edge(X,Y), not taken(X), not taken(Y).
+    kept(X) :- keep(X,_).
+    kept(Y) :- keep(_,Y).
+    wit(in(X)) :- in(X), kept(X).
+  }
+  % a cover of the image, with the taken nodes, covers the source
+  backward concrete {
+    nb(X,Y) :- edge(X,Y).
+    nb(X,Y) :- edge(Y,X).
+    high(X) :- node(X), k(K), #count { Y : nb(X,Y), Y != X } > K.
+    taken(X) :- high(X).
+    taken(X) :- edge(X,X).
+    in(X) :- taken(X).
+    in(X) :- node(X), wit(in(X)).
+  }
+}
+
+% every graph on four nodes, with k from 0 to 3: 256 instances
+test vc_kernel_all on vc_kernel {
+  instances {
+    node(n(1..4)).
+    { edge(n(X),n(Y)) } :- X = 1..4, Y = 1..4, X < Y.
+    1 { k(0..3) } 1.
+  }
+  limit 0.
+  mode concrete.
+}
+
+% stars and paths with up to seven nodes, for the growth of the kernel
+test vc_kernel_growth on vc_kernel {
+  instances {
+    1 { size(3..7) } 1. 1 { k(1..3) } 1.
+    node(n(1..S)) :- size(S).
+    1 { star ; path } 1.
+    edge(n(1),n(I)) :- star, size(S), I = 2..S.
+    edge(n(I),n(I+1)) :- path, size(S), I = 1..S-1.
+  }
+  limit 0.
+  mode concrete.
+}

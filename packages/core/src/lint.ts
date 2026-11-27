@@ -28,6 +28,7 @@ import {
 import { splitStatements, type Statement } from './statements';
 import { containsString, showTerm, type Term } from './term';
 import { viewOf } from './view';
+import { boundNames } from './parameter';
 
 export interface LintCode {
   code: string;
@@ -108,6 +109,11 @@ export const LINT_CODES: LintCode[] = [
   {
     code: 'L17',
     rule: 'A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks',
+    severity: 'error',
+  },
+  {
+    code: 'L18',
+    rule: 'A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none',
     severity: 'error',
   },
 ];
@@ -201,6 +207,7 @@ class Linter {
     this.quantified();
     this.reductionKinds();
     this.trust();
+    this.parameters();
     for (const b of this.project.blocks) {
       if (b.kind === 'problem') {
         this.problemWarnings(b);
@@ -888,6 +895,67 @@ class Linter {
         flag(
           `\`expect ${concreteOnly}\` is checked at the concrete level, so it needs mode concrete or both`,
         );
+    }
+  }
+
+  /** L18: parameters of problems and claims of reductions (M16). */
+  private parameters() {
+    for (const b of this.project.blocks) {
+      if (b.kind === 'problem' && b.parameter) {
+        const sub = b.subs.find((s) => s.name === 'parameter');
+        const stmt = b.statements.find((s) => s.words[0] === 'parameter');
+        if (sub && stmt)
+          this.at(
+            b,
+            stmt.span.start,
+            stmt.span.end,
+            'L18',
+            'the parameter is declared twice: as a statement and as a `parameter` sub-block',
+          );
+        if (b.parameter.kind === 'fact') {
+          const pred = b.parameter.pred;
+          const d = b.instanceSig.find((x) => x.name === pred);
+          if (!d || d.args.length !== 1 || d.args[0] !== 'int')
+            this.at(
+              b,
+              b.parameter.span.start,
+              b.parameter.span.end,
+              'L18',
+              `\`parameter ${pred}.\` needs an instance predicate \`${pred}(int)\``,
+            );
+        } else if (
+          sub &&
+          !statementsOf(sub).some((st) => st.head.some((h) => h.name === 'param' && h.arity === 1))
+        )
+          this.at(
+            b,
+            sub.nameSpan.start,
+            sub.nameSpan.end,
+            'L18',
+            'the `parameter` sub-block must derive `param(N)`',
+          );
+      }
+      if (b.kind !== 'reduction') continue;
+      const source = getBlock(this.project, b.source.name, 'problem');
+      const target = getBlock(this.project, b.target.name, 'problem');
+      for (const c of b.claims) {
+        if (c.kind === 'parameter' && target && !target.parameter)
+          this.at(
+            b,
+            c.span.start,
+            c.span.end,
+            'L18',
+            `\`parameter <= …\` needs a parameter of the target \`${target.name}\`: declare one there`,
+          );
+        if (c.ast && boundNames(c.ast).has('k') && source && !source.parameter)
+          this.at(
+            b,
+            c.span.start,
+            c.span.end,
+            'L18',
+            `the bound uses k, but the source \`${source.name}\` declares no parameter`,
+          );
+      }
     }
   }
 

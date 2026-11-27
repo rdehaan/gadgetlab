@@ -5,6 +5,7 @@ gadgetlab 1
 
 problem indset {
   instance { node(elem). edge(elem, elem). k(int). }
+  parameter k.
   witness  { in(elem). }
   encoding {
     { in(X) } :- node(X).

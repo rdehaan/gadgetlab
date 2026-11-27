@@ -36,7 +36,7 @@ version     = "gadgetlab" int ;                       (* first line; only 1 is s
 include     = "include" string "." ;                  (* https URL, relative path, or "std:<name>" *)
 block       = problem | instance | gadget | contract | property | implement | reduction | test ;
 
-problem     = "problem" name "{" { subblock } "}" ;
+problem     = "problem" name "{" { subblock | "parameter" name "." } "}" ;   (* parameter: M16 *)
 instance    = "instance" name ":" name "{" { subblock | known } "}" ;
 known       = "expect" ( "yes" | "no" | "count" int ) "." ;        (* each at most once (M14) *)
 gadget      = "gadget" name ":" name [ "composite" | "stub" ] "{" { subblock | modestmt } "}" ;
@@ -45,7 +45,10 @@ property    = "property" name "on" name [ "for" sweep { "," sweep } ] "{" [ subb
 sweep       = name "in" domain ;
 implement   = "implement" name "by" name [ "with" rename { "," rename } ] "." ;
 rename      = term "->" term ;
-reduction   = "reduction" name ":" name "->" name "{" { subblock | depends } "}" ;
+reduction   = "reduction" name ":" name "->" name "{" { subblock | depends | claim } "}" ;
+claim       = ( "parameter" | "size" [ "facts" | "elements" ] ) "<=" bound "." ;   (* M16 *)
+bound       = bterm { ( "+" | "-" ) bterm } ;  bterm = bpow { ( "*" | "/" ) bpow } ;
+bpow        = batom [ "^" bpow ] ;  batom = int | "k" | "n" | "(" bound ")" | "-" batom ;
 depends     = "depends" name { "," name } "on" ( name { "," name } | "nothing" ) "." ;
 test        = "test" name "on" name "{" { subblock | instfrom | option } "}" ;   (* on a reduction or a problem *)
 instfrom    = "instances" "from" name { "," name } "." ;
@@ -73,6 +76,7 @@ ports-body    = { term "." } ;                             (* ground terms, no s
 table-body    = { ( atom { atom } | "empty" ) "." } ;      (* ground state/2 and summary/2 atoms *)
 view-body     = { viewline "." } ;
 viewline      = "formula" vatom vatom vatom { vatom } value value   (* clause, literal, variables, signs (M15) *)
+              | "grid" vatom                                       (* cell, row, column (M16) *)
               | "vertex" vatom [ "shape" shape ]
               | "link" vatom [ "undirected" | "directed" | "from" Var "to" Var ] [ "label" label ]
               | "attr" vatom [ "label" label ]
@@ -122,6 +126,7 @@ an integer, so it can be compared and computed with, as in `count(state(a,A)) <=
 |  | `check` | clingo | Final check of a quantified problem (spec §7) |
 |  | `fragment` | clingo | Encoding used for gadgets; defaults to the encoding |
 |  | `reference` | clingo | A second, independent decider (M14): plain clingo, may call Lua; tests on the problem compare it with the encoding |
+|  | `parameter` | clingo | The parameter (M16), derived from the instance as `param(N)`; or write `parameter k.` for an instance fact |
 |  | `observe` | clingo | Rules with heads `state/2` or `summary/2` |
 |  | `view` | declarations | Drawing declarations |
 | `instance` | `facts` | clingo | Clingo, normally ground facts |
@@ -558,6 +563,30 @@ values, and optionally an `int` position; then one or more unary `elem` variable
 group each) and the two sign values. The witness predicate drawn as truth is the first unary
 `elem` witness predicate. It affects drawing only; a malformed line is a view warning.
 
+**Parameters and claims (M16).** `parameter p.` in a problem names an instance predicate
+`p(int)`: an instance's parameter is K of its one fact `p(K)`. `parameter { … }` is a sub-block
+that sees the sort facts and the instance and must derive exactly one `param(N)` (one clingo
+call per instance). Not exactly one value is an `error` failure of the instance. A reduction's
+`parameter <= B.` checks, on every expanded instance of a test, that the image's parameter is at
+most B; `size <= B.` (facts), `size facts <= B.` and `size elements <= B.` check the image's size
+(elements: distinct elements after flattening). In B, `k` is the source's parameter and `n` the
+source's size in the claim's measure; `/` rounds down. Failure kinds `parameter-bound` and
+`size-bound`; `summary.claims` counts per claim; rows carry `parameter: { source, target }`.
+Whether k' is a function of k alone is not checked (a kernel's is not); `depends k on k.` states
+it where it holds. L18 covers malformed parameters and claims that need a missing parameter.
+
+**FPT growth (M16).** When the source declares a parameter, a test groups its instances by the
+source's parameter and fits, for each value with at least three distinct source sizes, the
+exponent e of (image elements) ~ (source elements)^e by least squares on logarithms
+(`summary.growth.byK`). If the exponents rise over three or more values of k, each by more than
+0.25 and by at least 1 in all, `summary.growth.warn` is true and `summary.warnings` says that the
+image looks like n^g(k), not f(k)·poly(n). A warning never changes the status.
+
+**The grid view (M16).** `grid coord(C,I,J).` names an instance predicate with one `elem` (the
+cell) and two `int` arguments (row, column). Every other instance fact whose first argument is a
+cell is listed in it as the text of its remaining arguments; a witness atom with the same cell
+and arguments marks the entry. Drawing only.
+
 **Quantified problems.** A problem may replace `encoding` by blocks Q1 B1, …, Qk Bk (each
 `exists` or `forall`, in the order written) and a `check` C. An instance I is a yes-instance
 iff: Q1 answer set M1 of B1 with I, Q2 answer set M2 of B2 with I and M1, …, such that C with I
@@ -733,6 +762,7 @@ keep the blocks of test instances small (a handful of quantified variables per b
 | [L15](#l15) | A `depends` statement names a predicate that is not in the instance signature of its problem | Error |
 | [L16](#l16) | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract | Error |
 | [L17](#l17) | A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks | Error |
+| [L18](#l18) | A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none | Error |
 <!-- /generated -->
 
 Errors without a code: syntax errors, malformed declarations, unresolved block references
@@ -905,6 +935,15 @@ test l17 on sat3 { instances { var(x). } }
 Fix: give the problem a `reference { … }`; drop `mode`, `expect levin` and `expect pls` from a
 test on a problem; with `expect parsimonious`, let the reference derive the witness predicates;
 use only `expect yes.` or `expect no.` on an instance of a quantified problem.
+
+### L18
+
+```gdg lint L18
+problem p18 { instance { node(elem). } witness { in(elem). } encoding { } parameter node. }
+```
+
+Fix: name an instance predicate `k(int)`, or derive `param(N)` in `parameter { … }`; declare the
+parameter of the target for `parameter <= …` and of the source for a bound with `k`.
 
 ## 9. CLI
 
@@ -1720,7 +1759,70 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                     "items": {
                       "type": "string"
                     },
-                    "description": "A test on a problem: the sanity checks that found something (warnings, not failures)"
+                    "description": "A test on a problem: the sanity checks that found something; a test on a reduction: the FPT growth warning (warnings, not failures)"
+                  },
+                  "claims": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "description": "The claim, such as `size elements <= k*k + k`"
+                        },
+                        "checked": {
+                          "type": "number",
+                          "description": "Instances on which it was checked"
+                        },
+                        "failed": {
+                          "type": "number",
+                          "description": "Instances above the bound"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "checked",
+                        "failed"
+                      ]
+                    },
+                    "description": "Per claim of the reduction (M16); absent when it has none"
+                  },
+                  "growth": {
+                    "type": "object",
+                    "properties": {
+                      "byK": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "number"
+                            },
+                            "exponent": {
+                              "type": "number"
+                            },
+                            "instances": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "k",
+                            "exponent",
+                            "instances"
+                          ]
+                        },
+                        "description": "Per value of the source parameter with three or more source sizes: the fitted exponent of the image size (elements) in the source size (elements)"
+                      },
+                      "warn": {
+                        "type": "boolean",
+                        "description": "True if the exponent grows with k (the FPT warning)"
+                      }
+                    },
+                    "required": [
+                      "byK",
+                      "warn"
+                    ],
+                    "description": "When the source problem declares a parameter (M16)"
                   }
                 },
                 "required": [
@@ -1833,6 +1935,19 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                       "required": [],
                       "description": "With `expect parsimonious`: the numbers of solutions on each side"
                     },
+                    "parameter": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "number"
+                        },
+                        "target": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [],
+                      "description": "M16: the parameters of the source and of the image, when declared"
+                    },
                     "outcome": {
                       "type": "string",
                       "enum": [
@@ -1860,6 +1975,8 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                               "no-solution",
                               "dependency",
                               "reference-mismatch",
+                              "parameter-bound",
+                              "size-bound",
                               "error"
                             ]
                           },
@@ -2311,6 +2428,8 @@ summaries checked in.
 | `examples/dnf_to_mdnf.gdg`         | Prediction-preserving (PAC): DNF to monotone DNF membership; `depends` for concepts and for examples; `expect parsimonious, levin` |
 | `examples/sat3_to_vc_std.gdg`      | 3-SAT to vertex cover against `std:sat3` and `std:vc`, with the library gadgets; only the reduction and its test are written |
 | `examples/subsetsum_to_partition.gdg` | Subset sum to partition against `std:subsetsum` and `std:partition`: two added items, a guard for targets above the total, `expect levin` |
+| `examples/mcclique_to_gridtiling.gdg` | Marx's reduction against the library: `parameter <= k.`, `size elements <= k*k.`, the growth fit, total forward map (`expect levin`), the grid view |
+| `examples/vc_kernel.gdg`           | The Buss kernel, `std:vc` to itself: high-degree rule, isolated nodes, a size cut-off to `k(-1)`; `parameter <= k.`, `size elements <= k*k + k.`, mode `concrete` |
 
 The budget of the Vertex Cover example, at both levels:
 
@@ -2370,6 +2489,11 @@ The fragment encoding and the observe rules of the Hamiltonian Cycle example:
 
 ## 11. Patterns and pitfalls
 
+- **Parameterised reductions.** Declare `parameter k.` in both problems, state
+  `parameter <= <g(k)>.`, and for a kernel `size elements <= <h(k)>.`; give the test several
+  source sizes per value of k so that the growth fit has data. W[1]-hardness from
+  `std:mcclique`: one selection gadget per colour class, one verification gadget per pair, and a
+  consistency link between the readings of one choice (grid tiling's diagonal).
 - **Start from the library.** If both problems are in `std:`, include them and write only the
   reduction: their known answers and references are already checked, and the standard gadgets
   (`col3_*`, `vc_*`) are verified. Name your own blocks without the library's prefixes.

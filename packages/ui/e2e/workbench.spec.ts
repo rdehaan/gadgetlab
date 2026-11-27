@@ -258,7 +258,7 @@ test('the console collapses and resizes, and the start screen leads back to the 
   await page.keyboard.press('ArrowUp');
   await expect.poll(async () => (await console_.boundingBox())!.height).toBe(before + 40);
   // New shows the start screen, which leads back to the open project
-  await page.getByRole('button', { name: 'New' }).click();
+  await page.getByRole('button', { name: 'New', exact: true }).click();
   await page.getByTestId('back-to-project').click();
   await expect(page.getByTestId('relation-rows')).toHaveText('21 rows');
   await expect(page.locator('.wb-tree-item.active')).toBeFocused();

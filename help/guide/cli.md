@@ -950,7 +950,70 @@ The full schema of the output, as JSON Schema:
                     "items": {
                       "type": "string"
                     },
-                    "description": "A test on a problem: the sanity checks that found something (warnings, not failures)"
+                    "description": "A test on a problem: the sanity checks that found something; a test on a reduction: the FPT growth warning (warnings, not failures)"
+                  },
+                  "claims": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string",
+                          "description": "The claim, such as `size elements <= k*k + k`"
+                        },
+                        "checked": {
+                          "type": "number",
+                          "description": "Instances on which it was checked"
+                        },
+                        "failed": {
+                          "type": "number",
+                          "description": "Instances above the bound"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "checked",
+                        "failed"
+                      ]
+                    },
+                    "description": "Per claim of the reduction (M16); absent when it has none"
+                  },
+                  "growth": {
+                    "type": "object",
+                    "properties": {
+                      "byK": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "k": {
+                              "type": "number"
+                            },
+                            "exponent": {
+                              "type": "number"
+                            },
+                            "instances": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "k",
+                            "exponent",
+                            "instances"
+                          ]
+                        },
+                        "description": "Per value of the source parameter with three or more source sizes: the fitted exponent of the image size (elements) in the source size (elements)"
+                      },
+                      "warn": {
+                        "type": "boolean",
+                        "description": "True if the exponent grows with k (the FPT warning)"
+                      }
+                    },
+                    "required": [
+                      "byK",
+                      "warn"
+                    ],
+                    "description": "When the source problem declares a parameter (M16)"
                   }
                 },
                 "required": [
@@ -1063,6 +1126,19 @@ The full schema of the output, as JSON Schema:
                       "required": [],
                       "description": "With `expect parsimonious`: the numbers of solutions on each side"
                     },
+                    "parameter": {
+                      "type": "object",
+                      "properties": {
+                        "source": {
+                          "type": "number"
+                        },
+                        "target": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [],
+                      "description": "M16: the parameters of the source and of the image, when declared"
+                    },
                     "outcome": {
                       "type": "string",
                       "enum": [
@@ -1090,6 +1166,8 @@ The full schema of the output, as JSON Schema:
                               "no-solution",
                               "dependency",
                               "reference-mismatch",
+                              "parameter-bound",
+                              "size-bound",
                               "error"
                             ]
                           },

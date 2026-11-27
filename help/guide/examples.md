@@ -1,11 +1,12 @@
 # The example gallery
 
-The start screen lists sixteen complete projects. Each opens with **Open**; the first five also
+The start screen lists eighteen complete projects. Each opens with **Open**; the first five also
 have **Take the tour**: a panel that walks through the project in a handful of steps, in the
 real workbench. The next three have no tour; they are there to play with. The ninth is the
 solution of the [exercise](exercise.md), the next five show the
-[kinds of reductions](reduction-kinds.md) beyond Karp reductions, and the last two are written
-against the [standard library](library.md).
+[kinds of reductions](reduction-kinds.md) beyond Karp reductions, the next two are written
+against the [standard library](library.md), and the last two are
+[parameterised reductions](parameterised.md).
 A step says what to do and shows **Done ✓** once the check results say that it happened; **Do
 it for me** makes the step's edit for you, as an ordinary edit that Undo takes back. Every
 example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see
@@ -28,6 +29,8 @@ example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see
 | [PAC: DNF to monotone DNF](#pac-dnf-to-monotone-dnf)                                            | `depends` statements for concepts and examples                                                |
 | [3-SAT to vertex cover, from the library](#3-sat-to-vertex-cover-from-the-library)              | `include "std:…"`: problems and gadgets from the standard library                             |
 | [Subset sum to partition](#subset-sum-to-partition)                                             | A numeric reduction against the library, with `expect levin`                                  |
+| [Multicoloured clique to grid tiling](#multicoloured-clique-to-grid-tiling)                     | Claims about the parameter and size, the growth fit, the grid view                            |
+| [A kernel for vertex cover](#a-kernel-for-vertex-cover)                                         | A kernel: `size elements <= k*k + k`                                                          |
 
 ## 3-SAT to 3-colouring
 
@@ -289,3 +292,19 @@ S the total size and T the target, it adds an item `big` of weight S + T and an 
 weight 2S − T; a target above S is mapped to a single item of weight 1, a no-instance. Its test
 runs every instance with three items of size 1 to 3 and a target from 0 to 8, with
 `expect levin` and `witnesses all`: the forward map puts the chosen items beside `small`.
+
+## Multicoloured clique to grid tiling
+
+`mcclique_to_gridtiling.gdg` is Marx's reduction, the starting point of many W[1]-hardness
+proofs: row i of a k × k grid chooses a node of colour i, column j a node of colour j, and cell
+(i, j) allows the pairs of adjacent nodes. It claims `parameter <= k.` and
+`size elements <= k*k.`, and its tests also fit the growth of the image in n per value of k. The
+image of an instance opens as a grid in the reduction viewer. See
+[Parameterised reductions and kernels](parameterised.md).
+
+## A kernel for vertex cover
+
+`vc_kernel.gdg` is the Buss kernel, a reduction from `std:vc` to itself: nodes of degree more
+than k are taken, isolated nodes dropped, and an image with more than k'·k edges replaced by a
+fixed no-instance. Its claims `parameter <= k.` and `size elements <= k*k + k.` hold on every
+graph with four nodes and k from 0 to 3.

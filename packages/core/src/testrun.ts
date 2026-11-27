@@ -41,6 +41,7 @@ import { decideQuantified, factsPart } from './quantified';
 import type { SolverCall } from './relation';
 import { compareTerms, parseTerm, showTerm } from './term';
 import { assembleDecision } from './witness';
+import { evalBound, fitGrowth, parameterValue, sizeIn, type Growth } from './parameter';
 import {
   checkBackwardAbstract,
   checkBackwardConcrete,
@@ -125,6 +126,8 @@ export type FailureKind =
   | 'no-solution' // `expect pls`: a source instance without a solution
   | 'dependency' // a `depends` statement: equal source parts, different image parts
   | 'reference-mismatch' // a test on a problem (M14): the encoding and the reference disagree
+  | 'parameter-bound' // M16: the image's parameter exceeds the reduction's bound
+  | 'size-bound' // M16: the image's size exceeds the reduction's bound
   | 'error';
 
 export interface TestFailure {
@@ -160,6 +163,10 @@ export function failureLabel(kind: FailureKind): string {
       return 'image depends on more than declared';
     case 'reference-mismatch':
       return 'encoding and reference disagree';
+    case 'parameter-bound':
+      return 'parameter above its bound';
+    case 'size-bound':
+      return 'size above its bound';
     case 'error':
       return 'error';
   }
@@ -188,6 +195,8 @@ export interface InstanceRow {
   mapChecks: number;
   /** With `expect parsimonious`: the numbers of solutions of the source and of the target. */
   counts?: { source?: number; target?: number };
+  /** M16: the parameters of the source and of the image, when the problems declare them. */
+  parameter?: { source?: number; target?: number };
   /** Why the outcome is `unknown`, and notes such as the alias limit. */
   note?: string;
   /** The outcome is `unknown` because a quantified decision ran out of solver calls. */
@@ -223,8 +232,12 @@ export interface TestSummary {
    * encoding's answers and `target` the reference's. Absent for reductions.
    */
   subject?: 'problem';
-  /** A test on a problem: the sanity checks that found something (warnings, not failures). */
+  /** A test on a problem: the sanity checks that found something; a reduction: the FPT warning. */
   warnings?: string[];
+  /** M16: per claim of the reduction, the instances checked and those over the bound. */
+  claims?: { text: string; checked: number; failed: number }[];
+  /** M16: the growth of the image's size in the source's size, per value of the source parameter. */
+  growth?: Growth;
 }
 
 export interface TestResult {
@@ -391,6 +404,8 @@ export interface TestEnv {
   mapCount?: ((name: MapName, failed: boolean) => void) | undefined;
   /** Collects, per instance, what the `depends` statements compare. */
   images?: Map<number, DependencyKey[]> | undefined;
+  /** M16: counts a check of a claim. */
+  claimCount?: ((text: string, failed: boolean) => void) | undefined;
 }
 
 /** For one `depends` statement and one instance: the source part and the image part. */
@@ -674,6 +689,55 @@ export async function runInstance(
     };
   if (flat && red.depends.length) env.images?.set(index, dependencyKeys(red, facts, flat));
 
+  // M16: the parameters, and the reduction's claims about its image
+  if (source.parameter || red.claims.length) {
+    const opt = {
+      timeoutMs: opts.timeoutMs,
+      block: red.name,
+      ...(ctx.signal ? { signal: ctx.signal } : {}),
+    };
+    const sp = await parameterValue(source, facts, ctx.engine, opt);
+    if (sp.status === 'error' || sp.status === 'unknown') {
+      if (sp.status === 'unknown') return done('unknown', `the source's parameter: ${sp.message}`);
+      row.failures.push({ kind: 'error', message: `the source's parameter: ${sp.message}` });
+      return done();
+    }
+    const needTarget = red.claims.some((c) => c.kind === 'parameter');
+    const tp =
+      needTarget && flat
+        ? await parameterValue(target, flat.facts.map(showTerm), ctx.engine, opt)
+        : ({ status: 'none' } as const);
+    if (tp.status === 'error' || tp.status === 'unknown') {
+      if (tp.status === 'unknown') return done('unknown', `the image's parameter: ${tp.message}`);
+      row.failures.push({ kind: 'error', message: `the image's parameter: ${tp.message}` });
+      return done();
+    }
+    row.parameter = {
+      ...(sp.status === 'ok' ? { source: sp.value } : {}),
+      ...(tp.status === 'ok' ? { target: tp.value } : {}),
+    };
+    if (flat && row.targetSize) {
+      for (const c of red.claims) {
+        if (!c.ast) continue;
+        const bound = evalBound(c.ast, {
+          ...(sp.status === 'ok' ? { k: sp.value } : {}),
+          n: sizeIn(row.sourceSize, c.measure),
+        });
+        const actual =
+          c.kind === 'parameter' ? row.parameter.target : sizeIn(row.targetSize, c.measure);
+        env.claimCount?.(c.text, actual !== undefined && actual > bound);
+        if (actual !== undefined && actual > bound)
+          row.failures.push({
+            kind: c.kind === 'parameter' ? 'parameter-bound' : 'size-bound',
+            message:
+              c.kind === 'parameter'
+                ? `the image's parameter is ${actual}, above the bound ${c.bound} = ${bound}${sp.status === 'ok' ? ` for k = ${sp.value}` : ''}`
+                : `the image has ${actual} ${c.measure}, above the bound ${c.bound} = ${bound}${sp.status === 'ok' ? ` for k = ${sp.value}` : ''}`,
+          });
+      }
+    }
+  }
+
   // 3. decide the target instance
   let targetProgram: AssembledProgram | undefined;
   let targetWitnesses: string[][] = [];
@@ -926,6 +990,13 @@ export async function runTest(
     m.checked++;
     if (failed) m.failed++;
   };
+  const claimCounts = new Map(env.red.claims.map((c) => [c.text, { checked: 0, failed: 0 }]));
+  env.claimCount = (text, failed) => {
+    const c = claimCounts.get(text);
+    if (!c) return;
+    c.checked++;
+    if (failed) c.failed++;
+  };
   const total = family.instances.length;
   const rows: InstanceRow[] = new Array<InstanceRow>(total);
   let next = 0;
@@ -965,6 +1036,22 @@ export async function runTest(
       : [env.opts.mode];
   const summary = summarise(ran, total, family.complete, levels, maps);
   if (depends) summary.depends = depends;
+  if (env.red.claims.length)
+    summary.claims = env.red.claims.map((c) => ({ text: c.text, ...claimCounts.get(c.text)! }));
+  // M16: the growth of the image in the source, per value of the parameter
+  if (env.source.parameter) {
+    const points = ran.flatMap((r) =>
+      r.parameter?.source !== undefined && r.targetSize
+        ? [{ k: r.parameter.source, n: r.sourceSize.elements, size: r.targetSize.elements }]
+        : [],
+    );
+    const growth = fitGrowth(points);
+    if (growth.byK.length) summary.growth = growth;
+    if (growth.warn)
+      summary.warnings = [
+        `the image's size looks like n^g(k), not f(k)·poly(n): fitted exponents ${growth.byK.map((g) => `${g.exponent} for k = ${g.k}`).join(', ')} (evidence from the sizes, not a proof)`,
+      ];
+  }
   const trusted = await trustedStubs([...env.stubs].sort(), ctx).catch(() => [...env.stubs].sort());
   // the calls of one instance, for check export: the first failure, else the first instance
   const calls = [...family.calls];
@@ -972,7 +1059,7 @@ export async function runTest(
   if (shown && !ctx.signal?.aborted) {
     const record: SolverCall[] = [];
     await runInstance(
-      { ...env, mapCount: undefined, images: undefined },
+      { ...env, mapCount: undefined, images: undefined, claimCount: undefined },
       shown.index,
       family.instances[shown.index]!,
       record,
@@ -1052,6 +1139,8 @@ export async function runTest(
         ? 'every solution of every image mapped back to a solution of its source'
         : `up to ${env.opts.witnesses} solutions of each image mapped back (witnesses all tries every one)`,
     );
+  for (const c of summary.claims ?? [])
+    extra.push(`${c.text}: held on ${plural(c.checked, 'instance')}`);
   for (const d of summary.depends ?? [])
     extra.push(
       d.compared
@@ -1066,6 +1155,7 @@ export async function runTest(
       (checks ? `; ${plural(checks, 'witness-map check')} passed` : '') +
       extra.map((x) => `; ${x}`).join('') +
       (missing ? `; ${missing}` : '') +
-      tail,
+      tail +
+      (summary.warnings ?? []).map((w) => `; warning: ${w}`).join(''),
   };
 }

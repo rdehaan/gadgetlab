@@ -120,7 +120,7 @@ include "<https url, relative path or std:<name>>".
 
 problem  <name> { sorts{}? instance{} witness{}
                   ( encoding{} | (exists{} | forall{})+ check{} )
-                  fragment{}? reference{}? observe{}? view{}? }
+                  fragment{}? reference{}? (parameter{} | parameter <pred>.)? observe{}? view{}? }
 instance <name> : <problem> { facts{} layout{}? [expect yes|no.] [expect count <n>.] }
 gadget   <name> : <problem> { params{}? ports{} facts{} observe{}? layout{}? }
 gadget   <name> : <problem> composite { params{}? ports{} parts{} facts{}? observe{}? combine{}?
@@ -132,7 +132,8 @@ implement <stub> by <gadget> [with <stub port> -> <gadget port>, ...].
 reduction <name> : <problem> -> <problem> { rules{} accept{}?
                                             [forward concrete{}] [forward abstract{}]
                                             [backward concrete{}] [backward abstract{}]
-                                            [depends <pred>, ... on <pred>, ... .]* }
+                                            [depends <pred>, ... on <pred>, ... .]*
+                                            [parameter <= <bound>.] [size [facts|elements] <= <bound>.]* }
 test     <name> on <reduction>|<problem> { ( instances{} | instances from <name>, ... . ) <option>. ... }
 ```
 
@@ -145,6 +146,7 @@ test     <name> on <reduction>|<problem> { ( instances{} | instances from <name>
 | `encoding`, `fragment` | Any clingo program | No `#show`; the tool controls projection |
 | `exists`, `forall`, `check` | Clingo programs | Quantified alternative to `encoding`; see section 7 |
 | `reference` | Any clingo program, may call Lua | A second, independent decider, used by tests on the problem; see section 6 (added in M14) |
+| `parameter` | Clingo deriving `param/1` | The problem's parameter, derived from the instance; see section 6 (added in M16) |
 | `observe` | Clingo rules with heads `state/2` or `summary/2` | May use witness atoms, instance facts, and `port/1` |
 | `params` | `w = 3. k = 2.` | Integer parameters with default values |
 | `ports` | `a. b. in(1). out.` | Ground terms naming elements; become `port/1` facts |
@@ -196,6 +198,8 @@ view {
 ```
 
 A line `formula clause(C) lit(C,I,X,S) var(X) pos neg.` (added in M15) declares the formula renderer: the clause predicate, the literal predicate (whose arguments include the clause and the variable, both `elem`, a sign of a declared sort, and optionally an `int` position), one or more variable predicates (one group each, such as quantifier blocks), and the two sign values. The canvas and the reduction viewer then draw the instance as clauses of literal chips coloured by the witness, and its edits are ordinary fact edits.
+
+A line `grid coord(C,I,J).` (added in M16) declares the grid renderer: the predicate that puts an element C in row I and column J. Every other fact whose first argument is a cell is listed inside it, and witness atoms with the same cell and arguments are marked.
 
 Default rules when no line applies:
 
@@ -292,6 +296,7 @@ The lint pass runs on every edit, before any solver call. Errors block the check
 | L15 | A `depends` statement names a predicate that is not in the instance signature of its problem (added in M13) | Error |
 | L16 | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract (added in M13) | Error |
 | L17 | A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks (added in M14) | Error |
+| L18 | A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none (added in M16) | Error |
 
 Some conditions can only be detected when a block is grounded: a `rules`, `parts`, `forward` or `backward` block with zero or several answer sets, and rule-derived facts that violate L05. These are reported as errors of the same codes at that time.
 
@@ -632,6 +637,18 @@ Added in milestone 13. A test checks a Karp reduction by default. The `expect` o
 A reduction may also hold statements `depends T1, ... on S1, ... .`, with instance predicates of the target before `on` and of the source after it, or `on nothing`. Each states that the expanded image restricted to the Ti is a function of the source instance restricted to the Si. After all instances of a test have run, they are grouped by their source facts over the Si; within a group, every image must have the same facts over the Ti as the first, or the instance fails with "image depends on more than declared". The summary reports, per statement, the groups, those with two or more instances, and the failures, and the message says when a statement was not exercised. This states compilability (nu-comp) reductions, whose fixed part may depend only on the fixed part of the source and a size bound, and prediction-preserving reductions, which map examples and concepts separately.
 
 None of these checks covers running time or size bounds; they stay in the proof.
+
+### Parameters and claims about the image
+
+Added in milestone 16, so that W[1]-hardness proofs and kernels can be stated and tested as such.
+
+**Parameters.** A problem names its parameter with the statement `parameter p.`, where `p(int)` is an instance predicate and the parameter is K of the instance's fact `p(K)`, or with a sub-block `parameter { … }` that derives exactly one `param(N)` from the instance (one solver call). An instance without exactly one value is an error of the test that meets it.
+
+**Claims.** A reduction may state `parameter <= B.` and `size <= B.`, `size facts <= B.` or `size elements <= B.` The bound B is an integer expression over `k`, the source's parameter, and `n`, the source's size in the claim's measure, with `+`, `-`, `*`, `/` (rounding down), `^` and parentheses. Every test checks each claim on every instance it expands: the image's parameter, or its number of facts or elements, must not exceed B. A violation is a failure ("parameter above its bound", "size above its bound"), and the summary counts each claim's checks and failures. Whether the image's parameter is a function of k alone is not checked: for a kernel it is not. Where it holds, a `depends` statement on the parameter's predicate states it.
+
+**FPT growth.** When the source declares a parameter, a test fits, per value of k with at least three distinct source sizes, the exponent e of image elements ~ (source elements)^e by least squares on logarithms. If e rises with k (over three or more values, by more than 0.25 each and at least 1 in all), the test warns that the image looks like n^g(k), not f(k)·poly(n). The warning is evidence, never a failure, and says so.
+
+None of these checks covers running time.
 
 ### Known answers and tests on a problem
 
@@ -1263,6 +1280,7 @@ The main risks are solver cost on numeric and quantified inputs, and the canvas-
 These are deliberately left out of v1 and are listed in no particular order. The v1 design must not block any of them.
 
 - Parametric gadget families as first-class objects, with properties checked for a range of sizes.
+- Checking that an image's parameter is a function of the source's parameter alone, beyond `depends` on a parameter predicate (milestone 16 checks only the bound).
 - Gap and optimisation properties, for inapproximability reductions.
 - Counting properties and parsimonious reductions. (Milestone 13 added `count(...)` in properties and `expect parsimonious` in tests; counting up to a factor and counting at the abstract level remain open.)
 - Sound-only and complete-only contracts in abstract composition, with the direction of approximation tracked through nesting.

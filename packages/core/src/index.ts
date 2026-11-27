@@ -51,3 +51,5 @@ export * from './problemtest';
 export * from './scaffold';
 export * from './formulaView';
 export * from './library';
+export * from './parameter';
+export * from './gridView';

@@ -7,6 +7,21 @@
     <title>GadgetLab</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <script>
+      // The colour theme (src/theme.ts), applied before the first paint: light, dark, or auto.
+      (function () {
+        var c = null;
+        try {
+          c = localStorage.getItem('gadgetlab.theme');
+        } catch (e) {}
+        var dark =
+          c === 'dark' ||
+          (c !== 'light' &&
+            !!window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches);
+        var t = dark ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.style.colorScheme = t;
+      })();
       // Browsers block workers and WebAssembly on file:// URLs (spec §10).
       if (location.protocol === 'file:') {
         document.addEventListener('DOMContentLoaded', function () {

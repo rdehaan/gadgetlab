@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 const Playground = lazy(() => import('./Playground').then((m) => ({ default: m.Playground })));
 import { Workbench } from './wb/Workbench';
 import { readFragment } from './fragment';
+import { initTheme } from './theme';
 import './styles.css';
 import './wb/workbench.css';
 import './wb/canvas/canvas.css';
@@ -28,6 +29,8 @@ function Root() {
 if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js').catch(() => undefined);
 }
+
+initTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

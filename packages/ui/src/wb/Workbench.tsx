@@ -11,6 +11,13 @@ import {
   type OutlineItem,
 } from '@gadgetlab/core';
 import { readFragment } from '../fragment';
+import {
+  nextThemeChoice,
+  setThemeChoice,
+  THEME_CHOICES,
+  useTheme,
+  type ThemeChoice,
+} from '../theme';
 import { CanvasPane, useHasCanvas } from './canvas/CanvasPane';
 import { Console } from './Console';
 import { Editor } from './Editor';
@@ -194,7 +201,10 @@ function Toolbar() {
           {jobs > 0 ? ` · ${jobs} job${jobs === 1 ? '' : 's'}` : ''}
         </span>
       )}
-      <button onClick={() => setSettingsOpen(true)}>Settings</button>
+      <ThemeToggle />
+      <button onClick={() => setSettingsOpen(true)} title="Limits and colour theme">
+        Settings
+      </button>
       <button data-tour="help" onClick={() => openHelp(contextPage())} title="Help (F1)">
         Help
       </button>
@@ -632,6 +642,80 @@ function StartScreen() {
 // ---------------------------------------------------------------------------
 // Settings
 
+const THEME_LABEL: Record<ThemeChoice, string> = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+
+/** A 14-pixel icon per theme choice, drawn in the text colour. */
+function ThemeIcon({ choice }: { choice: ThemeChoice }) {
+  return (
+    <svg
+      className="wb-theme-icon"
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    >
+      {choice === 'auto' && (
+        <>
+          <circle cx="8" cy="8" r="6" />
+          <path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor" stroke="none" />
+        </>
+      )}
+      {choice === 'light' && (
+        <>
+          <circle cx="8" cy="8" r="3" />
+          <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6 13 13M3 13l1.4-1.4M11.6 4.4 13 3" />
+        </>
+      )}
+      {choice === 'dark' && <path d="M13.5 10A6 6 0 0 1 6 2.5a6 6 0 1 0 7.5 7.5z" />}
+    </svg>
+  );
+}
+
+/** The toolbar button that cycles the colour theme: auto, light, dark. */
+function ThemeToggle() {
+  const { choice, shown } = useTheme();
+  const next = nextThemeChoice(choice);
+  const now = choice === 'auto' ? `auto (now ${shown}, following the system)` : choice;
+  return (
+    <button
+      className="wb-theme"
+      data-testid="theme-toggle"
+      onClick={() => setThemeChoice(next)}
+      aria-label={`Colour theme: ${now}. Switch to ${THEME_LABEL[next].toLowerCase()}`}
+      title={`Colour theme: ${now}. Click for ${THEME_LABEL[next].toLowerCase()}`}
+    >
+      <ThemeIcon choice={choice} /> {THEME_LABEL[choice]}
+    </button>
+  );
+}
+
+/** The theme as a radio group, in the settings dialog. It applies at once, without Save. */
+function ThemeChoices() {
+  const { choice } = useTheme();
+  return (
+    <fieldset className="wb-theme-choices">
+      <legend>Colour theme</legend>
+      {THEME_CHOICES.map((c) => (
+        <label key={c}>
+          <input
+            type="radio"
+            name="theme"
+            value={c}
+            checked={choice === c}
+            onChange={() => setThemeChoice(c)}
+          />{' '}
+          {THEME_LABEL[c]}
+          {c === 'auto' && <span className="muted small"> (follow the system setting)</span>}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 function Settings() {
   const limits = useWb((s) => s.limits);
   const [draft, setDraft] = useState<Limits>(limits);
@@ -645,7 +729,9 @@ function Settings() {
           setSettingsOpen(false);
         }}
       >
-        <h2>Settings: limits</h2>
+        <h2>Settings</h2>
+        <ThemeChoices />
+        <h3>Limits</h3>
         <p className="muted small">
           Results checked under different limits are Stale. Hitting a limit gives Unknown, never
           Verified.

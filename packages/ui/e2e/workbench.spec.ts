@@ -200,3 +200,43 @@ test('the editor completes names and explains keywords on hover', async ({ page 
   await page.locator('.cm-line', { hasText: 'gadget or2 : col3' }).getByText('gadget').hover();
   await expect(page.locator('.cm-keywordHelp')).toContainText('ports');
 });
+
+test('the colour theme follows the system on auto, and light or dark override it', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto(ROOT);
+  const toggle = page.getByTestId('theme-toggle');
+  await expect(toggle).toHaveText(/Auto/);
+  expect(await theme()).toBe('dark');
+  const dark = await background();
+  // auto follows a change of the system setting at once
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(theme).toBe('light');
+  const light = await background();
+  expect(light).not.toBe(dark);
+  // the toolbar button cycles auto, light, dark
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await toggle.click();
+  await expect(toggle).toHaveText(/Light/);
+  expect(await theme()).toBe('light');
+  expect(await background()).toBe(light);
+  await toggle.click();
+  await expect(toggle).toHaveText(/Dark/);
+  await page.emulateMedia({ colorScheme: 'light' });
+  expect(await theme()).toBe('dark');
+  // the choice outlives a reload, and is set before the app starts
+  await page.reload();
+  await expect(toggle).toHaveText(/Dark/);
+  expect(await theme()).toBe('dark');
+  // the settings dialog offers the same choice
+  await page.getByRole('button', { name: 'Settings' }).click();
+  await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
+  await page.getByRole('radio', { name: /Auto/ }).check();
+  await expect(toggle).toHaveText(/Auto/);
+  expect(await theme()).toBe('light');
+  expect(errors).toEqual([]);
+});

@@ -1,4 +1,5 @@
-/* The workbench (spec §8). Colour tokens come from styles.css; light and dark follow the system. */
+/* The workbench (spec §8). Colour tokens come from styles.css; `data-theme` on <html> picks light
+   or dark (src/theme.ts). */
 :root {
   --hl-comment: #596069;
   --hl-string: #8a4a00;
@@ -15,23 +16,21 @@
   --row-hover: rgba(47, 93, 138, 0.08);
   --warn: #8a5a00;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --hl-comment: #a3abb3;
-    --hl-string: #e3a35a;
-    --hl-meta: #c49be0;
-    --hl-number: #79c0ff;
-    --hl-operator: #9aa3ab;
-    --hl-variable: #ffa657;
-    --hl-keyword: #79b8ff;
-    --hl-definition: #e6e8ea;
-    --hl-heading: #5cc98a;
-    --hl-special: #c49be0;
-    --hl-atom: #e6e8ea;
-    --active-block: rgba(111, 163, 214, 0.08);
-    --row-hover: rgba(111, 163, 214, 0.12);
-    --warn: #e3b341;
-  }
+:root[data-theme='dark'] {
+  --hl-comment: #a3abb3;
+  --hl-string: #e3a35a;
+  --hl-meta: #c49be0;
+  --hl-number: #79c0ff;
+  --hl-operator: #9aa3ab;
+  --hl-variable: #ffa657;
+  --hl-keyword: #79b8ff;
+  --hl-definition: #e6e8ea;
+  --hl-heading: #5cc98a;
+  --hl-special: #c49be0;
+  --hl-atom: #e6e8ea;
+  --active-block: rgba(111, 163, 214, 0.08);
+  --row-hover: rgba(111, 163, 214, 0.12);
+  --warn: #e3b341;
 }
 
 .wb {
@@ -634,6 +633,28 @@
 .wb-field input {
   width: 9em;
 }
+.wb-theme-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 8px 0;
+  padding: 6px 10px 8px;
+  font-size: 0.9rem;
+}
+.wb-theme-choices legend {
+  padding: 0 4px;
+}
+.wb-theme {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.wb-theme-icon {
+  flex: none;
+}
 .wb-help {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -1071,10 +1092,8 @@
   }
 }
 /* words equal to the selection: the editor's default tint is made for light backgrounds */
-@media (prefers-color-scheme: dark) {
-  .cm-editor .cm-selectionMatch {
-    background-color: rgba(111, 163, 214, 0.28);
-  }
+:root[data-theme='dark'] .cm-editor .cm-selectionMatch {
+  background-color: rgba(111, 163, 214, 0.28);
 }
 
 /* the instance table of a test: filters, and column headers that sort */

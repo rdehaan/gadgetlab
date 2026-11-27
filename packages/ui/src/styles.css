@@ -15,21 +15,19 @@
   color: var(--text);
   background: var(--bg);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15181b;
-    --panel: #1d2125;
-    --text: #e6e8ea;
-    --muted: #9aa3ab;
-    --border: #343a40;
-    --accent: #6fa3d6;
-    --accent-text: #0e1a26;
-    --sat: #5cc98a;
-    --unsat: #e3a35a;
-    --unknown: #a3a8ae;
-    --error: #ff7b72;
-    --code-bg: #262b30;
-  }
+:root[data-theme='dark'] {
+  --bg: #15181b;
+  --panel: #1d2125;
+  --text: #e6e8ea;
+  --muted: #9aa3ab;
+  --border: #343a40;
+  --accent: #6fa3d6;
+  --accent-text: #0e1a26;
+  --sat: #5cc98a;
+  --unsat: #e3a35a;
+  --unknown: #a3a8ae;
+  --error: #ff7b72;
+  --code-bg: #262b30;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); }

@@ -24,8 +24,18 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The clingo wheel declares no console script (so pipx refuses it), but
+      # `python -m clingo` is the full clingo application. A wrapper puts it on
+      # PATH as `clingo`, which the export tests call.
       - name: Install native clingo (the exported checks are re-run with it)
-        run: pipx install clingo==5.8.1
+        run: |
+          python3 -m venv "$RUNNER_TEMP/clingo"
+          "$RUNNER_TEMP/clingo/bin/pip" install --quiet clingo==5.8.1
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\nexec "%s" -m clingo "$@"\n' "$RUNNER_TEMP/clingo/bin/python" > "$RUNNER_TEMP/bin/clingo"
+          chmod +x "$RUNNER_TEMP/bin/clingo"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/clingo" --version
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

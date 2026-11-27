@@ -23,16 +23,16 @@ holds a user guide and an AI reference. The command-line checker runs the same c
 
 Every example opens by link, `<app>/?src=examples/<name>.gdg`; add `#tour` for its guided tour.
 
-| Example                   | Shows                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `sat3_to_col3.gdg`        | 3-SAT to 3-colouring: the worked example, with a contract, a composite and witness maps              |
-| `sat3_to_vc.gdg`          | 3-SAT to Vertex Cover: a budget, a cost summary, a fragment encoding, combine rules, an accept block |
-| `partition_to_sched2.gdg` | Partition to two-machine scheduling: numeric parameters, `param/3`, the fact table                   |
-| `sat3_to_hamcycle.gdg`    | 3-SAT to Hamiltonian Cycle: a non-local target, hand-written observe rules                           |
-| `qcnf2_to_colext2.gdg`    | For-all-exists 3-CNF to 2-colouring extension: quantified blocks, an included library file           |
+| Example                   | Shows                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `sat3_to_col3.gdg`        | 3-SAT to 3-colouring: the worked example, with a contract, a composite and witness maps                      |
+| `sat3_to_vc.gdg`          | 3-SAT to Vertex Cover: a budget, a cost summary, a fragment encoding, combine rules, an accept block         |
+| `partition_to_sched2.gdg` | Partition to two-machine scheduling: numeric parameters, `param/3`, the fact table                           |
+| `sat3_to_hamcycle.gdg`    | 3-SAT to Hamiltonian Cycle: a non-local target, hand-written observe rules                                   |
+| `qcnf2_to_colext2.gdg`    | For-all-exists 3-CNF to 2-colouring extension: quantified blocks, an included library file                   |
 | `sat3_to_is.gdg`          | 3-SAT to Independent Set: conflict edges with `out/1`, the `self` child, and a deliberately broken reduction |
-| `clique_to_mcclique.gdg`  | Clique to Multicoloured Clique: an fpt-reduction, with no gadgets                                    |
-| `qbf_to_acol.gdg`         | QBF to the alternating colouring game: PSPACE-complete, game trees evaluated in a plain encoding      |
+| `clique_to_mcclique.gdg`  | Clique to Multicoloured Clique: an fpt-reduction, with no gadgets                                            |
+| `qbf_to_acol.gdg`         | QBF to the alternating colouring game: PSPACE-complete, game trees evaluated in a plain encoding             |
 
 The last three have no tour; they are there to play with.
 
@@ -69,23 +69,23 @@ The built site uses only relative paths, so it also works from any subdirectory 
 
 ## Commands
 
-| Command                                 | What it does                                                                                    |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `pnpm install`                          | Install dependencies (versions pinned in `pnpm-lock.yaml`)                                      |
-| `pnpm dev`                              | Start the development server                                                                    |
-| `pnpm test`                             | Unit tests of every package, with the real clingo solver in Node                                |
-| `pnpm build`                            | Type-check every package and build the site into `packages/ui/dist`                             |
-| `pnpm e2e`                              | Build, then run the browser tests (Playwright, Chromium)                                        |
-| `pnpm serve`                            | Build and serve the production site at port 4173                                                |
-| `pnpm lint`                             | ESLint over the whole repository                                                                |
-| `pnpm typecheck`                        | `tsc` over every package                                                                        |
-| `pnpm check-examples`                   | The CLI over every example project; fails if any check fails                                     |
+| Command                                 | What it does                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `pnpm install`                          | Install dependencies (versions pinned in `pnpm-lock.yaml`)                                                    |
+| `pnpm dev`                              | Start the development server                                                                                  |
+| `pnpm test`                             | Unit tests of every package, with the real clingo solver in Node                                              |
+| `pnpm build`                            | Type-check every package and build the site into `packages/ui/dist`                                           |
+| `pnpm e2e`                              | Build, then run the browser tests (Playwright, Chromium)                                                      |
+| `pnpm serve`                            | Build and serve the production site at port 4173                                                              |
+| `pnpm lint`                             | ESLint over the whole repository                                                                              |
+| `pnpm typecheck`                        | `tsc` over every package                                                                                      |
+| `pnpm check-examples`                   | The CLI over every example project; fails if any check fails                                                  |
 | `pnpm cli check examples/<name>.gdg`    | The command-line checker: lint, relations, properties and contracts (`--only <name>`, `--json`, `--no-tests`) |
-| `pnpm cli decide <file>.gdg`            | Is each `instance` block a yes-instance? Quantified problems go through the quantified solver   |
-| `pnpm gen-help`                         | Rewrite the generated sections of the help Markdown from core                                   |
-| `pnpm gen-golden <name>`                | Write `examples/<name>.expected.json` from a fresh check (for a new example)                    |
-| `pnpm release-archive`                  | Build, then write `release/gadgetlab-<version>.zip`                                             |
-| `pnpm --filter @gadgetlab/engine bench` | Measure the solver's per-call overhead in Node                                                  |
+| `pnpm cli decide <file>.gdg`            | Is each `instance` block a yes-instance? Quantified problems go through the quantified solver                 |
+| `pnpm gen-help`                         | Rewrite the generated sections of the help Markdown from core                                                 |
+| `pnpm gen-golden <name>`                | Write `examples/<name>.expected.json` from a fresh check (for a new example)                                  |
+| `pnpm release-archive`                  | Build, then write `release/gadgetlab-<version>.zip`                                                           |
+| `pnpm --filter @gadgetlab/engine bench` | Measure the solver's per-call overhead in Node                                                                |
 
 Before the first `pnpm e2e`, install the browser once with
 `pnpm --filter @gadgetlab/ui exec playwright install chromium`.

@@ -76,7 +76,8 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   `decideInstance` (`witness.ts`), the test pipeline and `qsat` in `property.ts` all go through
   it. Gadgets over a quantified problem use the flattened reading (`fragmentSubs`).
 - `examples/lib/` holds library files that examples include; they are not examples themselves.
-- `examples/gallery.json` is the gallery with a guided tour per example. Core's `gallery.ts`
+- `examples/gallery.json` is the gallery, with a guided tour for most examples (`tour` may be
+  left out: the start screen then offers only Open). Core's `gallery.ts`
   validates it and decides when a tour step is done; `gallery.test.ts` replays every tour.
 - Sharing lives in core too: `share.ts` (the `#p=` codec and its limits) and `fragmentFile.ts`
   (fragment export and import with name clashes). The app's part is `packages/ui/src/wb/`:

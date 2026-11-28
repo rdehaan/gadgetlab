@@ -11,7 +11,16 @@ import {
 } from '@gadgetlab/core';
 import { Dialog } from './Dialog';
 import { exportBlockTex, exportSummaryTex } from './texExports';
-import { download, getEditorBridge, log, openTab, reparseNow, setDialog, useWb } from './store';
+import {
+  chooseFile,
+  download,
+  getEditorBridge,
+  log,
+  openTab,
+  reparseNow,
+  setDialog,
+  useWb,
+} from './store';
 
 interface Pending {
   fileName: string;
@@ -64,16 +73,8 @@ export function TransferDialog() {
     }
   };
 
-  const pick = () => {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.gdg,text/plain';
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (file) await attempt(file.name, await file.text(), {});
-    };
-    input.click();
-  };
+  const pick = () =>
+    chooseFile((file) => void file.text().then((text) => attempt(file.name, text, {})));
 
   return (
     <Dialog label="Export and import" onClose={() => setDialog(null)}>

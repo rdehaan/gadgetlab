@@ -4,15 +4,20 @@
 // each can be explored (spec §4) as an instance of its problem.
 // A reduction's tab picks a source `instance` block; a test's tab opens rows
 // of its results table here.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   collapseGroups,
   exploreFacts,
   getBlock,
+  groundFacts,
   isQuantified,
+  noteMarkers,
   overlayAtoms,
+  parseNotes,
+  targetNoteMarkers,
   viewOf,
   type FactBlock,
+  type GroundFact,
   type Problem,
   type Provenance,
   type Reduction,
@@ -80,6 +85,55 @@ export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
     for (const g of collapsed) m.set(g, { path: [g], local: 'collapsed' });
     return m;
   }, [target, collapsed]);
+  // M25: open notes on lines of the source instance block, or of a placed gadget, mark
+  // their elements here as on the block's own canvas; the facts of those blocks are ground once
+  const doc = useMemo(() => parseNotes(project), [project]);
+  const sourceName = shown?.title.startsWith('instance ') ? shown.title.slice(9) : undefined;
+  const [blockFacts, setBlockFacts] = useState<Map<string, GroundFact[]>>(() => new Map());
+  useEffect(() => {
+    const noted = (n: string) =>
+      doc.threads.some(
+        (t) => t.block === n && t.anchorLine !== undefined && t.status !== 'resolved',
+      );
+    const names = new Set<string>();
+    if (sourceName && noted(sourceName)) names.add(sourceName);
+    for (const g of target?.groups ?? []) if (noted(g.gadget)) names.add(g.gadget);
+    let live = true;
+    void Promise.all(
+      [...names].map(async (n): Promise<[string, GroundFact[]]> => {
+        const b = project.byName.get(n);
+        if (b?.kind !== 'gadget' && b?.kind !== 'instance') return [n, []];
+        const g = await groundFacts(project, b, engineFor('interactive'));
+        return [n, g.facts];
+      }),
+    ).then((entries) => {
+      if (live) setBlockFacts(new Map(entries));
+    });
+    return () => {
+      live = false;
+    };
+  }, [project, doc, sourceName, target]);
+  const sourceMarks = useMemo(
+    () =>
+      sourceName && blockFacts.has(sourceName)
+        ? noteMarkers(project, doc, sourceName, blockFacts.get(sourceName)!)
+        : undefined,
+    [project, doc, sourceName, blockFacts],
+  );
+  const targetMarks = useMemo(
+    () =>
+      target
+        ? targetNoteMarkers(
+            project,
+            doc,
+            target.groups,
+            target.provenance,
+            (g) => blockFacts.get(g),
+            collapsed,
+          )
+        : undefined,
+    [project, doc, target, blockFacts, collapsed],
+  );
   const shownSource = r?.source.problem;
   // a source with a formula view (M15) is drawn as a formula, unless the user asks for the graph
   const [sourceGraph, setSourceGraph] = useState(false);
@@ -264,6 +318,7 @@ export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
                 editable={false}
                 viewKey={`${tab}:source:${shown.facts.join(' ')}`}
                 overlay={paint.source}
+                {...(sourceMarks ? { marks: sourceMarks } : {})}
                 {...(exploreSource ? { explore: exploreSource } : {})}
               />
             )}
@@ -300,6 +355,7 @@ export function ReductionViewer({ tab, red }: { tab: string; red: Reduction }) {
                   groups={groups}
                   viewKey={`${tab}:target:${shown.facts.join(' ')}`}
                   overlay={targetOverlay}
+                  {...(targetMarks ? { marks: targetMarks } : {})}
                   {...(exploreTarget ? { explore: exploreTarget } : {})}
                 />
               )}

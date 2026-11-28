@@ -26,6 +26,7 @@ export const GUIDE_ORDER: readonly string[] = [
   'sharing',
   'latex',
   'review',
+  'claude-code',
   'examples',
   'language',
   'lint',

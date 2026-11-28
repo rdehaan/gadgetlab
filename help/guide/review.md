@@ -12,6 +12,10 @@ file as **review notes**: comments that start with `%@`.
 test tiny on sat3_to_is {
 ```
 
+**With Claude Code**, the file itself goes back and forth on disk, and the round is one command:
+[Working with Claude Code](claude-code.md) has that workflow from start to finish. This page
+describes the notes, and the loop with an AI in a chat window.
+
 The notes are clingo comments, so no check reads them. Adding or editing a note never makes a
 result stale, and a file with notes is still an ordinary project. Open the gallery example
 **Reviewing with an AI** (`review_sat3_to_is.gdg`) and keep it beside this page.
@@ -21,7 +25,9 @@ result stale, and a file with notes is still an ordinary project. Open the galle
 1. **Sketch on paper.** Number the steps of your argument: S1, S2, … (S2a and S3.1 work too).
    Construction steps and both directions of the correctness proof each get a number.
 2. **Round 1: the AI builds the project.** Give the AI your sketch, typed or as a photo, with
-   the [AI reference](../ai-reference.md) and the starting prompt below. It writes the sketch
+   the [AI reference](../ai-reference.md) and the starting prompt below. Or type it into the
+   app: **From a proof sketch…** on the start screen writes a project that holds only the
+   sketch and opens the hand-off, whose prompt then asks the AI for the first version. It writes the sketch
    into the file, builds the problems, gadgets, properties and a test, and marks each block
    with the steps it implements. It asks about everything your sketch leaves open instead of
    guessing.
@@ -35,9 +41,14 @@ result stale, and a file with notes is still an ordinary project. Open the galle
 5. **Hand off.** Press **Hand off to the AI…**. The dialog adds a round line with your summary
    and records every block with its status (the `checked` stamp). It then copies the
    instructions, the open threads, the statuses and the whole file for the AI. Paste that into
-   your chat with the AI. When the AI answers with the new version, paste it into the same
-   dialog and press **Replace the project text**. This is one edit, so Undo brings the old
-   version back.
+   your chat with the AI. Besides the threads and the file, it holds the status of each sketch
+   step and, for each check that fails, why: a counterexample, the rows that differ, or the
+   first failing instances of a test, so the AI need not run the checks to see what fails.
+   When the AI answers with the new version, paste it into the same
+   dialog and press **Replace the project text**, or, if the AI wrote a file, press **Load the
+   new version…** or drop the file on the window. This is one edit, so Undo brings the old
+   version back. With Claude Code, **Save for Claude Code** saves the file instead of copying
+   it ([Working with Claude Code](claude-code.md)).
 6. **Review the new version.** The Notes tab now starts with **Since the hand-off of round n**.
    It lists the blocks the AI changed, added or removed, with their status then and now.
    **Show the changes line by line** opens a diff of the new text against the one you handed

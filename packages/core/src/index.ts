@@ -46,6 +46,7 @@ export * from './explain';
 export * from './canonical';
 export * from './diff';
 export * from './notes';
+export * from './evidence';
 export * from './reductionView';
 export * from './rowsView';
 export * from './share';

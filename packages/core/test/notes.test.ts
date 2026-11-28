@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Review notes (M19): `%@` comments that carry the review loop between the
 // author and an AI. They are parsed by core, edited as text, and ignored by
 // every check.
@@ -7,6 +8,12 @@ import {
   applyChanges,
   blockHash,
   checkFingerprint,
+  compareVersions,
+  isCopyOf,
+  nextSpeaker,
+  stepStatuses,
+  sketchProject,
+  sketchSteps,
   DEFAULT_LIMITS,
   handoffPrompt,
   lint,
@@ -314,5 +321,179 @@ describe('adding a note on a range (M22)', () => {
     const out = after.files[0]!.text.split('\n');
     expect(out[h.anchorLine! - 1]).toContain('edge(t,f).');
     expect(out[h.anchorEnd! - 1]).toContain('edge(pos,base).');
+  });
+});
+
+describe('taking a new version (M25)', () => {
+  const v = (text: string) => parseProject(text, 'review.gdg');
+  it('accepts a newer version and lists the rounds it adds', () => {
+    const next = TEXT.replace(
+      '%@ round 1 (ai): First version from the sketch.',
+      '%@ round 1 (ai): First version from the sketch.\n%@ round 2 (human): Answered.',
+    );
+    const c = compareVersions(v(TEXT), v(next));
+    expect(c.verdict).toBe('newer');
+    expect(c.current).toBe(1);
+    expect(c.next).toBe(2);
+    expect(c.rounds.map((r) => r.text)).toEqual(['Answered.']);
+    expect(c.dropped).toEqual([]);
+  });
+  it('refuses an older version, a text that is not a project, and sees an unchanged one', () => {
+    const newer = TEXT.replace('%@ round 1 (ai)', '%@ round 1 (ai): x\n%@ round 2 (ai)');
+    expect(compareVersions(v(newer), v(TEXT)).verdict).toBe('older');
+    expect(compareVersions(v(TEXT), v('hello\n')).verdict).toBe('invalid');
+    expect(compareVersions(v(TEXT), v(TEXT)).verdict).toBe('same');
+  });
+  it('says whose word a thread waits for', () => {
+    const doc = parseNotes(project());
+    const by = (id: string) => nextSpeaker(doc.threads.find((t) => t.id === id)!);
+    expect(by('q1')).toBe('ai'); // the AI's question, answered by the human
+    expect(by('h1')).toBe('human');
+    expect(by('c1')).toBe('ai');
+  });
+  it('recognises the copies a browser downloads', () => {
+    for (const n of ['review.gdg', 'review(1).gdg', 'review (2).gdg', 'review-3.gdg', 'REVIEW.gdg'])
+      expect(isCopyOf('dir/review.gdg', n)).toBe(true);
+    for (const n of ['review2.gdg', 'other.gdg', 'review.gdg.bak', 'review.round-4.md'])
+      expect(isCopyOf('review.gdg', n)).toBe(false);
+    expect(isCopyOf('a.b+c.gdg', 'a.b+c(1).gdg')).toBe(true);
+    expect(isCopyOf('a.b+c.gdg', 'aXb+c.gdg')).toBe(false);
+  });
+  it('lists the history a new version drops', () => {
+    const next = TEXT.replace('%@ reply #q1 (human): Yes, one palette.\n', '').replace(
+      /%@ highlight #h1[^\n]*\n/,
+      '',
+    );
+    const c = compareVersions(v(TEXT), v(next));
+    expect(c.verdict).toBe('newer');
+    expect(c.dropped).toEqual(['1 reply of #q1', 'thread #h1']);
+  });
+});
+
+describe('evidence in the hand-off (M25)', () => {
+  it('gives the counterexample of a refuted property and the rows of a refuted contract', () => {
+    const p = project();
+    const doc = parseNotes(p);
+    const prompt = handoffPrompt(p, doc, new Map([['p1', 'refuted']]), 'review.gdg', undefined, [
+      {
+        name: 'p1',
+        kind: 'property',
+        status: 'refuted',
+        bindings: [
+          {
+            params: {},
+            status: 'refuted',
+            stats: { queries: 1, lookups: 1, solverCalls: 0 },
+            counterexample: {
+              binding: [{ variable: 'A', value: 'tt' }],
+              queries: [{ query: 'sat(state(a,tt))', value: false, via: 'table' }],
+            },
+          },
+        ],
+      },
+      {
+        name: 'c1',
+        kind: 'contract',
+        status: 'refuted',
+        relation: { ports: ['a', 'b'], rows: [] },
+        contract: { mode: 'exact', diff: { notAllowed: [['tt', 'ff']], notRealisable: [] } },
+      },
+      { name: 'ok1', kind: 'gadget', status: 'ok' },
+    ] as unknown as Parameters<typeof handoffPrompt>[5]);
+    expect(prompt).toContain('## Why the failing checks fail');
+    expect(prompt).toContain('### `p1`: refuted');
+    expect(prompt).toContain('false at A = tt:\n  sat(state(a,tt)) is false');
+    expect(prompt).toContain('realisable but not allowed (1):\n  a=tt b=ff');
+    expect(prompt).not.toContain('`ok1`');
+  });
+});
+
+describe('the status of each sketch step (M25)', () => {
+  it('takes the worst status of the blocks that implement a step', () => {
+    const text = TEXT.replace('%@ implements S1\n', '%@ implements S1, S2\n');
+    const doc = parseNotes(parseProject(text, 'review.gdg'));
+    const at = (m: [string, string][]) =>
+      stepStatuses(doc, new Map(m)).map((s) => `${s.step}=${s.verdict}`);
+    expect(at([])).toEqual(['S1=not-run', 'S2=not-run']);
+    expect(at([['varg', 'ok']])).toEqual(['S1=verified', 'S2=verified']);
+    expect(at([['varg', 'refuted']])).toEqual(['S1=refuted', 'S2=refuted']);
+    const plain = parseNotes(project());
+    const s2 = stepStatuses(plain, new Map([['varg', 'tested']]));
+    expect(s2.map((s) => s.verdict)).toEqual(['tested', 'missing']);
+    expect(s2[0]!.blocks).toEqual([{ name: 'varg', status: 'tested' }]);
+    expect(s2[1]!.open).toEqual(['q1']);
+  });
+  it('counts a reduction by the tests on it', () => {
+    const text = readFileSync(
+      new URL('../../../examples/review_sat3_to_is.gdg', import.meta.url),
+      'utf8',
+    );
+    const p = parseProject(text, 'review.gdg');
+    const doc = parseNotes(p);
+    const at = (m: [string, string][]) =>
+      stepStatuses(doc, new Map(m), p).find((s) => s.step === 'S5')!;
+    expect(at([['sat3_to_is', 'ok']]).verdict).toBe('not-run');
+    const t = at([
+      ['sat3_to_is', 'ok'],
+      ['tiny', 'tested'],
+    ]);
+    expect(t.verdict).toBe('tested');
+    expect(t.blocks).toEqual([
+      { name: 'sat3_to_is', status: 'ok' },
+      { name: 'tiny', status: 'tested', via: 'sat3_to_is' },
+    ]);
+    expect(
+      at([
+        ['sat3_to_is', 'ok'],
+        ['tiny', 'refuted'],
+      ]).verdict,
+    ).toBe('refuted');
+    expect(
+      at([
+        ['sat3_to_is', 'error'],
+        ['tiny', 'tested'],
+      ]).verdict,
+    ).toBe('error');
+  });
+});
+
+describe('a review from a proof sketch (M25)', () => {
+  it('finds the numbered steps of a sketch, with their continuation lines', () => {
+    const r = sketchSteps(
+      'Reduction from 3-SAT to IS.\n\nS1: For every clause a triangle\n  on its literals; S3 needs it.\n2. Conflict edges.\nS2a) k = m.\n3.1: forward.\n',
+    );
+    expect(r.preamble).toBe('Reduction from 3-SAT to IS.');
+    expect(r.steps).toEqual([
+      { step: 'S1', text: 'For every clause a triangle\non its literals; S3 needs it.' },
+      { step: 'S2', text: 'Conflict edges.' },
+      { step: 'S2a', text: 'k = m.' },
+      { step: 'S3.1', text: 'forward.' },
+    ]);
+    expect(sketchSteps('A triangle.\n\nConflict edges.').steps.map((s) => s.step)).toEqual([
+      'S1',
+      'S2',
+    ]);
+    expect(sketchSteps('1. a\n1. b').steps.map((s) => s.step)).toEqual(['S1', 'S2']);
+  });
+  it('writes a project whose notes parse, with the preamble as a project note', () => {
+    const text = sketchProject('From 3-SAT.\n\n1. A triangle per clause.\n2. Conflict edges.');
+    expect(text).toBe(
+      'gadgetlab 1\n\n%@ note #n1 (human): From 3-SAT.\n\n%@ sketch S1: A triangle per clause.\n%@ sketch S2: Conflict edges.\n',
+    );
+    const doc = parseNotes(parseProject(text, 'x.gdg'));
+    expect(doc.problems).toEqual([]);
+    expect(doc.sketch.map((s) => s.step)).toEqual(['S1', 'S2']);
+    expect(doc.threads.map((t) => t.id)).toEqual(['n1']);
+  });
+  it('hands off a project that holds only the sketch', () => {
+    let t = sketchProject('1. A triangle.\n2. Conflict edges.');
+    let p = parseProject(t, 'x.gdg');
+    t = applyChanges(t, [roundEdit(p, parseNotes(p), 'human', 'The sketch.')]);
+    p = parseProject(t, 'x.gdg');
+    t = applyChanges(t, [stampEdit(p, parseNotes(p), new Map())]);
+    const doc = parseNotes(parseProject(t, 'x.gdg'));
+    expect(doc.problems).toEqual([]);
+    expect(doc.revision).toBe(1);
+    expect(doc.sketch).toHaveLength(2);
   });
 });

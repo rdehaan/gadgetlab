@@ -24,7 +24,10 @@ The loop for an agent:
 
 When a human author reviews the project with you, the file carries **review notes**: comments
 that start with `%@` (part 2, "Review notes"). Follow the protocol there, and use
-`gadgetlab notes <file> --json` to find the threads that wait for you.
+`gadgetlab notes <file> --json` to find the threads that wait for you. Working as an agent in
+the author's folder (M25), start a round with `gadgetlab take <file>` (it takes the author's
+hand-off from the downloads folder and prints what the author changed), edit the file in place,
+and end it with `gadgetlab notes <file> --round "<summary>"`.
 
 Status words are exact: **Verified** means exhaustively checked for this finite object relative
 to the encoding and the solver. It never means "tested". **Tested (n instances)** means no
@@ -195,6 +198,8 @@ start with `%@`; no check reads them.
 Each round:
 
 1. Read the whole file: the sketch (`%@ sketch S<n>: ...`), the rounds, every thread.
+   A file with a sketch and no blocks yet asks for the first version: build the
+   project from the sketch (AI reference, part 2, "Round 1").
 2. Answer every open thread whose last word is the human's: add a reply,
    `%@ reply #<id> (ai): ...`. If you made the change asked for, also set the
    thread's status to resolved: `(human, resolved)`. Leave a thread open when
@@ -221,11 +226,13 @@ Each round:
 ```
 <!-- /generated -->
 
-**Round 1.** When the author gives you a proof sketch and no file yet, write the sketch as
-`%@ sketch` lines (keep the author's numbering), build the project, put `%@ implements` above
+**Round 1.** When the author gives you a proof sketch and no file yet, or a file that holds only
+the sketch (the app's **From a proof sketch…** writes one, M25), write the sketch as
+`%@ sketch` lines if they are not there yet (keep the author's numbering), build the project, put `%@ implements` above
 each block that implements steps, ask about every gap in `%@ question` notes instead of
 guessing, add `%@ round 1 (ai): …`, check the file, and return it. Write no `checked` stamp:
-the author's first hand-off writes it.
+the author's first hand-off writes it. Your round line takes the next number after the
+author's.
 
 ## 3. Blocks
 
@@ -1144,7 +1151,9 @@ gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
 gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests] [--no-cache]
 gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
 gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
-gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests] [--no-cache]
+gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--check] [--no-tests] [--no-cache]
+gadgetlab take <project.gdg> [--from <file|dir>] [--force] [--json]
+gadgetlab init [<dir>] [--force]
 gadgetlab --version
 ```
 
@@ -1194,9 +1203,27 @@ gadgetlab --version
   checks the project and prints the hand-off Markdown (the protocol, the threads, the sketch,
   the statuses and the file). `--stamp` checks the project and writes the `%@ checked` stamp
   into the file; `--round <text>` first adds `%@ round <revision+1> (<author>): <text>`
-  (`--author`, default `ai`). The stamp is the author's: as the AI, use `--round` only when the
-  author asks you to hand off from the command line. `--no-tests` leaves tests out. Exit code
-  0, 2 on a usage error.
+  (`--author`, default `ai`). The stamp is the author's: as the AI, use `--stamp` only when the
+  author asks you to hand off from the command line. `--round <text>` without `--stamp` (M25)
+  adds only the round line, with no check: end your round with it. `--no-tests` leaves tests
+  out. Exit code 0, 2 on a usage error.
+
+- `notes --check` (M25) checks the project first (with the cache) and adds to each sketch entry
+  `status` (`verified`, `tested`, `refuted`, `error`, `unknown`, `not-run`, `missing`: the worst
+  among its implementing blocks; a reduction counts by the tests on it) and `blocks: [{ name,
+  status, via? }]`. The hand-off (`--prompt`, and the app's) also lists each step's status and,
+  under "Why the failing checks fail", the evidence of every refuted or failing check.
+- `take` (M25) takes the author's hand-off into the project file: the newest copy in the
+  downloads folder (`$GADGETLAB_DOWNLOADS`, `$XDG_DOWNLOAD_DIR`, the desktop's, `~/Downloads`)
+  named `<name>.gdg`, `<name>(n).gdg`, `<name> (n).gdg` or `<name>-n.gdg` and newer than the
+  project file, or `--from <file|dir>`. It refuses a non-project, an equal copy and a version
+  with fewer rounds (`--force` overrides), keeps the old file as `<file>.bak`, and prints the
+  added rounds, the dropped history and the line diff of the author's changes. `--json`:
+  `{ gadgetlab, file, status: taken|none|same|older|invalid, message, from?, backup?, current?,
+  revision?, rounds?, dropped?, added?, removed?, diff? }`. Exit code 0 when taken, 1 when
+  nothing was taken (then the project file may already be current: read `notes --json`).
+- `init [<dir>]` (M25) writes a GadgetLab section into `<dir>/CLAUDE.md` and the skill
+  `.claude/skills/gdg-review/SKILL.md` for Claude Code (`--force` rewrites the skill).
 
 - `tex` (M18) checks the project and writes into `--out` (default `tex`): `<block>.tex` per
   gadget and instance of the root file (or the named blocks) with a `tikzpicture` (layout

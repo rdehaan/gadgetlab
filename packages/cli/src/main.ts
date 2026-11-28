@@ -7,7 +7,9 @@
 //   gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
 //   gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
 //   gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
-//   gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
+//   gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--check] [--no-tests]
+//   gadgetlab take <project.gdg> [--from <file|dir>] [--force] [--json]
+//   gadgetlab init [<dir>] [--force]
 // Exit codes: 0 when every check passes, 1 on any error, Unknown or Refuted
 // result, 2 on a usage error or an unreadable project file. `decide` exits
 // with 0 when every instance is decided, yes or no.
@@ -48,6 +50,10 @@ import {
   handoffPrompt,
   roundEdit,
   stampEdit,
+  stepStatuses,
+  nextSpeaker,
+  STEP_VERDICT_TEXT,
+  type StepStatus,
   applyChanges,
   parseProject,
   type NotesDoc,
@@ -68,6 +74,7 @@ import {
 } from '@gadgetlab/core';
 import { CLINGO_VERSION, CLINGO_WASM_VERSION } from '@gadgetlab/engine';
 import { createNodePool } from '@gadgetlab/engine/node';
+import { initCommand, takeCommand } from './review';
 
 const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests] [--no-cache]
        gadgetlab export <project.gdg> <name> [--out <dir>]
@@ -77,7 +84,9 @@ const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--
        gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests] [--no-cache]
        gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
        gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
-       gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests] [--no-cache]
+       gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--check] [--no-tests] [--no-cache]
+       gadgetlab take <project.gdg> [--from <file|dir>] [--force] [--json]
+       gadgetlab init [<dir>] [--force]
        gadgetlab --version`;
 
 /**
@@ -1091,7 +1100,7 @@ function statusesOf(report: CheckReport): Map<string, string> {
 }
 
 /** Notes as JSON for agents: threads, sketch, rounds, stamp and problems. */
-function notesJson(doc: NotesDoc, project: Project) {
+function notesJson(doc: NotesDoc, project: Project, steps?: Map<string, StepStatus>) {
   const file = project.files[0];
   return {
     revision: doc.revision,
@@ -1101,6 +1110,8 @@ function notesJson(doc: NotesDoc, project: Project) {
       text: s.text,
       line: s.line,
       implementedBy: [...doc.implements].filter(([, ss]) => ss.includes(s.step)).map(([b]) => b),
+      // M25, with --check: what the checks say about the step
+      ...(steps ? { status: steps.get(s.step)!.verdict, blocks: steps.get(s.step)!.blocks } : {}),
     })),
     threads: doc.threads.map((t) => ({
       id: t.id,
@@ -1114,7 +1125,7 @@ function notesJson(doc: NotesDoc, project: Project) {
       line: t.line,
       text: t.text,
       replies: t.replies.map(({ author, text, line }) => ({ author, text, line })),
-      waitingFor: (t.replies.at(-1)?.author ?? t.author) === 'human' ? 'ai' : 'human',
+      waitingFor: nextSpeaker(t),
     })),
     ...(doc.checked
       ? {
@@ -1136,12 +1147,14 @@ function notesJson(doc: NotesDoc, project: Project) {
  * the sketch, the rounds and the threads; `--json` for agents; `--prompt`
  * prints the hand-off for the next round; `--stamp` checks the project and
  * writes the \`%@ checked\` stamp into the file, after a new round line when
- * `--round <text>` is given. Exit code 0, or 2 on a usage error.
+ * `--round <text>` is given; `--round` alone (M25) adds only the round line,
+ * without a check. Exit code 0, or 2 on a usage error.
  */
 async function notesCommand(args: string[]): Promise<number> {
   let json = false;
   let prompt = false;
   let stamp = false;
+  let checkFirst = false;
   let tests = true;
   let useCache = true;
   let round: string | undefined;
@@ -1152,6 +1165,7 @@ async function notesCommand(args: string[]): Promise<number> {
     if (a === '--json') json = true;
     else if (a === '--prompt') prompt = true;
     else if (a === '--stamp') stamp = true;
+    else if (a === '--check') checkFirst = true;
     else if (a === '--no-tests') tests = false;
     else if (a === '--no-cache') useCache = false;
     else if (a === '--round') {
@@ -1186,40 +1200,58 @@ async function notesCommand(args: string[]): Promise<number> {
   }
   let doc = parseNotes(project);
   if (round !== undefined && !stamp) {
-    console.error('gadgetlab notes: --round goes with --stamp');
-    return 2;
+    if (prompt) {
+      console.error('gadgetlab notes: --round goes with --stamp, or alone');
+      return 2;
+    }
+    // M25: the round line alone, without a check: how the AI ends its round
+    const text = applyChanges(project.files[0]!.text, [roundEdit(project, doc, author, round)]);
+    await writeFile(file, text, 'utf8');
+    console.log(
+      `${file}: round ${parseNotes(parseProject(text, file)).revision} (${author}) added`,
+    );
+    return 0;
   }
-  if (stamp || prompt) {
+  if (round !== undefined) {
+    const text = applyChanges(project.files[0]!.text, [roundEdit(project, doc, author, round)]);
+    project = await loadProject(file, (p) => (p === file ? Promise.resolve(text) : load(p)));
+    doc = parseNotes(project);
+  }
+  // --stamp, --prompt and --check (M25) need the statuses: one check, from the cache where it can
+  let report: CheckReport | undefined;
+  if (stamp || prompt || checkFirst) {
     const engine = createNodePool();
     try {
-      if (round !== undefined) {
-        const text = applyChanges(project.files[0]!.text, [roundEdit(project, doc, author, round)]);
-        project = await loadProject(file, (p) => (p === file ? Promise.resolve(text) : load(p)));
-        doc = parseNotes(project);
-      }
       const cache = await diskCache(useCache);
-      const report = await checkProject(project, engine, {
+      report = await checkProject(project, engine, {
         tests,
         concurrency: engine.size,
         ...(cache ? { cache } : {}),
       });
-      const statuses = statusesOf(report);
-      if (stamp) {
-        const text = applyChanges(project.files[0]!.text, [stampEdit(project, doc, statuses)]);
-        await writeFile(file, text, 'utf8');
-        const stamped = parseNotes(parseProject(text, file));
-        console.log(
-          `${file}: ${round !== undefined ? `round ${stamped.revision} added, ` : ''}stamped ${stamped.checked?.entries.size ?? 0} checked blocks for round ${stamped.checked?.round ?? 0}`,
-        );
-      }
-      if (prompt) console.log(handoffPrompt(project, doc, statuses, file));
     } finally {
       await engine.dispose();
     }
+  }
+  if (report && (stamp || prompt)) {
+    const statuses = statusesOf(report);
+    if (stamp) {
+      const text = applyChanges(project.files[0]!.text, [stampEdit(project, doc, statuses)]);
+      await writeFile(file, text, 'utf8');
+      const stamped = parseNotes(parseProject(text, file));
+      console.log(
+        `${file}: ${round !== undefined ? `round ${stamped.revision} added, ` : ''}stamped ${stamped.checked?.entries.size ?? 0} checked blocks for round ${stamped.checked?.round ?? 0}`,
+      );
+    }
+    if (prompt) console.log(handoffPrompt(project, doc, statuses, file, undefined, report.objects));
     return 0;
   }
+  const steps = report
+    ? new Map(stepStatuses(doc, statusesOf(report), project).map((v) => [v.step, v]))
+    : undefined;
   if (json) {
-    console.log(JSON.stringify({ gadgetlab: VERSION, file, ...notesJson(doc, project) }, null, 2));
+    console.log(
+      JSON.stringify({ gadgetlab: VERSION, file, ...notesJson(doc, project, steps) }, null, 2),
+    );
     return 0;
   }
   const out: string[] = [];
@@ -1231,7 +1263,25 @@ async function notesCommand(args: string[]): Promise<number> {
     for (const s of doc.sketch) {
       const by = [...doc.implements].filter(([, ss]) => ss.includes(s.step)).map(([b]) => b);
       out.push(`  ${s.step}: ${s.text.replace(/\n+/g, ' ')}`);
-      out.push(`      ${by.length ? `implemented by ${by.join(', ')}` : 'not implemented yet'}`);
+      const v = steps?.get(s.step);
+      out.push(
+        `      ${
+          by.length
+            ? `implemented by ${by.join(', ')}${
+                v
+                  ? `: ${STEP_VERDICT_TEXT[v.verdict]}${
+                      v.blocks.some((b) => b.via)
+                        ? ` (by the tests ${v.blocks
+                            .filter((b) => b.via)
+                            .map((b) => b.name)
+                            .join(', ')})`
+                        : ''
+                    }`
+                  : ''
+              }`
+            : 'not implemented yet'
+        }`,
+      );
     }
   }
   const open = doc.threads.filter((t) => t.status === 'open');
@@ -1277,6 +1327,8 @@ export async function main(argv: string[]): Promise<number> {
   if (command === 'notes') return notesCommand(rest);
   if (command === 'shrink') return shrinkCommand(rest);
   if (command === 'explain') return explainCommand(rest);
+  if (command === 'take') return takeCommand(rest, USAGE);
+  if (command === 'init') return initCommand(rest, USAGE);
   console.error(USAGE);
   return command === undefined || command === '--help' || command === '-h' ? 0 : 2;
 }

@@ -8,7 +8,10 @@
 // blocks that implement each step, and a form for a new note. The hand-off
 // dialog starts the next round: it adds a round line and the `checked` stamp,
 // copies the instructions and the project for the AI, and takes the AI's new
-// version back.
+// version back. M25: with Claude Code the file itself goes back and forth:
+// the hand-off saves it (Firefox downloads it, and `gadgetlab take` picks it
+// up), and Load the new version… (or a drop on the window) reads the AI's
+// version from disk.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   addNoteEdit,
@@ -22,10 +25,17 @@ import {
   roundEdit,
   stampEdit,
   statusEdit,
+  stepStatuses,
+  STEP_VERDICT_TEXT,
+  sketchProject,
+  sketchSteps,
   applyChanges,
+  compareVersions,
   diffHunks,
   type NoteKind,
+  nextSpeaker,
   type NoteThread,
+  type ObjectReport,
   type NotesDoc,
   type ObjectState,
   type Project,
@@ -36,21 +46,27 @@ import { HelpIcon } from './Results';
 import {
   download,
   getEditorBridge,
+  chooseFile,
   log,
   openHelp,
+  openProject,
   openTab,
   reparseNow,
   runAll,
+  saveFile,
   setDialog,
   setSide,
   useWb,
 } from './store';
 
+/** The reports of current results: what the hand-off shows the evidence of. */
+export function currentReports(objects: ObjectState[]): ObjectReport[] {
+  return objects.flatMap((o) => (o.current && o.report ? [o.report] : []));
+}
+
 /** The statuses of current results, by block name: what a stamp records. */
 export function currentStatuses(objects: ObjectState[]): Map<string, string> {
-  return new Map(
-    objects.flatMap((o) => (o.current && o.report ? [[o.name, o.report.status] as const] : [])),
-  );
+  return new Map(currentReports(objects).map((r) => [r.name, r.status]));
 }
 
 /** Applies one change to the project text as one undoable edit, then reparses. */
@@ -63,7 +79,7 @@ function change(c: { from: number; to: number; insert: string }): void {
 
 /** True if a thread's last word is the AI's and it is open: the author should answer. */
 export function waitingForAuthor(t: NoteThread): boolean {
-  return t.status === 'open' && (t.replies.at(-1)?.author ?? t.author) === 'ai';
+  return t.status === 'open' && nextSpeaker(t) === 'human';
 }
 
 /** Open threads waiting for the author, by block (`''` for project-level ones). */
@@ -139,6 +155,14 @@ export function NotesPanel() {
         >
           Hand off to the AI…
         </button>
+        <button
+          onClick={pickNewVersion}
+          disabled={!canEdit}
+          data-testid="load-version"
+          title="Read the AI's new version of this project from a file; Undo brings this one back"
+        >
+          Load the new version…
+        </button>
       </div>
       <Overview doc={doc} project={project} objects={objects} />
       <section className="wb-section" aria-label="Threads" data-testid="notes-threads">
@@ -180,7 +204,7 @@ export function NotesPanel() {
         </ul>
       </section>
       <AddNote doc={doc} canEdit={canEdit} />
-      <Sketch doc={doc} />
+      <Sketch doc={doc} objects={objects} project={project} />
       {doc.problems.length > 0 && (
         <section className="wb-section" aria-label="Malformed notes">
           <h3>Malformed note lines</h3>
@@ -561,13 +585,36 @@ function AddNote({ doc, canEdit }: { doc: NotesDoc; canEdit: boolean }) {
   );
 }
 
-function Sketch({ doc }: { doc: NotesDoc }) {
+const VERDICT_CLASS: Record<string, string> = {
+  refuted: 'v-false',
+  error: 'v-false',
+  unknown: 'v-warn',
+  'not-run': 'muted',
+  tested: 'v-warn',
+  verified: 'v-true',
+};
+
+function Sketch({
+  doc,
+  objects,
+  project,
+}: {
+  doc: NotesDoc;
+  objects: ObjectState[];
+  project: Project;
+}) {
+  // M25: what the current results say about each step, from the blocks that implement it
+  const verdicts = useMemo(
+    () => new Map(stepStatuses(doc, currentStatuses(objects), project).map((v) => [v.step, v])),
+    [doc, objects, project],
+  );
   if (doc.sketch.length === 0) return null;
   return (
     <section className="wb-section" aria-label="Proof sketch" data-testid="notes-sketch">
       <h3>Proof sketch</h3>
       <ol className="notes-sketch">
         {doc.sketch.map((s) => {
+          const v = verdicts.get(s.step);
           const by = [...doc.implements].filter(([, ss]) => ss.includes(s.step)).map(([b]) => b);
           const about = doc.threads.filter((t) => t.steps.includes(s.step) && t.status === 'open');
           return (
@@ -576,6 +623,16 @@ function Sketch({ doc }: { doc: NotesDoc }) {
                 {s.step}
               </button>{' '}
               <span className="note-text">{s.text}</span>
+              {v && v.verdict !== 'missing' && (
+                <span
+                  className={`small step-verdict ${VERDICT_CLASS[v.verdict] ?? ''}`}
+                  data-testid={`step-verdict-${s.step}`}
+                  title={v.blocks.map((b) => `${b.name}: ${b.status}`).join('\n')}
+                >
+                  {' '}
+                  · {STEP_VERDICT_TEXT[v.verdict]}
+                </span>
+              )}
               <div className="small muted">
                 {by.length ? (
                   <>
@@ -676,14 +733,64 @@ export function extractProjectText(pasted: string): string {
   return text.endsWith('\n') ? text : `${text}\n`;
 }
 
+/**
+ * Takes a new version of the project, from the AI: the text of a file or a
+ * pasted reply. Core's `compareVersions` refuses a text that is not a project
+ * and an older version (unless the author confirms), and lists the history
+ * the new one drops. The new text replaces the old as one undoable edit, and
+ * the line diff compares it with the handed-off text (or, without a
+ * hand-off, with the text it replaced). Returns what to tell the author.
+ */
+export async function acceptNewVersion(
+  text: string,
+  from: string,
+  confirmOlder: (message: string) => boolean = (m) => window.confirm(m),
+): Promise<{ ok: boolean; message: string }> {
+  const { project, fileName, id } = useWb.getState();
+  const old = project.files[0]?.text ?? '';
+  const c = compareVersions(project, parseProject(text, fileName));
+  if (c.verdict === 'invalid') return { ok: false, message: `${from}: ${c.message}.` };
+  if (c.verdict === 'same')
+    return { ok: false, message: `${from} is the version you have: nothing changed.` };
+  if (
+    c.verdict === 'older' &&
+    !confirmOlder(`${from}: ${c.message}. Load it anyway? (Undo brings this version back.)`)
+  )
+    return { ok: false, message: `Not loaded: ${c.message}.` };
+  if (id) {
+    const b = await getReviewBase(id);
+    if (!b) await setReviewBase(id, { text: old, round: c.current, at: Date.now() });
+  }
+  change({ from: 0, to: old.length, insert: text });
+  const rounds = c.rounds.map((r) => `round ${r.n} (${r.author})`).join(', ');
+  const message =
+    `Loaded the new version from ${from}${rounds ? ` with ${rounds}` : ''} (Undo restores the old one).` +
+    (c.dropped.length
+      ? ` It drops ${c.dropped.join(', ')}: the review keeps all history, so ask the AI why.`
+      : '');
+  log(message, c.dropped.length ? 'error' : 'info');
+  setDialog(null);
+  setSide('notes');
+  return { ok: true, message };
+}
+
+/** Loads a dropped or chosen file as the new version of the open project. */
+export async function loadVersionFromFile(file: File): Promise<void> {
+  const r = await acceptNewVersion(await file.text(), file.name);
+  if (!r.ok) log(r.message, 'error');
+}
+
+/** Asks for a file (any browser) and loads it as the new version of the open project. */
+export function pickNewVersion(): void {
+  chooseFile((file) => void loadVersionFromFile(file));
+}
+
 export function HandoffDialog() {
   const project = useWb((s) => s.project);
   const fileName = useWb((s) => s.fileName);
   const objects = useWb((s) => s.snap.objects);
   const doc = useMemo(() => parseNotes(project), [project]);
-  const waitingAi = doc.threads.filter(
-    (t) => t.status === 'open' && (t.replies.at(-1)?.author ?? t.author) === 'human',
-  );
+  const waitingAi = doc.threads.filter((t) => t.status === 'open' && nextSpeaker(t) === 'ai');
   const [summary, setSummary] = useState(() =>
     waitingAi.length ? `Notes for you: ${waitingAi.map((t) => `#${t.id}`).join(', ')}.` : '',
   );
@@ -715,7 +822,14 @@ export function HandoffDialog() {
     // M22: the handed-off text, for the line diff against the AI's next version
     const id = useWb.getState().id;
     if (id) void setReviewBase(id, { text, round: parseNotes(p).revision, at: Date.now() });
-    return handoffPrompt(p, d, statuses, fileName, new URL('ai-reference.md', location.href).href);
+    return handoffPrompt(
+      p,
+      d,
+      statuses,
+      fileName,
+      new URL('ai-reference.md', location.href).href,
+      currentReports(objects),
+    );
   };
   const copy = () => {
     const prompt = prepare();
@@ -737,24 +851,20 @@ export function HandoffDialog() {
     setDone('Downloaded. Give the file to the AI.');
   };
   const replace = () => {
-    const text = extractProjectText(pasted);
-    if (!/^\s*gadgetlab\s+\d/.test(text)) {
+    void acceptNewVersion(extractProjectText(pasted), 'the pasted text').then((r) => {
+      if (!r.ok) setDone(r.message);
+    });
+  };
+  const saveForClaude = async () => {
+    prepare();
+    const how = await saveFile();
+    if (how === 'cancelled') setDone('Not saved.');
+    else
       setDone(
-        'That does not look like a GadgetLab project: it must start with the line `gadgetlab 1`.',
+        how === 'saved'
+          ? `Saved ${useWb.getState().fileName}. In Claude Code, run /gdg-review.`
+          : `Downloaded ${fileName}. In Claude Code, run /gdg-review: \`gadgetlab take\` picks the file up from your downloads folder.`,
       );
-      return;
-    }
-    const id = useWb.getState().id;
-    const old = project.files[0]!.text;
-    // M22: the diff compares with the handed-off text; a paste without a hand-off compares with what it replaced
-    if (id)
-      void getReviewBase(id).then((b) => {
-        if (!b) void setReviewBase(id, { text: old, round: doc.revision, at: Date.now() });
-      });
-    change({ from: 0, to: old.length, insert: text });
-    log('Replaced the project with the AI’s new version (Undo restores the old one)');
-    setDialog(null);
-    setSide('notes');
   };
   return (
     <Dialog
@@ -796,8 +906,22 @@ export function HandoffDialog() {
           first to record them.
         </p>
       )}
+      <h3>With Claude Code</h3>
+      <p className="small muted">
+        Saves the project. A browser that cannot write files (Firefox) downloads it, and{' '}
+        <code>gadgetlab take</code> picks it up from there.{' '}
+        <button className="wb-link" onClick={() => openHelp('guide/claude-code')}>
+          Working with Claude Code
+        </button>
+      </p>
       <div className="row">
-        <button className="primary" onClick={copy} data-testid="handoff-copy">
+        <button className="primary" onClick={() => void saveForClaude()} data-testid="handoff-save">
+          Save for Claude Code
+        </button>
+      </div>
+      <h3>With an AI in a chat</h3>
+      <div className="row">
+        <button onClick={copy} data-testid="handoff-copy">
           Copy for the AI
         </button>
         <button onClick={save} data-testid="handoff-download">
@@ -811,9 +935,15 @@ export function HandoffDialog() {
       )}
       <h3>The AI’s new version</h3>
       <p className="small muted">
-        Paste the AI’s answer: the project file, or a reply with the file in a <code>```gdg</code>{' '}
-        block. It replaces the text as one edit, so Undo brings the old version back.
+        Load the file the AI wrote (you can also drop it on the window), or paste the AI’s answer:
+        the project file, or a reply with the file in a <code>```gdg</code> block. It replaces the
+        text as one edit, so Undo brings the old version back.
       </p>
+      <div className="row">
+        <button onClick={pickNewVersion} data-testid="handoff-load">
+          Load the new version…
+        </button>
+      </div>
       <textarea
         value={pasted}
         onChange={(e) => setPasted(e.target.value)}
@@ -827,6 +957,84 @@ export function HandoffDialog() {
           Replace the project text
         </button>
         <button onClick={() => setDialog(null)}>Close</button>
+      </div>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// A review from a proof sketch (M25)
+
+/**
+ * Starts a review from a proof sketch typed or pasted into the app: core's
+ * `sketchProject` writes a new project with the steps as `%@ sketch` lines,
+ * and the hand-off dialog opens on it, so that the AI (in a chat or Claude
+ * Code) builds the first version from the file.
+ */
+export function SketchDialog() {
+  const [name, setName] = useState('reduction');
+  const [text, setText] = useState('');
+  const parsed = useMemo(() => sketchSteps(text), [text]);
+  const file = `${name.trim().replace(/\.gdg$/i, '') || 'reduction'}.gdg`;
+  const create = async () => {
+    await openProject(sketchProject(text), file);
+    setSide('notes');
+    setDialog('handoff');
+  };
+  return (
+    <Dialog
+      label="Start a review from a proof sketch"
+      onClose={() => setDialog(null)}
+      className="wb-dialog wb-dialog-wide"
+    >
+      <h2>Start a review from a proof sketch</h2>
+      <p className="small muted">
+        Type or paste your sketch. Number its steps (<code>S1:</code>, <code>1.</code>,{' '}
+        <code>2)</code>, <code>S2a:</code>): each becomes a step the project refers to. Without
+        numbers, each paragraph is a step. The new project holds only the sketch; the AI builds the
+        rest from it.{' '}
+        <button className="wb-link" onClick={() => openHelp('guide/claude-code')}>
+          Working with Claude Code
+        </button>
+      </p>
+      <label className="notes-form">
+        File name
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          data-testid="sketch-name"
+          spellCheck={false}
+        />
+      </label>
+      <label className="notes-form">
+        Proof sketch
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={10}
+          data-testid="sketch-text"
+          placeholder={
+            'A reduction from 3-SAT to Independent Set.\n\nS1: For every clause, a triangle on its three literal occurrences.\nS2: An edge between any two complementary occurrences.\nS3: k is the number of clauses.'
+          }
+        />
+      </label>
+      {parsed.steps.length > 0 && (
+        <div className="small" data-testid="sketch-steps">
+          {parsed.steps.length} step{parsed.steps.length === 1 ? '' : 's'}:{' '}
+          {parsed.steps.map((s) => s.step).join(', ')}
+          {parsed.preamble && ' (the text before the first step becomes a note)'}
+        </div>
+      )}
+      <div className="row">
+        <button
+          className="primary"
+          disabled={!parsed.steps.length}
+          onClick={() => void create()}
+          data-testid="sketch-create"
+        >
+          Create {file} and hand it off…
+        </button>
+        <button onClick={() => setDialog(null)}>Cancel</button>
       </div>
     </Dialog>
   );

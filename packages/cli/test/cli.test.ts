@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -445,8 +445,101 @@ describe('gadgetlab CLI', () => {
     const text = readFileSync(file, 'utf8');
     expect(text).toContain('%@ round 4 (human): Answered #q4.');
     expect(text).toMatch(/%@ checked 4: sat3=none:[0-9a-f]{8} indset=none:[0-9a-f]{8} tri=ok:/);
-    expect(run('notes', file, '--round', 'x').status).toBe(2);
+    // M25: --round alone adds the round line, without a check and without a stamp
+    const a = run('notes', file, '--round', 'Answered #q4 and added a test.');
+    expect(a.status).toBe(0);
+    expect(a.stdout).toContain('round 5 (ai) added');
+    expect(readFileSync(file, 'utf8')).toContain('%@ round 5 (ai): Answered #q4 and added a test.');
+    expect(run('notes', file, '--round', 'x', '--prompt').status).toBe(2);
+    // --check: the status of each sketch step; the reduction counts by its test, left out here
+    const c = run('notes', review, '--check', '--no-tests');
+    expect(c.status).toBe(0);
+    expect(c.stdout).toContain('implemented by tri, tri_at_most_one: verified');
+    expect(c.stdout).toContain('implemented by sat3_to_is: not checked yet (by the tests tiny)');
+    const cj = JSON.parse(run('notes', review, '--check', '--no-tests', '--json').stdout) as {
+      sketch: { step: string; status: string }[];
+    };
+    expect(cj.sketch.map((s) => s.status)).toEqual([
+      'verified',
+      'not-run',
+      'not-run',
+      'not-run',
+      'not-run',
+    ]);
   }, 60_000);
+
+  it("takes the author's hand-off from the downloads folder (M25)", () => {
+    const dir = join(tmp, 'take');
+    const downloads = join(dir, 'Downloads');
+    mkdirSync(downloads, { recursive: true });
+    const file = join(dir, 'review.gdg');
+    const text = readFileSync(join(root, 'examples/review_sat3_to_is.gdg'), 'utf8');
+    writeFileSync(file, text);
+    utimesSync(file, 1_000, 1_000);
+    const take = (...args: string[]) =>
+      spawnSync(process.execPath, [bin, 'take', file, ...args], {
+        encoding: 'utf8',
+        cwd: root,
+        env: { ...process.env, GADGETLAB_DOWNLOADS: downloads },
+      });
+    // nothing downloaded yet
+    expect(take().status).toBe(1);
+    // an old download (older than the project file) and another project's file are ignored
+    writeFileSync(join(downloads, 'review.gdg'), text.replace('Answered #q1', 'stale'));
+    utimesSync(join(downloads, 'review.gdg'), 500, 500);
+    writeFileSync(join(downloads, 'other.gdg'), text);
+    expect(take().stdout).toContain('no copy of review.gdg newer than the project file');
+    // the author's hand-off, as Firefox names a second download
+    const handed = text
+      .replace('%@ checked 2:', '%@ round 4 (human): Answered #q4.\n%@ checked 2:')
+      .replace('\ntest tiny on', '\n%@ reply #q4 (human): Yes, add it.\ntest tiny on');
+    writeFileSync(join(downloads, 'review(1).gdg'), handed);
+    const r = take('--json');
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    const j = JSON.parse(r.stdout) as {
+      status: string;
+      from: string;
+      revision: number;
+      diff: string;
+      rounds: { n: number }[];
+    };
+    expect(j.status).toBe('taken');
+    expect(j.from).toContain('review(1).gdg');
+    expect(j.revision).toBe(4);
+    expect(j.diff).toContain('+ %@ reply #q4 (human): Yes, add it.');
+    expect(readFileSync(file, 'utf8')).toBe(handed);
+    expect(readFileSync(`${file}.bak`, 'utf8')).toBe(text);
+    // taken: the download is now older than the project file
+    expect(take().status).toBe(1);
+    // a version with fewer rounds is refused unless forced
+    const older = join(dir, 'older.gdg');
+    writeFileSync(older, text);
+    const o = take('--from', older);
+    expect(o.status).toBe(1);
+    expect(o.stdout).toContain('older than the current round 4');
+    expect(take('--from', older, '--force').status).toBe(0);
+  }, 60_000);
+
+  it('prepares a folder for Claude Code (M25)', () => {
+    const dir = join(tmp, 'init');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'CLAUDE.md'), '# My reductions\n\nKeep proofs short.\n');
+    const r = run('init', dir);
+    expect(r.status).toBe(0);
+    const claude = readFileSync(join(dir, 'CLAUDE.md'), 'utf8');
+    expect(claude).toMatch(/^# My reductions\n\nKeep proofs short\.\n\n<!-- gadgetlab:begin/);
+    expect(claude).toContain(`node ${bin}`);
+    expect(claude).toContain(join(root, 'help', 'ai-reference.md'));
+    const skill = readFileSync(join(dir, '.claude/skills/gdg-review/SKILL.md'), 'utf8');
+    expect(skill).toMatch(/^---\nname: gdg-review\ndescription: /);
+    expect(skill).not.toContain('{{');
+    // a second run replaces the section and keeps the skill
+    const again = run('init', dir);
+    expect(again.stdout).toContain('updated the GadgetLab section');
+    expect(again.stdout).toContain('kept');
+    expect(readFileSync(join(dir, 'CLAUDE.md'), 'utf8')).toBe(claude);
+  });
 
   it('explains a false query by the facts that rule it out (M20)', () => {
     const r = run(

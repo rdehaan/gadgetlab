@@ -42,6 +42,22 @@ For language models, the app publishes its AI reference raw at `<app>/ai-referen
 `<app>/llms.txt` linking to it, to the guide pages and to the examples. The sources are in
 [`help/`](help/).
 
+## Developing a reduction with Claude Code
+
+You prove the reduction on paper; Claude Code builds and revises the project in a folder of
+yours; you read and answer its review notes in the app. The file goes back and forth on disk,
+also from Firefox.
+
+```bash
+pnpm install
+pnpm cli init ~/reductions    # CLAUDE.md and the skill /gdg-review for that folder
+cd ~/reductions && claude     # then: /gdg-review <your proof sketch>
+```
+
+Each round: in the app, **Notes → Hand off to the AI… → Save for Claude Code**; in Claude Code,
+`/gdg-review`; back in the app, **Load the new version…**. The whole workflow is on the guide
+page [Working with Claude Code](help/guide/claude-code.md).
+
 ## Running locally
 
 You need Node 24 (the current LTS; see `.nvmrc`) and pnpm.

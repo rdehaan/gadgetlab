@@ -24,6 +24,9 @@ import type { TextChange } from './edits';
 import type { Block, Project, ProjectDiagnostic } from './model';
 import { diagAt } from './model';
 import { statementsOf } from './lint';
+import type { ObjectReport } from './check';
+import type { Provenance } from './flatten';
+import { evidenceLines } from './evidence';
 import type { SourceFile } from './source';
 
 export const NOTE_KINDS = ['question', 'note', 'highlight', 'change', 'todo'] as const;
@@ -124,6 +127,11 @@ interface RawLine {
 }
 
 const STEP = /^S[0-9][0-9A-Za-z.]*$/;
+
+/** Whose word a thread waits for: the other side of its last word (a reply's, else its own). */
+export function nextSpeaker(t: NoteThread): NoteAuthor {
+  return (t.replies.at(-1)?.author ?? t.author) === 'human' ? 'ai' : 'human';
+}
 
 /** True if a line (its text) is a note line. */
 export function isNoteLine(line: string): boolean {
@@ -858,6 +866,8 @@ start with \`%@\`; no check reads them.
 Each round:
 
 1. Read the whole file: the sketch (\`%@ sketch S<n>: ...\`), the rounds, every thread.
+   A file with a sketch and no blocks yet asks for the first version: build the
+   project from the sketch (AI reference, part 2, "Round 1").
 2. Answer every open thread whose last word is the human's: add a reply,
    \`%@ reply #<id> (ai): ...\`. If you made the change asked for, also set the
    thread's status to resolved: \`(human, resolved)\`. Leave a thread open when
@@ -890,10 +900,12 @@ export function handoffPrompt(
   fileName: string,
   /** Where the AI reference is: the app's `ai-reference.md`. */
   referenceUrl?: string,
+  /** M25: the current reports, so that a refuted check comes with its counterexample. */
+  reports: ObjectReport[] = [],
 ): string {
   const file = project.files[0];
   const open = doc.threads.filter((t) => t.status === 'open');
-  const waiting = open.filter((t) => (t.replies.at(-1)?.author ?? t.author) === 'human');
+  const waiting = open.filter((t) => nextSpeaker(t) === 'ai');
   const show = (t: NoteThread) => {
     const head = `- **#${t.id}** ${t.kind} by ${t.author}${t.block ? ` on \`${t.block}\`` : ''}${t.anchorLine ? (t.anchorEnd ? ` (lines ${t.anchorLine}-${t.anchorEnd})` : ` (line ${t.anchorLine})`) : ''}${t.steps.length ? ` [${t.steps.join(', ')}]` : ''}: ${t.text.replace(/\n+/g, ' ')}`;
     return [
@@ -919,7 +931,8 @@ export function handoffPrompt(
   const others = open.filter((t) => !waiting.includes(t));
   if (others.length)
     lines.push('## Open threads waiting for the author', '', others.map(show).join('\n'), '');
-  if (doc.sketch.length)
+  if (doc.sketch.length) {
+    const verdicts = new Map(stepStatuses(doc, statuses, project).map((v) => [v.step, v.verdict]));
     lines.push(
       '## The sketch and what implements it',
       '',
@@ -927,16 +940,37 @@ export function handoffPrompt(
         const by = [...doc.implements]
           .filter(([, ss]) => ss.includes(s.step))
           .map(([b]) => `\`${b}\``);
-        return `- ${s.step}: ${s.text.replace(/\n+/g, ' ')} (${covered.has(s.step) ? `implemented by ${by.join(', ')}` : 'not implemented yet'})`;
+        const verdict =
+          statuses.size && covered.has(s.step)
+            ? `; ${STEP_VERDICT_TEXT[verdicts.get(s.step)!]}`
+            : '';
+        return `- ${s.step}: ${s.text.replace(/\n+/g, ' ')} (${covered.has(s.step) ? `implemented by ${by.join(', ')}${verdict}` : 'not implemented yet'})`;
       }),
       '',
     );
+  }
   if (statuses.size)
     lines.push(
       "## Statuses of the checks in the author's app",
       '',
       ...[...statuses].map(([n, s]) => `- \`${n}\`: ${s}`),
       '',
+    );
+  const failing = reports.filter((o) => evidenceLines(o).length);
+  if (failing.length)
+    lines.push(
+      '## Why the failing checks fail',
+      '',
+      "The evidence from the checks in the author's app: the counterexample of a property, the rows that differ, or the first failing instances of a test.",
+      '',
+      ...failing.flatMap((o) => [
+        `### \`${o.name}\`: ${o.status}`,
+        '',
+        '```text',
+        ...evidenceLines(o),
+        '```',
+        '',
+      ]),
     );
   if (doc.problems.length)
     lines.push(
@@ -956,4 +990,301 @@ export function handoffPrompt(
     '',
   );
   return lines.join('\n');
+}
+
+// ---------------------------------------------------------------------------
+// Taking a new version (M25)
+
+/** What taking a new version of the project would do: from `gadgetlab take` and the app's Load. */
+export interface VersionComparison {
+  /** `same`: nothing to take; `older`: the new text has fewer rounds than the current one. */
+  verdict: 'newer' | 'same' | 'older' | 'invalid';
+  /** Why the verdict is `invalid` or `older`. */
+  message?: string;
+  /** The revisions (last round numbers) of the current and the new text. */
+  current: number;
+  next: number;
+  /** The rounds the new text adds. */
+  rounds: Round[];
+  /**
+   * History the new text drops, which the protocol forbids: rounds, sketch
+   * steps, threads and replies of the current text that it no longer has.
+   */
+  dropped: string[];
+}
+
+/**
+ * Compares the current project with a new version of it before the new one
+ * replaces it. The new text must be a project (`gadgetlab 1`); a version with
+ * a lower revision is `older` (a stale download, or the wrong file); one with
+ * the same text is `same`. Everything else is `newer`, with the rounds it
+ * adds and the history it drops, for the caller to show.
+ */
+export function compareVersions(current: Project, next: Project): VersionComparison {
+  const a = parseNotes(current);
+  const b = parseNotes(next);
+  const base = { current: a.revision, next: b.revision, rounds: [], dropped: [] };
+  const nextText = next.files[0]?.text ?? '';
+  if (!/^\s*gadgetlab\s+\d/.test(nextText))
+    return {
+      ...base,
+      verdict: 'invalid',
+      message: 'that is not a GadgetLab project: it must start with the line `gadgetlab 1`',
+    };
+  if (nextText === (current.files[0]?.text ?? '')) return { ...base, verdict: 'same' };
+  if (b.revision < a.revision)
+    return {
+      ...base,
+      verdict: 'older',
+      message: `the new version is at round ${b.revision}, older than the current round ${a.revision}`,
+    };
+  const dropped: string[] = [];
+  const rounds = new Set(b.rounds.map((r) => r.n));
+  for (const r of a.rounds) if (!rounds.has(r.n)) dropped.push(`round ${r.n}`);
+  const steps = new Set(b.sketch.map((s) => s.step));
+  for (const s of a.sketch) if (!steps.has(s.step)) dropped.push(`sketch step ${s.step}`);
+  const threads = new Map(b.threads.map((t) => [t.id, t]));
+  for (const t of a.threads) {
+    const u = threads.get(t.id);
+    if (!u) dropped.push(`thread #${t.id}`);
+    else if (u.replies.length < t.replies.length)
+      dropped.push(
+        `${t.replies.length - u.replies.length} repl${t.replies.length - u.replies.length === 1 ? 'y' : 'ies'} of #${t.id}`,
+      );
+  }
+  return {
+    ...base,
+    verdict: 'newer',
+    rounds: b.rounds.filter((r) => r.n > a.revision),
+    dropped,
+  };
+}
+
+/**
+ * True if a file name is a copy of the project file `<stem>.gdg` as a browser
+ * downloads it: `stem.gdg`, `stem(1).gdg` (Firefox), `stem (1).gdg` (Chrome),
+ * `stem-1.gdg`. The app saves the hand-off; `gadgetlab take` and a drop on the
+ * app take such a copy as the next version of the project.
+ */
+export function isCopyOf(fileName: string, name: string): boolean {
+  const stem = fileName.replace(/^.*[\\/]/, '').replace(/\.gdg$/i, '');
+  const esc = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^${esc}(?:\\s?\\(\\d+\\)|[-_]\\d+)?\\.gdg$`, 'i').test(name);
+}
+
+// ---------------------------------------------------------------------------
+// The status of each sketch step (M25)
+
+/**
+ * What the checks say about one step of the sketch, from the blocks that
+ * implement it: `missing` (no block), `refuted`, `error` (an error or a
+ * blocked check), `unknown`, `not-run` (a block without a current result),
+ * `tested` (no counterexample, but at least one block is only tested), or
+ * `verified` (every block verified or ok). The worst status of its blocks wins,
+ * in that order.
+ */
+export type StepVerdict =
+  'missing' | 'refuted' | 'error' | 'unknown' | 'not-run' | 'tested' | 'verified';
+
+export interface StepStatus {
+  step: string;
+  verdict: StepVerdict;
+  /**
+   * The implementing blocks with their statuses (`none` without a current
+   * result), and the tests on an implementing reduction (`via` names it).
+   */
+  blocks: { name: string; status: string; via?: string }[];
+  /** Ids of open threads about the step. */
+  open: string[];
+}
+
+const STEP_RANK: StepVerdict[] = ['refuted', 'error', 'unknown', 'not-run', 'tested', 'verified'];
+
+function blockVerdict(status: string | undefined): StepVerdict {
+  switch (status) {
+    case 'refuted':
+      return 'refuted';
+    case 'error':
+    case 'blocked':
+      return 'error';
+    case 'unknown':
+      return 'unknown';
+    case 'tested':
+      return 'tested';
+    case 'verified':
+    case 'verified-assuming-stubs':
+    case 'ok':
+      return 'verified';
+    default:
+      return 'not-run';
+  }
+}
+
+/**
+ * The status of every step of the sketch, from the statuses of current
+ * results by block. With the project, a reduction counts by its tests: its own
+ * `ok` says only that it is well formed, so the evidence for the steps it
+ * implements (its witness maps, its correctness) is the tests on it, which are
+ * listed with `via`. A reduction without tests is `not-run`.
+ */
+export function stepStatuses(
+  doc: NotesDoc,
+  statuses: Map<string, string>,
+  project?: Project,
+): StepStatus[] {
+  const testsOn = (name: string) =>
+    project
+      ? project.blocks.filter(
+          (b) => b.kind === 'test' && b.reduction.name === name && b.file === project.files[0],
+        )
+      : [];
+  return doc.sketch.map((s) => {
+    const blocks: StepStatus['blocks'] = [];
+    const ranks: number[] = [];
+    for (const [name, steps] of doc.implements) {
+      if (!steps.includes(s.step)) continue;
+      const status = statuses.get(name) ?? 'none';
+      blocks.push({ name, status });
+      const isReduction = project?.byName.get(name)?.kind === 'reduction';
+      if (!isReduction || (status !== 'ok' && status !== 'none' && status !== 'not-checked'))
+        ranks.push(STEP_RANK.indexOf(blockVerdict(status)));
+      if (!isReduction) continue;
+      const tests = testsOn(name);
+      if (!tests.length) ranks.push(STEP_RANK.indexOf('not-run'));
+      for (const t of tests) {
+        const ts = statuses.get(t.name) ?? 'none';
+        blocks.push({ name: t.name, status: ts, via: name });
+        ranks.push(STEP_RANK.indexOf(blockVerdict(ts)));
+      }
+    }
+    const open = doc.threads
+      .filter((t) => t.steps.includes(s.step) && t.status === 'open')
+      .map((t) => t.id);
+    const verdict: StepVerdict = blocks.length ? STEP_RANK[Math.min(...ranks)]! : 'missing';
+    return { step: s.step, verdict, blocks, open };
+  });
+}
+
+/** How a step's verdict reads in a sentence. */
+export const STEP_VERDICT_TEXT: Record<StepVerdict, string> = {
+  missing: 'not implemented yet',
+  refuted: 'refuted',
+  error: 'has errors',
+  unknown: 'unknown',
+  'not-run': 'not checked yet',
+  tested: 'tested (evidence, not proof)',
+  verified: 'verified',
+};
+
+// ---------------------------------------------------------------------------
+// Note markers in the reduction viewer (M25)
+
+/** A ground fact as `noteMarkers` needs it: its arguments and the statements that produce it. */
+export type MarkedFact = Parameters<typeof noteMarkers>[3][number];
+
+/**
+ * The marks of open notes on the target side of the reduction viewer. A note
+ * that points at lines of a gadget marks, in every placed instance of that
+ * gadget, the elements those lines produce: a target element is marked when
+ * it belongs directly to an instance of the gadget (`provenance`) and its
+ * local name is marked on the gadget's own canvas. A collapsed instance is
+ * marked when one of its elements is. Elements inside nested composites are
+ * not marked. `factsOf` gives the ground facts of a gadget.
+ */
+export function targetNoteMarkers(
+  project: Project,
+  doc: NotesDoc,
+  groups: { instance: string; gadget: string; elements: string[] }[],
+  provenance: Map<string, Provenance>,
+  factsOf: (gadget: string) => MarkedFact[] | undefined,
+  collapsed: ReadonlySet<string> = new Set(),
+): Map<string, NoteThread[]> {
+  const out = new Map<string, NoteThread[]>();
+  const local = new Map<string, Map<string, NoteThread[]>>();
+  const add = (id: string, ts: NoteThread[]) => {
+    const list = out.get(id) ?? [];
+    for (const t of ts) if (!list.includes(t)) list.push(t);
+    out.set(id, list);
+  };
+  for (const g of groups) {
+    if (project.byName.get(g.gadget)?.kind !== 'gadget') continue;
+    let marks = local.get(g.gadget);
+    if (!marks) {
+      const facts = factsOf(g.gadget);
+      marks = facts ? noteMarkers(project, doc, g.gadget, facts) : new Map();
+      local.set(g.gadget, marks);
+    }
+    if (!marks.size) continue;
+    for (const e of g.elements) {
+      const p = provenance.get(e);
+      const ts = p && p.path.length === 1 ? marks.get(p.local) : undefined;
+      if (!ts) continue;
+      add(collapsed.has(g.instance) ? g.instance : e, ts);
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// A review started from a proof sketch (M25)
+
+/**
+ * The numbered steps of a proof sketch written as plain text. A line that
+ * starts with a number and a stop (`S1:`, `1.`, `2)`, `S2a:`, `3.1:`) starts a step; the
+ * lines below it continue it. Text before the first step is the preamble.
+ * Without any numbered line, each paragraph is a step, numbered from S1. When
+ * the author's numbers repeat, the steps are numbered afresh.
+ */
+export function sketchSteps(text: string): {
+  preamble: string;
+  steps: { step: string; text: string }[];
+} {
+  const START = /^\s*(?:S\s*)?(\d+[0-9A-Za-z.]*?)\.?\s*[.:)]?\s+(\S.*)$/;
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const steps: { step: string; text: string }[] = [];
+  const pre: string[] = [];
+  for (const l of lines) {
+    const m = /^\s*(?:S\s*)?\d+[0-9A-Za-z.]*\s*[.:)]/.test(l) ? START.exec(l) : null;
+    if (m) steps.push({ step: `S${m[1]}`, text: m[2]!.trim() });
+    else if (steps.length) steps.at(-1)!.text += `\n${l.trim()}`;
+    else pre.push(l);
+  }
+  if (!steps.length) {
+    const paras = text
+      .split(/\n\s*\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    return { preamble: '', steps: paras.map((p, k) => ({ step: `S${k + 1}`, text: p })) };
+  }
+  // a paragraph break inside a step stays one; trailing blank lines go
+  for (const s of steps) s.text = s.text.replace(/\n(\s*\n)+/g, '\n\n').trim();
+  const ids = steps.map((s) => s.step);
+  if (new Set(ids).size !== ids.length || ids.some((id) => !STEP.test(id)))
+    steps.forEach((s, k) => (s.step = `S${k + 1}`));
+  return { preamble: pre.join('\n').trim(), steps };
+}
+
+/**
+ * A new project from a proof sketch: the version line, the preamble as a
+ * project-level note, and the sketch as `%@ sketch` lines. No round line: the
+ * author's first hand-off adds round 1, and the AI builds the project in
+ * round 2, as from a sketch handed over without a file.
+ */
+export function sketchProject(text: string): string {
+  const { preamble, steps } = sketchSteps(text);
+  const out = ['gadgetlab 1', ''];
+  if (preamble) out.push(noteText('note #n1 (human):', preamble), '');
+  // a step's own line breaks join; its paragraphs stay apart
+  for (const s of steps)
+    out.push(
+      noteText(
+        `sketch ${s.step}:`,
+        s.text
+          .split(/\n\n/)
+          .map((p) => p.replace(/\n/g, ' '))
+          .join('\n\n'),
+      ),
+    );
+  out.push('');
+  return out.join('\n');
 }

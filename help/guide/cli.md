@@ -9,7 +9,9 @@ gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
 gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests] [--no-cache]
 gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
 gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
-gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests] [--no-cache]
+gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--check] [--no-tests] [--no-cache]
+gadgetlab take <project.gdg> [--from <file|dir>] [--force] [--json]
+gadgetlab init [<dir>] [--force]
 gadgetlab --version
 ```
 
@@ -1568,5 +1570,30 @@ blocks that implement each step, the open threads and the rest, and malformed no
 `steps`, `block`, `anchorLine`, `text`, `replies`, and `waitingFor` (`ai` when the last word is
 the human's). `--prompt` checks the project and prints the hand-off for the next round.
 `--stamp` checks the project and writes the `%@ checked` stamp into the file. With
-`--round <text>` it first adds a round line by `--author` (`ai` by default). `--no-tests`
-leaves the tests out of the check. See [Reviewing with an AI](review.md).
+`--round <text>` it first adds a round line by `--author` (`ai` by default). `--round <text>`
+without `--stamp` adds only the round line, with no check: that is how an AI ends its round.
+`--check` checks the project (with the cache) and shows the status of each sketch step: the
+worst status among the blocks that implement it, where a reduction counts by the tests on it
+(`verified`, `tested`, `refuted`, `error`, `unknown`, `not-run`, or `missing` without a block);
+with `--json`, each sketch entry has `status` and `blocks`. The hand-off of `--prompt` includes
+the same statuses and the evidence of every failing check.
+`--no-tests` leaves the tests out of the check. See [Reviewing with an AI](review.md).
+
+## Working with Claude Code
+
+`gadgetlab init [<dir>]` prepares a folder for Claude Code: it adds a GadgetLab section to
+`CLAUDE.md` (between `<!-- gadgetlab:begin -->` and `<!-- gadgetlab:end -->`, replaced when
+you run it again) and writes the skill `.claude/skills/gdg-review/SKILL.md`, which `--force`
+rewrites. Both name this checkout's command line and help pages by their full paths.
+
+`gadgetlab take <project.gdg>` takes the author's hand-off: the newest copy of the project in
+the downloads folder (`name.gdg`, `name(1).gdg`, `name (1).gdg` or `name-1.gdg`) that is newer
+than the project file. The folder is `$GADGETLAB_DOWNLOADS`, else `$XDG_DOWNLOAD_DIR`, else the
+desktop's downloads folder, else `~/Downloads`; `--from <file|dir>` names a file or folder. It
+refuses a text that is not a project, a copy equal to the project, and a version with fewer
+rounds (`--force` takes it anyway). It keeps the old file as `<project>.gdg.bak`, writes the new
+one, and prints the rounds it adds, the history it drops (threads, replies, rounds or sketch
+steps; a warning) and the line diff. `--json` prints `{ status: taken|none|same|older|invalid,
+message, from, backup, current, revision, rounds, dropped, added, removed, diff }`. The exit code
+is 0 when taken, 1 when there was nothing to take. See
+[Working with Claude Code](claude-code.md).

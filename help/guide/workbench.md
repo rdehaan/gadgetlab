@@ -83,7 +83,14 @@ realisable_. **Paint** and ◉ show a witness on the canvas.
 The **Notes** tab beside Results shows the review notes of the project: what changed since the
 last hand-off, the threads with an AI (those waiting for you first, with Reply and Resolve), a
 form for a new note, and the proof sketch with the blocks that implement each step. The tab and
-the project tree count the threads that wait for you. See [Reviewing with an AI](review.md).
+the project tree count the threads that wait for you. The sketch shows what the current results
+say about each step. Notes on lines of a gadget or an instance mark their elements on the canvas
+and in the reduction viewer. **From a proof sketch…** on the start screen starts a review with
+a project that holds only your sketch. **Hand off to the AI…** adds your round
+and the stamp, then copies the project for a chat or saves it for Claude Code; **Load the new
+version…** reads the AI's version from a file, as one undoable edit. Dropping a file with the
+name of the open project on the window does the same. See [Reviewing with an AI](review.md) and
+[Working with Claude Code](claude-code.md).
 
 ## Console
 

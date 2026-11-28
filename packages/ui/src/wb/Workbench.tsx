@@ -5,6 +5,7 @@ import {
   DEFAULT_LIMITS,
   LIMIT_DOCS,
   outline,
+  isCopyOf,
   parseNotes,
   VERSION,
   type Limits,
@@ -28,7 +29,7 @@ import { Tour } from './Tour';
 import { TransferDialog } from './Transfer';
 import { NewProblemDialog } from './NewProblem';
 import { LibraryDialog } from './Library';
-import { HandoffDialog, waitingByBlock } from './Notes';
+import { HandoffDialog, loadVersionFromFile, SketchDialog, waitingByBlock } from './Notes';
 import { recentProjects, deleteStoredProject, type StoredProject } from './persist';
 import { Results } from './Results';
 import { StatusBadge } from './StatusBadge';
@@ -120,6 +121,7 @@ export function Workbench() {
       {dialog === 'problem' && <NewProblemDialog />}
       {dialog === 'library' && <LibraryDialog />}
       {dialog === 'handoff' && <HandoffDialog />}
+      {dialog === 'sketch' && <SketchDialog />}
       {help && (
         <Suspense fallback={null}>
           <Help />
@@ -133,7 +135,10 @@ function onDrop(e: React.DragEvent) {
   const file = e.dataTransfer.files[0];
   if (file && /\.gdg$|\.txt$/i.test(file.name)) {
     e.preventDefault();
-    void openFileObject(file);
+    // M25: a copy of the open project's file is its new version (from the AI); others open as projects
+    const { screen, fileName } = useWb.getState();
+    if (screen === 'workbench' && isCopyOf(fileName, file.name)) void loadVersionFromFile(file);
+    else void openFileObject(file);
   }
 }
 
@@ -696,6 +701,14 @@ function StartScreen() {
           <button className="wb-card" onClick={() => void openFile()}>
             <strong>Open a file…</strong>
             <span className="muted small">Or drop a .gdg file here</span>
+          </button>
+          <button
+            className="wb-card"
+            data-testid="sketch-project"
+            onClick={() => setDialog('sketch')}
+          >
+            <strong>From a proof sketch…</strong>
+            <span className="muted small">Your sketch, for an AI to build the project from</span>
           </button>
         </div>
         <p className="small">

@@ -110,7 +110,7 @@ export interface WorkbenchState {
   /** The included files of the last parse, and where each came from. */
   includes: IncludeInfo[];
   /** The open dialog, besides Help and Settings. */
-  dialog: 'share' | 'transfer' | 'problem' | 'library' | 'handoff' | null;
+  dialog: 'share' | 'transfer' | 'problem' | 'library' | 'handoff' | 'sketch' | null;
   /** The right-hand panel: the results of the active block, or the review notes (M19). */
   side: 'results' | 'notes';
   /** M22: a thread to show in the Notes tab (from a canvas marker), with a counter to re-trigger. */
@@ -591,12 +591,17 @@ export async function openFile(): Promise<void> {
     }
     return;
   }
+  chooseFile((file) => void openFileObject(file));
+}
+
+/** Asks for a `.gdg` file with the browser's file input, which every browser has. */
+export function chooseFile(onFile: (file: File) => void): void {
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.gdg,text/plain';
-  input.onchange = async () => {
+  input.onchange = () => {
     const file = input.files?.[0];
-    if (file) await openProject(await file.text(), file.name);
+    if (file) onFile(file);
   };
   input.click();
 }
@@ -606,10 +611,14 @@ export async function openFileObject(file: File): Promise<void> {
   await openProject(await file.text(), file.name);
 }
 
-/** Saves to the opened file where possible; otherwise asks for a file or downloads. */
-export async function saveFile(): Promise<void> {
+/**
+ * Saves to the opened file where possible; otherwise asks for a file or
+ * downloads. Says what it did (M25: the hand-off tells the author where the
+ * file went).
+ */
+export async function saveFile(): Promise<'saved' | 'downloaded' | 'cancelled'> {
   const { id, text, fileName } = get();
-  if (!id) return;
+  if (!id) return 'cancelled';
   const w = window as PickerWindow;
   try {
     let handle = await getHandle(id);
@@ -630,15 +639,16 @@ export async function saveFile(): Promise<void> {
       await writable.close();
       set({ unsaved: false, fileName: handle.name });
       log(`Saved ${handle.name}`);
-      return;
+      return 'saved';
     }
   } catch (e) {
-    if ((e as Error).name === 'AbortError') return;
+    if ((e as Error).name === 'AbortError') return 'cancelled';
     log(`Could not write the file (${(e as Error).message}); downloading instead`, 'error');
   }
   download(fileName, text);
   set({ unsaved: false });
   log(`Downloaded ${fileName}`);
+  return 'downloaded';
 }
 
 export function download(name: string, text: string, type = 'text/plain'): void {

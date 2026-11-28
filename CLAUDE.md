@@ -32,7 +32,12 @@ whole before starting a milestone.
   with …` (also `std:gen_*`), `balance.` and `up to renaming.` (`help/guide/families.md`); M22
   the line diff since the hand-off, notes on line ranges (`%@ end #id`) and note markers on the
   canvas; M23 a guided tour for every gallery example; M24 the CLI's result cache on disk
-  (`--no-cache`) and synthesis results kept in the browser.
+  (`--no-cache`) and synthesis results kept in the browser. M25 was asked for by the author: the
+  review loop with Claude Code, with the file going back and forth on disk (also from Firefox):
+  **Save for Claude Code** and **Load the new version…** in the app, `gadgetlab take` and
+  `gadgetlab init` (the skill `/gdg-review`), and the guide page `help/guide/claude-code.md`;
+  also a status per sketch step, the evidence of failing checks in the hand-off, note markers
+  in the reduction viewer, and starting a review from a sketch typed into the app.
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -66,6 +71,8 @@ pnpm cli new problem <name> --shape graph --witness subset   # the problem wizar
 pnpm cli synth <file>.gdg [<synthesis> ...] [--json]   # run synthesis blocks
 pnpm cli tex <file>.gdg [--out <dir>] [--no-tests]   # LaTeX write-up
 pnpm cli notes <file>.gdg [--json] [--prompt] [--stamp]   # review notes and the hand-off
+pnpm cli take <file>.gdg [--from <file|dir>]  # take the author's hand-off from the downloads folder
+pnpm cli init <dir>                            # prepare a folder for Claude Code (/gdg-review)
 pnpm cli shrink <file>.gdg <test> [--instance <n>] [--any]  # shrink a failing instance
 pnpm cli explain <file>.gdg <gadget> --query "sat(…)"     # the facts that make a query false
 pnpm gen-help        # rewrite the generated sections of help/*.md from core
@@ -144,7 +151,14 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   assembled programs and block fingerprints, so they never make a result stale. The app's part
   is `Notes.tsx` (the Notes tab and the hand-off dialog); the editor shades note lines. M22:
   `diff.ts` (the line diff), `noteMarkers` (elements a note's lines mention, drawn by
-  `Canvas.tsx`), the handed-off text kept per project in IndexedDB (`persist.ts`).
+  `Canvas.tsx`), the handed-off text kept per project in IndexedDB (`persist.ts`). M25:
+  `compareVersions` and `isCopyOf` (`notes.ts`) check a new version before it replaces the
+  project; the app's `acceptNewVersion` (`Notes.tsx`) and the CLI's `take`
+  (`packages/cli/src/review.ts`) use them. `init` writes the templates in
+  `packages/cli/templates/`. Also M25: `stepStatuses` (a sketch step's status from its blocks;
+  a reduction counts by its tests), `evidence.ts` (why a check fails, for the hand-off),
+  `targetNoteMarkers` (note markers in the reduction viewer), `sketchSteps`/`sketchProject`
+  (the app's **From a proof sketch…**, `SketchDialog`).
 - Coverage and shrinking (M20): `coverage.ts` (rule probes, used relation rows, collected per
   test run in `testrun.ts`) and `shrink.ts` (delta debugging, family membership up to renaming).
   The app's parts are the Coverage section of `TestResults.tsx` and `Shrink.tsx`.

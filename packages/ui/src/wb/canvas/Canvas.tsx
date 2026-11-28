@@ -121,6 +121,7 @@ export function GraphCanvas({
   viewKey,
   overlay: overlayAtoms,
   explore: exploreRun,
+  marks,
 }: {
   block: FactBlock;
   problem: Problem;
@@ -139,6 +140,8 @@ export function GraphCanvas({
   overlay?: string[];
   /** With `viewKey`: what explore mode solves for the facts this canvas shows. */
   explore?: ExploreRunner;
+  /** M25: the note markers of a canvas that is no block of its own (the reduction viewer). */
+  marks?: Map<string, NoteThread[]>;
 }) {
   const tool = useCanvas((s) => s.tool);
   const selection = useCanvas((s) => s.selection);
@@ -169,9 +172,9 @@ export function GraphCanvas({
   const noteMarks = useMemo(
     () =>
       viewKey
-        ? new Map<string, NoteThread[]>()
+        ? (marks ?? new Map<string, NoteThread[]>())
         : noteMarkers(project, parseNotes(project), block.name, facts),
-    [project, block.name, facts, viewKey],
+    [project, block.name, facts, viewKey, marks],
   );
 
   // ------------------------------------------------------------- positions

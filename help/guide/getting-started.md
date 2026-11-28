@@ -39,6 +39,8 @@ is saved, and what `Save` writes to a `.gdg` file.
 - [Exercise: a reduction from scratch](exercise.md): build a reduction yourself, from a blank
   project, and learn the recipe for your own.
 - [The example gallery](examples.md): twenty complete projects, six of them with a tour.
+- [Working with Claude Code](claude-code.md): develop a reduction from your proof sketch with
+  Claude Code, round by round, from setting up a folder to the last round.
 - [Reviewing with an AI](review.md): turn a proof sketch on paper into a checked project with an
   AI, and review its work round by round in the Notes tab.
 - [Kinds of reductions](reduction-kinds.md): parsimonious, Levin, PLS, compilability and

@@ -59,6 +59,8 @@ test('the Notes tab lists the threads, and a reply becomes a note line', async (
   await expect(page.getByTestId('note-q1')).toContainText('Kept at exactly three');
   // the sketch shows what implements each step
   await expect(page.getByTestId('step-S5')).toContainText('implemented by sat3_to_is');
+  // M25: each step's status, from its blocks; nothing has run yet
+  await expect(page.getByTestId('step-verdict-S5')).toContainText('not checked yet');
   // the stamp of round 2: the AI changed the reduction since
   await expect(page.getByTestId('overview-sat3_to_is')).toContainText('changed');
 
@@ -83,6 +85,12 @@ test('the Notes tab lists the threads, and a reply becomes a note line', async (
   expect(await editorText(page)).toMatch(
     /%@ question #q5 \(human, open\): Why are the corners ports\?\n(%@.*\n)*gadget tri/,
   );
+  // S1 is implemented by tri and tri_at_most_one: opening them checks them
+  await page.getByTestId('tree-tri_at_most_one').click();
+  await page.getByTestId('side-notes').click();
+  await expect(page.getByTestId('step-verdict-S1')).toContainText('verified');
+  // S5 by the reduction, which counts by its tests: they have not run
+  await expect(page.getByTestId('step-verdict-S5')).toContainText('not checked yet');
   expect(errors).toEqual([]);
 });
 
@@ -168,5 +176,125 @@ test('a note inside a gadget marks its elements on the canvas', async ({ page })
   await page.getByTestId('note-mark-x').click();
   await expect(page.getByTestId('notes-panel')).toBeVisible();
   await expect(page.getByTestId('note-q1')).toHaveClass(/focused/);
+  expect(errors).toEqual([]);
+});
+
+// Milestone 25: the loop with Claude Code in a browser that cannot write files (Firefox): the
+// hand-off downloads the project, and the AI's version comes back as a file, dropped or chosen.
+test('the hand-off saves the file, and the AI’s file comes back as the new version', async ({
+  page,
+}) => {
+  const errors = collectErrors(page);
+  // like Firefox: no File System Access API, so saving downloads
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    delete w.showSaveFilePicker;
+    delete w.showOpenFilePicker;
+    delete w.showDirectoryPicker;
+  });
+  await openText(page, EXAMPLE, 'review.gdg');
+  await page.getByTestId('side-notes').click();
+  await page.getByTestId('open-handoff').click();
+  await page.getByTestId('handoff-summary').fill('Answered nothing yet.');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('handoff-save').click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('review.gdg');
+  const saved = readFileSync(await download.path(), 'utf8');
+  expect(saved).toContain('%@ round 4 (human): Answered nothing yet.');
+  expect(saved).toMatch(/%@ checked 4: /);
+  await expect(page.getByTestId('handoff-done')).toContainText('gadgetlab take');
+  await page.keyboard.press('Escape');
+
+  // Claude Code's version, dropped on the window: a copy of the open file is its new version
+  const next = saved
+    .replace(
+      '%@ round 4 (human): Answered nothing yet.',
+      '%@ round 4 (human): Answered nothing yet.\n%@ round 5 (ai): Renamed the test.',
+    )
+    .replace('test tiny on sat3_to_is', 'test tiny_one on sat3_to_is');
+  const drop = async (content: string, name: string) => {
+    const data = await page.evaluateHandle(
+      ([c, n]) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([c!], n!, { type: 'text/plain' }));
+        return dt;
+      },
+      [content, name],
+    );
+    await page.dispatchEvent('.wb', 'drop', { dataTransfer: data });
+  };
+  await drop(next, 'review.gdg');
+  await expect(page.getByTestId('notes-panel')).toContainText('round 5');
+  await expect(page.getByTestId('file-name')).toContainText('review.gdg');
+  await expect(page.getByTestId('overview-tiny_one')).toContainText('new');
+  await page.getByTestId('show-diff').click();
+  await expect(page.getByTestId('diff-view').locator('.d-add')).toHaveText([
+    /round 5 \(ai\): Renamed the test\./,
+    /test tiny_one on sat3_to_is/,
+  ]);
+  await page.keyboard.press('Escape');
+
+  // an older version, chosen with Load the new version…, is refused when the author says no
+  page.once('dialog', (d) => void d.dismiss());
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByTestId('load-version').click(),
+  ]);
+  await chooser.setFiles({
+    name: 'review(1).gdg',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(EXAMPLE),
+  });
+  await expect(page.getByTestId('notes-panel')).toContainText('round 5');
+  expect(await editorText(page)).toContain('test tiny_one on sat3_to_is');
+  // Undo brings the handed-off version back
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByTestId('notes-panel')).toContainText('round 4');
+  expect(errors).toEqual([]);
+});
+
+// Milestone 25: notes on lines of a gadget or of the source instance mark their elements in
+// the reduction viewer too
+test('notes mark their elements in the reduction viewer', async ({ page }) => {
+  const errors = collectErrors(page);
+  const text =
+    EXAMPLE.replace(
+      '  facts { node(l(1..3)). edge(l(1),l(2)). edge(l(2),l(3)). edge(l(1),l(3)). }',
+      '  facts {\n    node(l(1..3)).\n    %@ question #q9 (human, open): Why this edge?\n    edge(l(1),l(2)).\n    edge(l(2),l(3)). edge(l(1),l(3)).\n  }',
+    ) +
+    '\ninstance one : sat3 {\n  facts {\n    var(x). clause(c1).\n    %@ note #n9 (human): The only clause.\n    lit(c1,1,x,pos). lit(c1,2,x,pos). lit(c1,3,x,neg).\n  }\n}\n';
+  await openText(page, text, 'marks.gdg');
+  await page.getByTestId('tree-sat3_to_is').click();
+  await page.getByTestId('viewer-instance').selectOption('one');
+  const source = page.getByTestId('viewer-source');
+  const target = page.getByTestId('viewer-target');
+  await expect(source.getByTestId('note-mark-c1')).toBeVisible();
+  // l(1) and l(2) of the clause's triangle
+  await expect(target.locator('[data-testid^="note-mark-"]')).toHaveCount(2);
+  await target.locator('[data-testid^="note-mark-"]').first().click();
+  await expect(page.getByTestId('note-q9')).toHaveClass(/focused/);
+  expect(errors).toEqual([]);
+});
+
+// Milestone 25: a review started from a proof sketch typed into the app
+test('a proof sketch becomes a project and goes to the hand-off', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.goto(ROOT);
+  await page.getByTestId('sketch-project').click();
+  await page.getByTestId('sketch-name').fill('sat3_to_vc');
+  await page
+    .getByTestId('sketch-text')
+    .fill('From 3-SAT to Vertex Cover.\n\n1. A triangle per clause.\n2. An edge per variable.');
+  await expect(page.getByTestId('sketch-steps')).toContainText('2 steps: S1, S2');
+  await page.getByTestId('sketch-create').click();
+  await expect(page.getByTestId('file-name')).toContainText('sat3_to_vc.gdg');
+  await expect(page.getByTestId('handoff-save')).toBeVisible();
+  expect(await editorText(page)).toBe(
+    'gadgetlab 1\n\n%@ note #n1 (human): From 3-SAT to Vertex Cover.\n\n%@ sketch S1: A triangle per clause.\n%@ sketch S2: An edge per variable.\n',
+  );
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('step-S2')).toContainText('not implemented yet');
   expect(errors).toEqual([]);
 });

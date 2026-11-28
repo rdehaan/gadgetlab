@@ -32,6 +32,11 @@ site data of the browser removes the stored projects and the result cache.
 Yes: `pnpm cli check project.gdg` runs the same checks in Node, and `pnpm cli export` writes any
 check as standalone `.lp` files for native clingo. See [Command line](cli.md).
 
+**Can I develop a reduction with Claude Code?**
+Yes. `pnpm cli init <folder>` prepares a folder; you give Claude Code your proof sketch, read and
+answer its notes in the app, and hand the file back and forth on disk, also from Firefox. See
+[Working with Claude Code](claude-code.md).
+
 **Can I use Python scripts in clingo?**
 No: the browser build of clingo has Lua only.
 

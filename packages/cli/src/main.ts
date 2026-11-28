@@ -4,6 +4,7 @@
 //   gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 //   gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...]
 //   gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
+//   gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
 // Exit codes: 0 when every check passes, 1 on any error, Unknown or Refuted
 // result, 2 on a usage error or an unreadable project file. `decide` exits
 // with 0 when every instance is decided, yes or no.
@@ -34,6 +35,7 @@ import {
   scaffoldError,
   scaffoldProblem,
   synthesise,
+  projectTex,
   type Synthesis,
   scaffoldRoles,
   SCAFFOLD_SHAPES,
@@ -49,6 +51,7 @@ const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--
        gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
        gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
        gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
+       gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
        gadgetlab --version`;
 
 /** The bundled standard library (M15): `library/` of the repository. */
@@ -720,6 +723,62 @@ async function synthCommand(args: string[]): Promise<number> {
   return failed ? 1 : 0;
 }
 
+/**
+ * `gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]`
+ * (M18): checks the project and writes its write-up as LaTeX: a TikZ figure
+ * and relation table per gadget and instance, `summary.tex` with what was
+ * checked, and `writeup.tex`, which inputs them. Exit code 0 when written.
+ */
+async function texCommand(args: string[]): Promise<number> {
+  let out = 'tex';
+  let tests = true;
+  const positional: string[] = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k]!;
+    if (a === '--out') {
+      const v = args[++k];
+      if (!v) {
+        console.error('gadgetlab tex: --out needs a directory');
+        return 2;
+      }
+      out = v;
+    } else if (a === '--no-tests') tests = false;
+    else if (a.startsWith('-')) {
+      console.error(`gadgetlab tex: unknown option ${a}\n${USAGE}`);
+      return 2;
+    } else positional.push(a);
+  }
+  const [file, ...names] = positional;
+  if (!file) {
+    console.error(USAGE);
+    return 2;
+  }
+  let project: Project;
+  try {
+    project = await loadProject(file, load);
+  } catch (e) {
+    console.error(`gadgetlab tex: cannot read ${file}: ${(e as Error).message}`);
+    return 2;
+  }
+  for (const n of names)
+    if (!project.byName.has(n)) {
+      console.error(`gadgetlab tex: no block named \`${n}\` in ${file}`);
+      return 2;
+    }
+  const engine = createNodePool();
+  try {
+    const report = await checkProject(project, engine, { tests, concurrency: engine.size });
+    const files = await projectTex(project, report, engine, names.length ? { names } : {});
+    await mkdir(out, { recursive: true });
+    for (const f of files) await writeFile(join(out, f.file), f.text, 'utf8');
+    console.log(`wrote ${files.map((f) => join(out, f.file)).join(', ')}`);
+    console.log(`compile ${join(out, 'writeup.tex')} with pdflatex, or \\input the pieces`);
+    return 0;
+  } finally {
+    await engine.dispose();
+  }
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === '--version' || command === '-v') {
@@ -733,6 +792,7 @@ export async function main(argv: string[]): Promise<number> {
   if (command === 'decide') return decide(rest);
   if (command === 'new') return newCommand(rest);
   if (command === 'synth') return synthCommand(rest);
+  if (command === 'tex') return texCommand(rest);
   console.error(USAGE);
   return command === undefined || command === '--help' || command === '-h' ? 0 : 2;
 }

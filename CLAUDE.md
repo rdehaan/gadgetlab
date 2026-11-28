@@ -21,7 +21,8 @@ whole before starting a milestone.
   (`parameter k.` or `parameter { param(N) :- … }`), the claims `parameter <= …` and
   `size [facts|elements] <= …` in reductions, the FPT growth warning and the grid view. M17 and
   M18 follow `docs/PLAN-M17-M18.md`: M17 added gadget synthesis (`synthesis` blocks, the
-  counterexample-guided search, `gadgetlab synth`).
+  counterexample-guided search, `gadgetlab synth`); M18 added write-ups in LaTeX (TikZ
+  figures, relation tables, the summary of checked lemmas, `gadgetlab tex`).
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -53,6 +54,7 @@ pnpm cli check examples/<name>.gdg          # add --no-tests to leave the tests 
 pnpm cli decide <file>.gdg                  # is each instance block a yes-instance?
 pnpm cli new problem <name> --shape graph --witness subset   # the problem wizard
 pnpm cli synth <file>.gdg [<synthesis> ...] [--json]   # run synthesis blocks
+pnpm cli tex <file>.gdg [--out <dir>] [--no-tests]   # LaTeX write-up
 pnpm gen-help        # rewrite the generated sections of help/*.md from core
 pnpm gen-golden <name>    # write examples/<name>.expected.json (new examples only; std:<name> for the library)
 pnpm release-archive      # build + release/gadgetlab-<version>.zip
@@ -122,6 +124,8 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   `synthRewrite.ts` (renaming predicates, query copies and kill copies of the encoding). `check`
   never runs a synthesis; the golden test does, and records results under `synthesis`. The app's
   panel is `Synthesis.tsx`.
+- Write-ups (M18): `texExport.ts` (`sceneTikz`, `relationTex`, `lemmaSummaryTex`,
+  `projectTex`); the app's buttons are in `Transfer.tsx`, gathered by `texExports.ts`.
 - Kinds of reductions live in `testrun.ts` too: solution counts (`expect parsimonious`), the
   total forward map (`expect levin`, in `witnessmap.ts`), `expect pls`, and `checkDependencies`
   for a reduction's `depends` statements, run over the whole family after its instances.

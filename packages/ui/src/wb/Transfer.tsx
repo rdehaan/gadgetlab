@@ -10,6 +10,7 @@ import {
   type FragmentClash,
 } from '@gadgetlab/core';
 import { Dialog } from './Dialog';
+import { exportBlockTex, exportSummaryTex } from './texExports';
 import { download, getEditorBridge, log, openTab, reparseNow, setDialog, useWb } from './store';
 
 interface Pending {
@@ -28,6 +29,8 @@ export function TransferDialog() {
   const [error, setError] = useState<string | null>(null);
   const block = active ? project.byName.get(active) : undefined;
   const exportable = block && isExportable(block) ? block : undefined;
+  const texBlock =
+    block && (block.kind === 'instance' || block.kind === 'gadget') ? block : undefined;
 
   const attempt = async (name: string, text: string, decisions: Record<string, string | null>) => {
     setError(null);
@@ -111,6 +114,26 @@ export function TransferDialog() {
             A fragment is an ordinary <code>.gdg</code> file with one problem, instance or gadget; a
             gadget takes its properties and contracts along. The checks of an object are exported as{' '}
             <code>.lp</code> files from its results panel (Show program).
+          </p>
+          <h3>LaTeX</h3>
+          <div className="wb-stack">
+            <button
+              disabled={!texBlock}
+              data-testid="export-tex"
+              onClick={() => void exportBlockTex(texBlock!.name)}
+            >
+              {texBlock
+                ? `Figure and table of “${texBlock.name}” (TikZ)`
+                : 'Figure and table: open a gadget or instance first'}
+            </button>
+            <button data-testid="export-summary" onClick={exportSummaryTex}>
+              Summary of what was checked
+            </button>
+          </div>
+          <p className="muted small">
+            The figure uses the canvas's layout and the painted witness, if any; the summary lists
+            the current results in words a paper can quote. <code>gadgetlab tex</code> writes the
+            whole write-up. See <a href="#help=guide/latex">Write-ups in LaTeX</a>.
           </p>
           <h3>Import</h3>
           <div className="wb-stack">

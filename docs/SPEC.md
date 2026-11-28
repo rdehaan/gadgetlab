@@ -1078,6 +1078,7 @@ A project is always one human-readable text file, so it can live in a git reposi
 - **Files.** Open and save `.gdg` files. Where the browser supports the File System Access API, saving writes back to the opened file; elsewhere it downloads.
 - **Import and export.** Export a single gadget, instance or problem as a fragment file, and import fragments into another project. Name clashes are resolved in a dialog.
 - **Check export.** Export any check as `.lp` with its command line (section 9).
+- **Write-ups in LaTeX** (added in M18). A gadget or instance exports as a TikZ figure (its layout positions, or in the app the canvas's automatic layout; the view's shapes, links and attributes; ports double-outlined; a painted witness as fills, rings and bold links), a relation as a LaTeX `tabular`, and the current results as a summary of checked lemmas, whose wording keeps "checked exhaustively" and "tested on n instances" apart. The app exports the open block and the summary; `gadgetlab tex` writes the whole write-up with a document that inputs it.
 - **Result cache.** Stored separately in IndexedDB by fingerprint. It is never part of the project file.
 
 ### Sharing
@@ -1310,4 +1311,4 @@ These are deliberately left out of v1 and are listed in no particular order. The
 - Further renderers, such as a Gantt chart for schedules. (Milestone 15 added the formula view for CNF.)
 - Explanations for unrealisable interface states, from unsatisfiable cores.
 - Synthesis of composites (placements and glue of existing gadgets), and multi-shot solving to keep one search program alive across its iterations (milestone 17 synthesises concrete gadgets only).
-- Export of proof obligations and a human-readable write-up of a verified design.
+- Export of proof obligations and a human-readable write-up of a verified design. (Milestone 18 added TikZ figures, LaTeX tables and a summary of checked lemmas; proof obligations remain open.)

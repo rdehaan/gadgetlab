@@ -993,8 +993,18 @@ gadgetlab export <project.gdg> <name> [--out <dir>]
 gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
 gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
+gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
 gadgetlab --version
 ```
+
+- `tex` (M18) checks the project and writes into `--out` (default `tex`): `<block>.tex` per
+  gadget and instance of the root file (or the named blocks) with a `tikzpicture` (layout
+  positions, else a circle; view shapes, links, attributes, ports double-outlined) and, when the
+  relation was computed, a `tabular` (one column per port and summary); composites get the table
+  only; `summary.tex`, an `itemize` of every checked property, contract, implementation,
+  refinement, known answer and test with the meaning of its status ("checked exhaustively",
+  "tested on n instances … not a proof"); and `writeup.tex`, an `article` that inputs them
+  (`tikz`, `shapes.geometric`, `fontenc` T1). Compile it from inside the directory. Exit code 0.
 
 - `synth` runs synthesis blocks (all when none is named). Exit code 0 when every search ended
   `found` or `none`, 1 when one was `unknown` or `error` (or the project has errors), 2 on a

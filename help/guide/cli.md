@@ -4,6 +4,9 @@
 gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
 gadgetlab export <project.gdg> <name> [--out <dir>]
 gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
+gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
+gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
+gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
 gadgetlab --version
 ```
 
@@ -1353,3 +1356,25 @@ An instance of a quantified problem goes through the quantified solver; see
 | `--calls <n>` | The limit on solver calls per quantified decision (default 20,000)            |
 
 The exit code is 0 if every instance is decided, and 1 if an answer is Unknown or an error.
+
+## Starting a problem
+
+`gadgetlab new problem <name> --shape <shape> --witness <witness>` prints a new problem, the
+problem wizard of the app: shapes `graph`, `digraph`, `cnf`, `numbers`, `sets`, `schedule`;
+witnesses `subset`, `colouring`, `assignment`, `order`. `--pred edge=adj` renames a predicate,
+and `--blocks` leaves out the version line. See [Writing a problem you can trust](trust.md).
+
+## Running a synthesis
+
+`gadgetlab synth` runs the synthesis blocks of a project, all of them or the named ones, and
+prints each result and the gadget found. `--json` prints the results for agents, with the gadget
+block's text ready to append. The exit code is 0 when every search ended "found" or "none", and
+1 when one was Unknown or failed. See [Finding gadgets automatically](synthesis.md).
+
+## Writing LaTeX
+
+`gadgetlab tex` checks the project and writes its write-up into a directory (`tex` by default):
+a TikZ figure and a relation table for every gadget and instance of the project's own file (or
+the named blocks), `summary.tex` with what was checked, and `writeup.tex`, which inputs them all
+and compiles with pdflatex. `--no-tests` leaves the tests out of the check and of the summary.
+See [Write-ups in LaTeX](latex.md).

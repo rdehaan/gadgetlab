@@ -412,6 +412,47 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                   ),
                   'Every instance that did not pass',
                 ),
+                coverage: obj(
+                  {
+                    rules: arr(
+                      obj(
+                        {
+                          block: str('`rules`, or a witness-map block such as `forward concrete`'),
+                          runs: num('Times the block ran: instances, or witnesses for a map'),
+                          rules: arr(
+                            obj(
+                              {
+                                k: num("The rule's number in the block, from 1"),
+                                line: num('Its line in the project file'),
+                                text: str('Its text, on one line'),
+                                fired: num('Runs on which it derived something; 0: never'),
+                              },
+                              ['k', 'line', 'text', 'fired'],
+                            ),
+                            'Every rule with a body',
+                          ),
+                        },
+                        ['block', 'runs', 'rules'],
+                      ),
+                    ),
+                    rows: arr(
+                      obj(
+                        {
+                          gadget: str(),
+                          params: { type: 'object', additionalProperties: { type: 'number' } },
+                          rows: num('Rows of the relation that stood in for the placed gadget'),
+                          used: num('Rows that some solution of some image took'),
+                          unused: arr(arr(str()), 'The rows no image took, as atoms'),
+                        },
+                        ['gadget', 'rows', 'used', 'unused'],
+                      ),
+                      'Per placed gadget (abstract level only)',
+                    ),
+                    rowsNote: str('Why rows were not covered: the abstract level did not run'),
+                  },
+                  ['rules'],
+                  'M20, tests on a reduction: which rules fired and which relation rows were used',
+                ),
               },
               ['options', 'summary', 'rows'],
               'Tests: the options, the summary, and the instances that did not pass',

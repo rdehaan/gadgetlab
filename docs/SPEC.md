@@ -412,6 +412,10 @@ In abstract composition the tool never chooses between contracts. The rule is fi
 
 `sound` and `complete` contracts are checkable claims in v1 and never stand in for a child.
 
+### Explaining a false query or an unrealisable row
+
+Added in milestone 20 (spec §13, "Explanations for unrealisable interface states"). For a concrete gadget, a false ground `sat(…)` query, or an interface state that is not in the relation (such as a row a contract allows but the gadget does not realise), is explained by a set of the gadget's facts that rules it out on its own. The gadget's program is assembled with a subset of its ground facts and the requirement (`:- not L.` per literal, or the state exactly), and facts are removed while it stays unsatisfiable: elements other than ports with all their facts, then single facts other than kind facts, then kind facts that no kept fact needs. The app offers it as **why?** in counterexamples and contract diffs and selects the facts on the canvas; the CLI as `gadgetlab explain`. This is deletion-based minimisation over facts, not unsatisfiable cores of clingo, which the WebAssembly build does not expose.
+
 ### Freezing a relation
 
 The relation panel has a "Freeze as contract" action. It writes the current table into a `table` contract. From then on, any edit that changes the relation turns the contract red, which gives regression protection while a gadget is being reworked.
@@ -682,6 +686,14 @@ Added in milestone 16, so that W[1]-hardness proofs and kernels can be stated an
 **FPT growth.** When the source declares a parameter, a test fits, per value of k with at least three distinct source sizes, the exponent e of image elements ~ (source elements)^e by least squares on logarithms. If e rises with k (over three or more values, by more than 0.25 each and at least 1 in all), the test warns that the image looks like n^g(k), not f(k)·poly(n). The warning is evidence, never a failure, and says so.
 
 None of these checks covers running time.
+
+### Coverage and shrinking
+
+Added in milestone 20 (FUTURE.md priority 7), without a language change.
+
+**Coverage.** Every test on a reduction records, per rule with a body of `rules` and of each witness-map block, on how many runs it fired: the program that grounds the block also holds a probe `gl_fired(k) :- <body>.` per rule. At the abstract level it records, per placed gadget and parameter tuple, which rows of the relation that stood in for it some solution of some image used: the brave consequences of `gl_used(G,R) :- gl_pick(I,R), gl_inst(I,G).`, taken in the decision call when no witnesses are drawn and in one more call otherwise, and no longer once every row is used. The result reports both (`test.coverage` in the CLI JSON), and a passing test's message names the gaps. A gap is not a failure: it says which parts of the reduction the test is no evidence about.
+
+**Shrinking.** A failing instance of a test can be shrunk, explicitly (a row action, `gadgetlab shrink`): greedy delta debugging removes elements with all their facts (halves, then smaller groups), then single facts other than the kind facts of remaining elements, then lowers `int` arguments, and keeps a step only when the instance still fails with the same failure kind. By default every step stays in the test's family: the generator, with each of its `#const` values or a smaller one, must have an answer set equal to the candidate up to a renaming of elements, which one solver call per constant tuple decides. Allowing any instance drops this condition, and the result says that it may lie outside the family. A `dependency` failure does not shrink.
 
 ### Known answers and tests on a problem
 
@@ -1329,6 +1341,7 @@ These are deliberately left out of v1 and are listed in no particular order. The
 - Abstract test mode and witness maps for quantified problems.
 - Sharing gadgets between problems with compatible signatures, so that a gadget library need not be repeated per problem.
 - Further renderers, such as a Gantt chart for schedules. (Milestone 15 added the formula view for CNF.)
-- Explanations for unrealisable interface states, from unsatisfiable cores.
+- Explanations for unrealisable interface states from clingo's unsatisfiable cores, over rules as well as facts (milestone 20 explains by minimal sets of facts).
+- Coverage of relation rows at the concrete level (milestone 20 covers rows at the abstract level and rules at both).
 - Synthesis of composites (placements and glue of existing gadgets), and multi-shot solving to keep one search program alive across its iterations (milestone 17 synthesises concrete gadgets only).
 - Export of proof obligations and a human-readable write-up of a verified design. (Milestone 18 added TikZ figures, LaTeX tables and a summary of checked lemmas; proof obligations remain open.)

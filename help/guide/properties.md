@@ -245,3 +245,19 @@ a check that needs longer stays Stale until you press Run or **Run all checks**.
 expands to show its counterexample or its contract diff. **Show program** displays the clingo
 programs a check ran, with the command line to re-run each with native clingo, and exports them
 as `.lp` files.
+
+### Why is it false?
+
+A false `sat(…)` query in a counterexample, and a row that a contract allows but the gadget does
+not realise, have a **why?** button (for concrete gadgets). It finds a minimal set of the
+gadget's facts that already rules the query or the row out. Every fact in it is needed: leave
+out any edge of it and the query becomes true. The facts are listed and selected on the canvas,
+so you see the part of the gadget that is responsible. In the worked example, a broken OR gadget
+with an extra edge `edge(a,out)` refutes `or2_iff`, and **why?** on the false query points at
+`edge(a,out)` and its two nodes. When no fact is needed, the encoding and the observe rules rule
+it out by themselves, for example because the observe rules never derive that state.
+
+`gadgetlab explain <project.gdg> <gadget> --query "sat(…)"` (or `--row "<all the atoms of the
+state>"`) does the same from the command line. Add `--assuming <contract or property>` to apply
+its `assuming` block.
+

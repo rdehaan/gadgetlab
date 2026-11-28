@@ -11,6 +11,7 @@
 // target has a solution in which every `wit`/`st` atom holds and no
 // `nowit`/`nost` atom does. A backward map is total: its derived atoms are
 // the complete source witness, which must be a solution of the source instance.
+import { firedAtoms, probesOf } from './coverage';
 import type { SolveRequest, SolveResult } from '@gadgetlab/engine/api';
 import { ProgramBuilder, type AssembledProgram } from './assemble';
 import type { Flattened } from './flatten';
@@ -39,6 +40,8 @@ export interface MapEnv {
   aliasFacts: number;
   /** Check calls already made on this instance, by block and derived atoms. */
   memo?: Map<string, Promise<MapOutcome>>;
+  /** M19: called with the numbers of the rules of a map block that fired on one input. */
+  onFired?: ((block: string, fired: number[]) => void) | undefined;
   /** Solves with the test's timeout and signal; records the call for export. */
   solve(
     label: string,
@@ -100,6 +103,8 @@ function mapProgram(
   b.generated(inputLabel, input, env.red.name);
   b.sub(env.red, sub);
   b.generated(`projection of \`${sub.name}\``, projection);
+  if (env.onFired)
+    b.generated('coverage probes: which rules fire on this input', probesOf(sub).lines);
   return b.build();
 }
 
@@ -131,7 +136,9 @@ async function runMap(
         input,
       },
     };
-  return { atoms: sortAtoms(r.models[0]!) };
+  const { fired, rest } = firedAtoms(r.models[0]!);
+  env.onFired?.(sub.name, fired);
+  return { atoms: sortAtoms(rest) };
 }
 
 /** Splits atoms `yes(X)` and `no(X)` into their arguments. */

@@ -12,6 +12,7 @@
 import { abstractComposition, SELF, selfChildOf, TableIds, type AbstractChild } from './abstract';
 import { mapDiagnostics, ProgramBuilder, sortFacts, type AssembledProgram } from './assemble';
 import { relOptions, representativeRelation } from './compose';
+import { firedAtoms, probesOf } from './coverage';
 import { flattenPlaced, type FlatHost, type Flattened } from './flatten';
 import { getBlock, isQuantified, type Problem, type Project, type Reduction } from './model';
 import {
@@ -22,6 +23,7 @@ import {
   type GroundParts,
   type Host,
 } from './parts';
+import type { Relation } from './relation';
 import { fun, parseTerm, showTerm, type Term } from './term';
 
 type Fact = Extract<Term, { t: 'fun' }>;
@@ -75,6 +77,7 @@ export function assembleRules(
   project: Project,
   red: Reduction,
   source: string[],
+  probes = false,
 ): AssembledProgram {
   const problems = reductionProblems(project, red);
   const b = new ProgramBuilder();
@@ -83,11 +86,15 @@ export function assembleRules(
   const rules = red.subs.find((s) => s.name === 'rules');
   if (rules) b.sub(red, rules);
   b.generated('rules projection', RULES_SHOW);
+  if (rules && probes)
+    b.generated('coverage probes: which rules fire on this instance', probesOf(rules).lines);
   return b.build();
 }
 
 export interface RulesOptions {
   timeoutMs?: number;
+  /** M19: called with the numbers of the rules that fired (see coverage.ts). */
+  onFired?: (fired: number[]) => void;
 }
 
 /**
@@ -102,7 +109,7 @@ export async function groundRules(
   opts: RulesOptions = {},
 ): Promise<GroundParts> {
   const host = reductionHost(red);
-  const program = assembleRules(ctx.project, red, source);
+  const program = assembleRules(ctx.project, red, source, Boolean(opts.onFired));
   const r = await ctx.engine.solve(
     {
       program: program.text,
@@ -132,7 +139,9 @@ export async function groundRules(
     } on this instance; it must have exactly one`;
     throw new ComposeError(m, 'error', [...diagnostics, partsDiag(host, 'L06', m)]);
   }
-  return readParts(ctx.project, host, r.models[0]!.map(parseTerm), program);
+  const { fired, rest } = firedAtoms(r.models[0]!);
+  opts.onFired?.(fired);
+  return readParts(ctx.project, host, rest.map(parseTerm), program);
 }
 
 /** The `out` facts of ground rules, checked against the target's instance signature (L05). */
@@ -189,6 +198,8 @@ export interface AbstractTarget {
   stubs: string[];
   /** The placed instances, printed, plus `self` when there are `out` facts. */
   instances: string[];
+  /** M19: the relation tables by identifier, with the gadget and parameters they stand for (not `self`). */
+  tables: Map<string, { gadget: string; params: Record<string, number>; relation: Relation }>;
 }
 
 /**
@@ -213,14 +224,13 @@ export async function abstractTarget(
   const ids = new TableIds();
   const children: AbstractChild[] = [];
   const stubs = new Set<string>();
+  const tables: AbstractTarget['tables'] = new Map();
   for (const place of parts.places) {
     const rep = await representativeRelation(place.gadget, place.params, ctx, [red.name]);
     for (const s of rep.stubs) stubs.add(s);
-    children.push({
-      inst: place.inst,
-      table: ids.id(place.gadget.name, place.params),
-      relation: rep.relation,
-    });
+    const table = ids.id(place.gadget.name, place.params);
+    tables.set(table, { gadget: place.gadget.name, params: place.params, relation: rep.relation });
+    children.push({ inst: place.inst, table, relation: rep.relation });
   }
   const self = await selfChildOf(flatHost(red, problems.target), out, {}, parts, ctx);
   if (self) {
@@ -259,5 +269,6 @@ export async function abstractTarget(
     program: b.build(),
     stubs: [...stubs].sort(),
     instances: children.map((c) => showTerm(c.inst)),
+    tables,
   };
 }

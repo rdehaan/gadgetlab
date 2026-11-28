@@ -1706,3 +1706,14 @@
   --note-bg: rgba(227, 179, 65, 0.08);
   --note-text: #e8d39c;
 }
+
+/* test coverage (M20) */
+.tr-coverage {
+  margin: 2px 0 6px;
+  padding-left: 18px;
+}
+
+/* why a row is not realisable (M20) */
+.wb-why {
+  margin: 2px 0 6px 1.5em;
+}

@@ -20,11 +20,13 @@ import {
   type Test,
   type TestFailure,
   type TestSummary,
+  type TestCoverage,
 } from '@gadgetlab/core';
 import { saveAsInstance, showInViewer } from './canvas/viewer';
 import { HelpIcon, ProgramToggle, ProgramView } from './Results';
+import { ShrinkPanel, shrinkRow } from './Shrink';
 import { StatusBadge } from './StatusBadge';
-import { cancelJob, openTab, runChecks, useWb } from './store';
+import { cancelJob, getEditorBridge, openTab, runChecks, useWb } from './store';
 
 const RANK: Record<InstanceRow['outcome'], number> = { fail: 0, error: 1, unknown: 2, pass: 3 };
 const OUTCOME: Record<InstanceRow['outcome'], string> = {
@@ -119,6 +121,15 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
                 r.counts.target !== undefined,
             ).length
           }
+        />
+      )}
+      {summary && report?.test?.coverage && <Coverage coverage={report.test.coverage} />}
+      {!progress && rows.length > 0 && (red || onProblem) && (
+        <ShrinkPanel
+          test={test}
+          {...(red ? { reduction: red.name } : {})}
+          source={red ? red.source.name : onProblem!.name}
+          rows={rows}
         />
       )}
       {rows.length > 0 && red && (
@@ -255,6 +266,124 @@ function Summary({
       </table>
     </section>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Coverage (M20): which rules of the reduction fired on the family, and which
+// rows of each placed gadget's relation some image used. A rule or row the
+// family never exercised is untested: a passing test says nothing about it.
+
+function Coverage({ coverage }: { coverage: TestCoverage }) {
+  const [open, setOpen] = useState(false);
+  const blocks = coverage.rules.filter((b) => b.rules.length > 0);
+  const idle = blocks.reduce(
+    (n, b) => n + (b.runs ? b.rules.filter((r) => r.fired === 0).length : 0),
+    0,
+  );
+  const rows = coverage.rows ?? [];
+  const unused = rows.reduce((n, r) => n + r.rows - r.used, 0);
+  const total = rows.reduce((n, r) => n + r.rows, 0);
+  const gaps = idle + unused;
+  return (
+    <section className="wb-section" aria-label="Coverage" data-testid="test-coverage">
+      <h3>
+        Coverage{' '}
+        <span className={`small ${gaps ? 'v-warn' : 'muted'}`} data-testid="coverage-summary">
+          {gaps
+            ? [
+                idle ? `${idle} rule${idle === 1 ? '' : 's'} never fired` : '',
+                unused ? `${unused} of ${total} relation rows never used` : '',
+              ]
+                .filter(Boolean)
+                .join(', ')
+            : coverage.rows
+              ? 'every rule fired and every relation row was used'
+              : 'every rule fired (relation rows: abstract level only)'}
+        </span>
+        <button className="link small" onClick={() => setOpen(!open)} aria-expanded={open}>
+          {open ? 'hide' : 'details'}
+        </button>
+      </h3>
+      {open && (
+        <>
+          <p className="small muted">
+            A rule that never fired, or a relation row that no image used, was not exercised by this
+            family: the test is no evidence about it. Widen the family to reach it.
+          </p>
+          {blocks.map((b) => (
+            <div
+              key={b.block}
+              className="small"
+              data-testid={`coverage-${b.block.replace(' ', '-')}`}
+            >
+              <strong>{b.block}</strong>{' '}
+              <span className="muted">
+                {b.runs === 0
+                  ? 'did not run'
+                  : `${b.rules.filter((r) => r.fired > 0).length} of ${b.rules.length} rules fired, over ${b.runs} run${b.runs === 1 ? '' : 's'}`}
+              </span>
+              <ul className="tr-coverage">
+                {b.rules
+                  .filter((r) => b.runs > 0 && r.fired === 0)
+                  .map((r) => (
+                    <li key={r.k}>
+                      <button
+                        className="link"
+                        onClick={() => revealLine(r.line)}
+                        title="Show the rule in the text"
+                      >
+                        line {r.line}
+                      </button>{' '}
+                      <code>{r.text}</code> <span className="v-warn">never fired</span>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))}
+          {coverage.rowsNote && <p className="small muted">{coverage.rowsNote}</p>}
+          {rows.map((r) => (
+            <div
+              key={`${r.gadget}${JSON.stringify(r.params ?? {})}`}
+              className="small"
+              data-testid={`coverage-rows-${r.gadget}`}
+            >
+              <strong>{r.gadget}</strong>
+              {r.params
+                ? ` (${Object.entries(r.params)
+                    .map(([k, v]) => `${k} = ${v}`)
+                    .join(', ')})`
+                : ''}{' '}
+              <span className={r.used < r.rows ? 'v-warn' : 'muted'}>
+                {r.used} of {r.rows} relation rows used
+              </span>
+              {r.unused.length > 0 && (
+                <ul className="tr-coverage">
+                  {r.unused.slice(0, 20).map((row) => (
+                    <li key={row.join(' ')}>
+                      <code>{row.join(' ') || 'empty'}</code>
+                    </li>
+                  ))}
+                  {r.unused.length > 20 && (
+                    <li className="muted">and {r.unused.length - 20} more</li>
+                  )}
+                </ul>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Moves the editor to a line of the project file. */
+function revealLine(line: number) {
+  const { project } = useWb.getState();
+  const file = project.files[0];
+  if (!file) return;
+  let offset = 0;
+  for (let l = 1; l < line; l++) offset = file.text.indexOf('\n', offset) + 1;
+  getEditorBridge()?.reveal(offset);
 }
 
 // ---------------------------------------------------------------------------
@@ -581,6 +710,7 @@ function InstanceTable({
                 toggle={() => setOpen(open === r.index ? null : r.index)}
                 view={view}
                 save={save}
+                shrink={() => shrinkRow(test, r)}
               />
             ))}
           </tbody>
@@ -609,12 +739,14 @@ function Row({
   toggle,
   view,
   save,
+  shrink,
 }: {
   r: InstanceRow;
   open: boolean;
   toggle: () => void;
   view: ((r: InstanceRow, f?: TestFailure) => void) | undefined;
   save: (r: InstanceRow) => void;
+  shrink: () => void;
 }) {
   const target = [r.concrete, r.abstract, r.reference].filter((x) => x !== undefined).map(answer);
   return (
@@ -674,6 +806,19 @@ function Row({
           >
             Save
           </button>
+          {r.outcome === 'fail' && !r.failures.every((f) => f.kind === 'dependency') && (
+            <>
+              {' '}
+              <button
+                className="link"
+                onClick={shrink}
+                data-testid={`shrink-row-${r.index}`}
+                title="Look for a smaller instance that fails the same way"
+              >
+                Shrink
+              </button>
+            </>
+          )}
         </td>
       </tr>
       {open && (

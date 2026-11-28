@@ -41,6 +41,7 @@ import { decideQuantified, factsPart } from './quantified';
 import type { SolverCall } from './relation';
 import { compareTerms, parseTerm, showTerm } from './term';
 import { assembleDecision } from './witness';
+import { CoverageCollector, coverageGaps, ROWS_PROBE, type TestCoverage } from './coverage';
 import { evalBound, fitGrowth, parameterValue, sizeIn, type Growth } from './parameter';
 import {
   checkBackwardAbstract,
@@ -250,6 +251,8 @@ export interface TestResult {
   diagnostics: ProjectDiagnostic[];
   /** The generator call, and the calls of one instance (the first failure, else the first). */
   calls: SolverCall[];
+  /** M19: which rules of the reduction fired and which gadget relation rows were used. */
+  coverage?: TestCoverage;
   timeMs: number;
 }
 
@@ -406,6 +409,8 @@ export interface TestEnv {
   images?: Map<number, DependencyKey[]> | undefined;
   /** M16: counts a check of a claim. */
   claimCount?: ((text: string, failed: boolean) => void) | undefined;
+  /** M19: collects which rules fired and which relation rows were used. */
+  coverage?: CoverageCollector | undefined;
 }
 
 /** For one `depends` statement and one instance: the source part and the image part. */
@@ -660,7 +665,11 @@ export async function runInstance(
   let parts: GroundParts;
   let flat: Flattened | undefined;
   try {
-    parts = await groundRules(red, facts, ctx, { timeoutMs: opts.timeoutMs });
+    const cov = env.coverage;
+    parts = await groundRules(red, facts, ctx, {
+      timeoutMs: opts.timeoutMs,
+      ...(cov ? { onFired: (fired: number[]) => cov.ran('rules', fired) } : {}),
+    });
     record?.push({
       label: 'ground the rules on the source instance',
       program: parts.program,
@@ -797,11 +806,57 @@ export async function runInstance(
       return done();
     }
     for (const stub of abs.stubs) env.stubs.add(stub);
-    const t = await solve(
-      'decide the target instance (abstract)',
-      abs.program,
-      draw(row.source === 'yes' && Boolean(env.maps['backward abstract'])),
-    );
+    const cov = env.coverage;
+    for (const t of abs.tables.values()) cov?.placed(t.gadget, t.params, t.relation);
+    // M20: the rows some solution uses are the brave consequences of `gl_used/2`;
+    // once every row of every placed relation was used, no more probing is needed
+    const probeRows = cov !== undefined && !cov.covers([...abs.tables.values()]);
+    const rowsProgram: AssembledProgram | undefined = !probeRows
+      ? undefined
+      : {
+          ...abs.program,
+          text: `${abs.program.text}${ROWS_PROBE}\n`,
+          origins: [
+            ...abs.program.origins,
+            ...ROWS_PROBE.split('\n').map(() => ({
+              kind: 'generated' as const,
+              label: 'coverage probe: the relation rows some solution uses',
+            })),
+          ],
+        };
+    const recordRows = (atoms: string[]) => {
+      if (!cov) return;
+      const byTable = new Map<string, number[]>();
+      for (const a of atoms) {
+        const t = parseTerm(a);
+        if (t.t !== 'fun' || t.name !== 'gl_used' || t.args.length !== 2) continue;
+        const id = showTerm(t.args[0]!);
+        const r = t.args[1]!;
+        if (r.t !== 'num') continue;
+        if (!byTable.has(id)) byTable.set(id, []);
+        byTable.get(id)!.push(r.v);
+      }
+      for (const [id, rows] of byTable) {
+        const table = abs!.tables.get(id);
+        if (table) cov.used(table.gadget, table.params, table.relation, rows);
+      }
+    };
+    const needWitnesses = row.source === 'yes' && Boolean(env.maps['backward abstract']);
+    const t =
+      rowsProgram && !needWitnesses
+        ? await solve('decide the target instance (abstract), with the rows used', rowsProgram, {
+            models: 0,
+            enumMode: 'brave',
+          })
+        : await solve('decide the target instance (abstract)', abs.program, draw(needWitnesses));
+    if (rowsProgram && !needWitnesses && t.status === 'sat') recordRows(t.models[0] ?? []);
+    else if (rowsProgram && t.status === 'sat') {
+      const b = await solve('the relation rows some solution uses', rowsProgram, {
+        models: 0,
+        enumMode: 'brave',
+      });
+      if (b.status === 'sat') recordRows(b.models[0] ?? []);
+    }
     if (t.status === 'error') {
       row.failures.push({
         kind: 'error',
@@ -811,7 +866,8 @@ export async function runInstance(
       return done();
     }
     row.abstract = answerOf(t);
-    abstractWitnesses = t.models.map(sortAtoms);
+    abstractWitnesses = t.models.map(sortAtoms).map((m) => m.filter((a) => !a.startsWith('gl_')));
+    if (rowsProgram && !needWitnesses) abstractWitnesses = [];
   }
 
   // 4. compare
@@ -861,6 +917,7 @@ export async function runInstance(
     aliasFacts: ctx.limits.aliasFacts,
     memo: new Map(),
     solve,
+    onFired: env.coverage ? (block, fired) => env.coverage!.ran(block, fired) : undefined,
   };
   let timedOut: string | undefined;
   const apply = async (
@@ -990,6 +1047,7 @@ export async function runTest(
     m.checked++;
     if (failed) m.failed++;
   };
+  env.coverage = new CoverageCollector(env.red);
   const claimCounts = new Map(env.red.claims.map((c) => [c.text, { checked: 0, failed: 0 }]));
   env.claimCount = (text, failed) => {
     const c = claimCounts.get(text);
@@ -1059,15 +1117,26 @@ export async function runTest(
   if (shown && !ctx.signal?.aborted) {
     const record: SolverCall[] = [];
     await runInstance(
-      { ...env, mapCount: undefined, images: undefined, claimCount: undefined },
+      {
+        ...env,
+        mapCount: undefined,
+        images: undefined,
+        claimCount: undefined,
+        coverage: undefined,
+      },
       shown.index,
       family.instances[shown.index]!,
       record,
     );
     calls.push(...record.map((c) => ({ ...c, label: `instance ${shown.index + 1}: ${c.label}` })));
   }
+  const coverage = env.coverage.result(
+    levels.includes('abstract'),
+    'relation rows are covered at the abstract level only (mode both or abstract)',
+  );
   const base = {
     summary,
+    coverage,
     rows: ran,
     stubs: trusted,
     diagnostics: family.diagnostics,
@@ -1155,6 +1224,9 @@ export async function runTest(
       (checks ? `; ${plural(checks, 'witness-map check')} passed` : '') +
       extra.map((x) => `; ${x}`).join('') +
       (missing ? `; ${missing}` : '') +
+      coverageGaps(coverage)
+        .map((g) => `; coverage: ${g}`)
+        .join('') +
       tail +
       (summary.warnings ?? []).map((w) => `; warning: ${w}`).join(''),
   };

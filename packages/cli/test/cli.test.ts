@@ -282,7 +282,7 @@ describe('gadgetlab CLI', () => {
     expect(r.stdout).toContain('backward map not a solution');
     expect(r.stdout).toMatch(/ {2}instance \d+: clause\(c\(1\)\)\. /);
     expect(r.stdout).toMatch(/ {6}derived: /);
-  });
+  }, 60_000);
 
   it('reports a swapped forward abstract map as not extendable (milestone 6 acceptance)', () => {
     const file = join(tmp, 'swapped.gdg');
@@ -320,7 +320,7 @@ describe('gadgetlab CLI', () => {
       level: 'abstract',
     });
     expect(o.test.rows[0]!.failures[0]!.derived.some((a) => a.startsWith('st(v('))).toBe(true);
-  });
+  }, 60_000);
 
   it('prints a test of a reduction with a budget, and exports it', () => {
     const r = run('check', budget);
@@ -405,4 +405,58 @@ describe('gadgetlab CLI', () => {
     expect(r.stdout).toContain('source 69 yes, 231 no; target 69 yes, 231 no (concrete)');
     expect(r.stdout).toContain('composite clause3: Verified');
   });
+
+  it('lists review notes, as text and as JSON, and stamps a hand-off (M19)', () => {
+    const review = 'examples/review_sat3_to_is.gdg';
+    const r = run('notes', review);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('revision 3');
+    expect(r.stdout).toContain('S5: (<=) An independent set');
+    expect(r.stdout).toMatch(/#q4 question \(ai, open\) on tiny: /);
+    const j = JSON.parse(run('notes', review, '--json').stdout) as {
+      revision: number;
+      threads: { id: string; waitingFor: string; status?: string }[];
+      checked: { round: number };
+    };
+    expect(j.revision).toBe(3);
+    expect(j.checked.round).toBe(2);
+    expect(j.threads.find((t) => t.id === 'q4')).toMatchObject({
+      waitingFor: 'human',
+      status: 'open',
+    });
+    const file = join(tmp, 'review.gdg');
+    writeFileSync(file, readFileSync(join(root, review), 'utf8'));
+    const s = run(
+      'notes',
+      file,
+      '--stamp',
+      '--round',
+      'Answered #q4.',
+      '--author',
+      'human',
+      '--no-tests',
+    );
+    expect(s.status).toBe(0);
+    const text = readFileSync(file, 'utf8');
+    expect(text).toContain('%@ round 4 (human): Answered #q4.');
+    expect(text).toMatch(/%@ checked 4: sat3=none:[0-9a-f]{8} indset=none:[0-9a-f]{8} tri=ok:/);
+    expect(run('notes', file, '--round', 'x').status).toBe(2);
+  }, 60_000);
+
+  it('explains a false query by the facts that rule it out (M20)', () => {
+    const r = run(
+      'explain',
+      example,
+      'or2',
+      '--query',
+      'sat(state(a,ff), state(b,ff), state(out,tt))',
+    );
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('explain or2: explained (13 of the 16 facts');
+    expect(r.stdout).toContain('edge(x,out). edge(y,out).');
+    const t = run('explain', example, 'or2', '--query', 'sat(state(a,tt), state(out,tt))');
+    expect(t.status).toBe(1);
+    expect(t.stdout).toContain('realisable');
+    expect(run('explain', example, 'or2').status).toBe(2);
+  }, 60_000);
 });

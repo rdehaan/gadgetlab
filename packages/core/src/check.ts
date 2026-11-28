@@ -10,6 +10,7 @@ import { stripComments } from './formula';
 import { assumingMessage, checkImplement, trustedStubs } from './implement';
 import { lint, statementsOf } from './lint';
 import { withoutNotes } from './notes';
+import type { TestCoverage } from './coverage';
 import type { Limits } from './limits';
 import { DEFAULT_LIMITS } from './limits';
 import {
@@ -88,7 +89,13 @@ export interface ObjectReport {
   /** The solver calls made, for check export. Not part of the JSON output. */
   calls?: SolverCall[];
   /** For tests: the summary and one row per source instance (spec §6, "Results"). */
-  test?: { summary: TestSummary; rows: InstanceRow[]; options: ResolvedTestOptions };
+  test?: {
+    summary: TestSummary;
+    rows: InstanceRow[];
+    options: ResolvedTestOptions;
+    /** M19: what the family exercised (tests on a reduction). */
+    coverage?: TestCoverage;
+  };
   /** For instances with `expect` statements (M14): what was expected and what was found. */
   known?: KnownReport;
   timeMs?: number;
@@ -607,7 +614,12 @@ async function runCheck(
         kind,
         status: r.status,
         message: r.message,
-        test: { summary: r.summary, rows: r.rows, options: testOptions(b, target, limits) },
+        test: {
+          summary: r.summary,
+          rows: r.rows,
+          options: testOptions(b, target, limits),
+          ...(r.coverage ? { coverage: r.coverage } : {}),
+        },
         calls: r.calls,
         timeMs: r.timeMs,
       },

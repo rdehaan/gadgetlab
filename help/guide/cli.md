@@ -7,6 +7,8 @@ gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
 gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
 gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
+gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
+gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
 gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
 gadgetlab --version
 ```
@@ -1231,6 +1233,113 @@ The full schema of the output, as JSON Schema:
                   ]
                 },
                 "description": "Every instance that did not pass"
+              },
+              "coverage": {
+                "type": "object",
+                "properties": {
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "block": {
+                          "type": "string",
+                          "description": "`rules`, or a witness-map block such as `forward concrete`"
+                        },
+                        "runs": {
+                          "type": "number",
+                          "description": "Times the block ran: instances, or witnesses for a map"
+                        },
+                        "rules": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "k": {
+                                "type": "number",
+                                "description": "The rule's number in the block, from 1"
+                              },
+                              "line": {
+                                "type": "number",
+                                "description": "Its line in the project file"
+                              },
+                              "text": {
+                                "type": "string",
+                                "description": "Its text, on one line"
+                              },
+                              "fired": {
+                                "type": "number",
+                                "description": "Runs on which it derived something; 0: never"
+                              }
+                            },
+                            "required": [
+                              "k",
+                              "line",
+                              "text",
+                              "fired"
+                            ]
+                          },
+                          "description": "Every rule with a body"
+                        }
+                      },
+                      "required": [
+                        "block",
+                        "runs",
+                        "rules"
+                      ]
+                    }
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "gadget": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "number"
+                          }
+                        },
+                        "rows": {
+                          "type": "number",
+                          "description": "Rows of the relation that stood in for the placed gadget"
+                        },
+                        "used": {
+                          "type": "number",
+                          "description": "Rows that some solution of some image took"
+                        },
+                        "unused": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "The rows no image took, as atoms"
+                        }
+                      },
+                      "required": [
+                        "gadget",
+                        "rows",
+                        "used",
+                        "unused"
+                      ]
+                    },
+                    "description": "Per placed gadget (abstract level only)"
+                  },
+                  "rowsNote": {
+                    "type": "string",
+                    "description": "Why rows were not covered: the abstract level did not run"
+                  }
+                },
+                "required": [
+                  "rules"
+                ],
+                "description": "M20, tests on a reduction: which rules fired and which relation rows were used"
               }
             },
             "required": [
@@ -1379,6 +1488,24 @@ a TikZ figure and a relation table for every gadget and instance of the project'
 the named blocks), `summary.tex` with what was checked, and `writeup.tex`, which inputs them all
 and compiles with pdflatex. `--no-tests` leaves the tests out of the check and of the summary.
 See [Write-ups in LaTeX](latex.md).
+
+## Shrinking a failure
+
+`gadgetlab shrink <project.gdg> <test>` runs the test, takes its smallest failing instance (or
+`--instance n`, counted from 1), and shrinks it to a small instance that fails the same way,
+staying in the test's family unless `--any` is given. It prints the result and the instance as
+an `instance` block. `--json` prints `{ status, message, kind, original, facts, row, within,
+consts, tried }`. The exit code is 0 when the instance was shrunk or is already small, 1 when
+the test has no such failure. See [How much a test shows](evidence.md).
+
+## Explaining a false query
+
+`gadgetlab explain <project.gdg> <gadget> --query "sat(…)"` prints a minimal set of the
+gadget's facts that makes the query false; `--row "…"` does the same for an interface state,
+given with all its atoms. `--assuming <block>` applies the `assuming` of a contract or property.
+`--json` prints `{ status, message, facts, elements, total, solverCalls }`. The exit code is 0
+when explained, 1 when the query is true or the state realisable. See
+[Properties and contracts](properties.md#why-is-it-false).
 
 ## Review notes
 

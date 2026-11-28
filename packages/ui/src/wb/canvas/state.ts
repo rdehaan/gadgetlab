@@ -142,6 +142,8 @@ export function activeFactBlock(): { block: FactBlock; problem: Problem } | unde
 // Grounding follows the project and the active tab
 
 let groundSeq = 0;
+/** A selection to make once a block's facts are grounded (see `selectIn`). */
+let pendingSelection: { block: string; ids: string[]; facts: string[] } | null = null;
 
 async function refreshGround(): Promise<void> {
   const seq = ++groundSeq;
@@ -185,9 +187,36 @@ async function refreshGround(): Promise<void> {
           ? (result.message ?? null)
           : null,
     },
-    selection: prev ? s.selection.filter((id) => ids.has(id)) : [],
-    selectedFacts: prev ? s.selectedFacts.filter((f) => facts.has(f)) : [],
+    selection:
+      pendingSelection?.block === block.name
+        ? pendingSelection.ids.filter((id) => ids.has(id))
+        : prev
+          ? s.selection.filter((id) => ids.has(id))
+          : [],
+    selectedFacts:
+      pendingSelection?.block === block.name
+        ? pendingSelection.facts.filter((f) => facts.has(f))
+        : prev
+          ? s.selectedFacts.filter((f) => facts.has(f))
+          : [],
   }));
+  if (pendingSelection?.block === block.name) {
+    pendingSelection = null;
+    markSelection();
+  }
+}
+
+/**
+ * Selects elements and facts of a block, now if its canvas is showing, or
+ * once its facts are grounded (after its tab was just opened).
+ */
+export function selectIn(block: string, ids: string[], facts: string[] = []): void {
+  const g = get().ground;
+  if (g && g.block === block && useWb.getState().active === block) {
+    select(ids, facts);
+    return;
+  }
+  pendingSelection = { block, ids, facts };
 }
 
 let lastProject: unknown;

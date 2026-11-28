@@ -5,6 +5,8 @@
 //   gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...]
 //   gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
 //   gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
+//   gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
+//   gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
 //   gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
 // Exit codes: 0 when every check passes, 1 on any error, Unknown or Refuted
 // result, 2 on a usage error or an unreadable project file. `decide` exits
@@ -46,6 +48,16 @@ import {
   applyChanges,
   parseProject,
   type NotesDoc,
+  runTest,
+  runProblemTest,
+  composeContext,
+  shrinkInstance,
+  explainRow,
+  explainQuery,
+  type Gadget,
+  saveInstance,
+  testSubject,
+  type Test,
   SCAFFOLD_SHAPES,
   SCAFFOLD_WITNESSES,
   type ScaffoldShape,
@@ -60,6 +72,8 @@ const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--
        gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
        gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
        gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
+       gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
+       gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
        gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
        gadgetlab --version`;
 
@@ -235,6 +249,20 @@ function formatTest(o: ObjectReport): string[] {
     out.push(
       `  solutions counted: ${counted.length} instances, at most ${Math.max(...counted.map((r) => r.counts!.source!))} per source instance`,
     );
+  if (t.coverage) {
+    const blocks = t.coverage.rules.filter((b) => b.rules.length && b.runs);
+    if (blocks.length)
+      out.push(
+        `  coverage of rules: ${blocks.map((b) => `${b.block} ${b.rules.filter((r) => r.fired).length}/${b.rules.length}`).join(', ')}`,
+      );
+    for (const b of blocks)
+      for (const r of b.rules.filter((x) => x.fired === 0))
+        out.push(`    never fired: ${b.block} line ${r.line}: ${r.text}`);
+    if (t.coverage.rows?.length)
+      out.push(
+        `  coverage of relation rows: ${t.coverage.rows.map((r) => `${r.gadget} ${r.used}/${r.rows}`).join(', ')}`,
+      );
+  }
   const sizes = t.rows.flatMap((r) => (r.targetSize ? [r.targetSize] : []));
   if (sizes.length) {
     const max = (f: (x: { elements: number; facts: number }) => number) =>
@@ -369,6 +397,7 @@ function toJson(report: CheckReport, project: Project) {
               rows: o.test.rows
                 .filter((r) => r.outcome !== 'pass')
                 .map((r) => ({ ...r, timeMs: Math.round(r.timeMs * 10) / 10 })),
+              ...(o.test.coverage ? { coverage: o.test.coverage } : {}),
             },
           }
         : {}),
@@ -788,6 +817,186 @@ async function texCommand(args: string[]): Promise<number> {
   }
 }
 
+/**
+ * `gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]`
+ * (M20): runs a test, takes its smallest failing instance (or instance n),
+ * and shrinks it to a small one that fails the same way, within the test's
+ * family unless `--any`. Prints the result as an `instance` block. Exit code
+ * 0 when an instance was shrunk or is already small, 1 when the test does not
+ * fail or shrinking failed, 2 on a usage error.
+ */
+async function shrinkCommand(args: string[]): Promise<number> {
+  let json = false;
+  let any = false;
+  let instance: number | undefined;
+  const positional: string[] = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k]!;
+    if (a === '--json') json = true;
+    else if (a === '--any') any = true;
+    else if (a === '--instance') {
+      instance = Number(args[++k]);
+      if (!Number.isInteger(instance) || instance < 1) {
+        console.error('gadgetlab shrink: --instance needs an instance number, from 1');
+        return 2;
+      }
+    } else if (a.startsWith('-')) {
+      console.error(`gadgetlab shrink: unknown option ${a}\n${USAGE}`);
+      return 2;
+    } else positional.push(a);
+  }
+  const [file, name] = positional;
+  if (!file || !name || positional.length > 2) {
+    console.error(USAGE);
+    return 2;
+  }
+  let project: Project;
+  try {
+    project = await loadProject(file, load);
+  } catch (e) {
+    console.error(`gadgetlab shrink: cannot read ${file}: ${(e as Error).message}`);
+    return 2;
+  }
+  const test = project.byName.get(name);
+  if (test?.kind !== 'test') {
+    console.error(`gadgetlab shrink: no test named \`${name}\` in ${file}`);
+    return 2;
+  }
+  const engine = createNodePool();
+  try {
+    const ctx = composeContext(project, engine);
+    const subject = testSubject(project, test as Test);
+    const run =
+      subject?.kind === 'problem'
+        ? await runProblemTest(test as Test, subject.problem, ctx, { concurrency: engine.size })
+        : await runTest(test as Test, ctx, { concurrency: engine.size });
+    const failing = run.rows.filter((r) => r.outcome === 'fail');
+    const row =
+      instance !== undefined
+        ? run.rows.find((r) => r.index === instance! - 1)
+        : [...failing].sort((a, b) => a.facts.length - b.facts.length || a.index - b.index)[0];
+    if (!row || row.outcome !== 'fail') {
+      console.error(
+        `gadgetlab shrink: ${instance !== undefined ? `instance ${instance} of ${name} does not fail` : `test ${name} has no failing instance (${run.message})`}`,
+      );
+      return 1;
+    }
+    const r = await shrinkInstance(project, test as Test, row.facts, engine, {
+      ...(any ? { within: 'any' as const } : {}),
+    });
+    if (json) {
+      console.log(
+        JSON.stringify(
+          {
+            gadgetlab: VERSION,
+            file,
+            test: name,
+            instance: row.index + 1,
+            ...r,
+            timeMs: Math.round(r.timeMs),
+          },
+          null,
+          2,
+        ),
+      );
+      return r.status === 'shrunk' || r.status === 'minimal' ? 0 : 1;
+    }
+    console.log(`shrink instance ${row.index + 1} of ${name}: ${r.status} (${r.message})`);
+    if (r.status === 'shrunk' || r.status === 'minimal') {
+      const problem =
+        subject?.kind === 'problem'
+          ? subject.problem.name
+          : getProblemOfReduction(project, test as Test);
+      const saved = saveInstance(
+        project,
+        name,
+        problem,
+        r.facts,
+        `${name}_shrunk`,
+        `shrunk counterexample of test ${name}`,
+      );
+      console.log(`\n${saved.text}`);
+    }
+    return r.status === 'shrunk' || r.status === 'minimal' ? 0 : 1;
+  } finally {
+    await engine.dispose();
+  }
+}
+
+/**
+ * `gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)")
+ * [--assuming <block>] [--json]` (M20): a minimal set of the gadget's facts
+ * that rules out an interface state (a row such as "state(a,tt) state(out,ff)",
+ * given in full) or makes a `sat(…)` query false. Exit code 0 when explained,
+ * 1 when the state is realisable or the query true, 2 on a usage error.
+ */
+async function explainCommand(args: string[]): Promise<number> {
+  let json = false;
+  let row: string | undefined;
+  let query: string | undefined;
+  let assuming: string | undefined;
+  const positional: string[] = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k]!;
+    if (a === '--json') json = true;
+    else if (a === '--row') row = args[++k];
+    else if (a === '--query') query = args[++k];
+    else if (a === '--assuming') assuming = args[++k];
+    else if (a.startsWith('-')) {
+      console.error(`gadgetlab explain: unknown option ${a}\n${USAGE}`);
+      return 2;
+    } else positional.push(a);
+  }
+  const [file, name] = positional;
+  if (!file || !name || (row === undefined) === (query === undefined)) {
+    console.error(
+      `gadgetlab explain: give a project, a gadget, and one of --row or --query\n${USAGE}`,
+    );
+    return 2;
+  }
+  let project: Project;
+  try {
+    project = await loadProject(file, load);
+  } catch (e) {
+    console.error(`gadgetlab explain: cannot read ${file}: ${(e as Error).message}`);
+    return 2;
+  }
+  const g = project.byName.get(name);
+  if (g?.kind !== 'gadget') {
+    console.error(`gadgetlab explain: no gadget named \`${name}\` in ${file}`);
+    return 2;
+  }
+  const a = assuming !== undefined ? project.byName.get(assuming) : undefined;
+  if (assuming !== undefined && a?.kind !== 'contract' && a?.kind !== 'property') {
+    console.error(
+      `gadgetlab explain: --assuming names a contract or property, not \`${assuming}\``,
+    );
+    return 2;
+  }
+  const engine = createNodePool();
+  try {
+    const opts = a && (a.kind === 'contract' || a.kind === 'property') ? { assuming: a } : {};
+    const atoms = row?.match(/[a-z_][A-Za-z0-9_]*\((?:[^()]|\([^()]*\))*\)/g) ?? [];
+    const r = query
+      ? await explainQuery(project, g as Gadget, query, engine, opts)
+      : await explainRow(project, g as Gadget, atoms, engine, opts);
+    if (json)
+      console.log(JSON.stringify({ gadgetlab: VERSION, file, gadget: name, ...r }, null, 2));
+    else {
+      console.log(`explain ${name}: ${r.status} (${r.message})`);
+      if (r.facts.length) console.log(`  ${r.facts.map((f) => `${f}.`).join(' ')}`);
+    }
+    return r.status === 'explained' ? 0 : r.status === 'realisable' ? 1 : 1;
+  } finally {
+    await engine.dispose();
+  }
+}
+
+function getProblemOfReduction(project: Project, test: Test): string {
+  const red = project.byName.get(test.reduction.name);
+  return red?.kind === 'reduction' ? red.source.name : test.reduction.name;
+}
+
 /** The statuses of a check report, by block name. */
 function statusesOf(report: CheckReport): Map<string, string> {
   return new Map(report.objects.map((o) => [o.name, o.status]));
@@ -970,6 +1179,8 @@ export async function main(argv: string[]): Promise<number> {
   if (command === 'synth') return synthCommand(rest);
   if (command === 'tex') return texCommand(rest);
   if (command === 'notes') return notesCommand(rest);
+  if (command === 'shrink') return shrinkCommand(rest);
+  if (command === 'explain') return explainCommand(rest);
   console.error(USAGE);
   return command === undefined || command === '--help' || command === '-h' ? 0 : 2;
 }

@@ -367,3 +367,15 @@ export async function runProblemTest(
       tail,
   };
 }
+
+/** Runs the encoding and the reference on one instance of a test on a problem (for shrinking, M20). */
+export function runProblemInstance(
+  test: Test,
+  problem: Problem,
+  ctx: ComposeContext,
+  index: number,
+  instance: { facts: string[]; name?: string },
+): Promise<InstanceRow> {
+  const opts = testOptions(test, undefined, ctx.limits);
+  return runOne(test, problem, ctx, opts, index, instance, { seen: new Set(), fragment: [] });
+}

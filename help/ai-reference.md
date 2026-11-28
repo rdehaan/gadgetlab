@@ -1109,9 +1109,41 @@ gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
 gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
 gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
+gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
+gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
 gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
 gadgetlab --version
 ```
+
+- `shrink` (M20) runs a test, takes its smallest failing instance (fewest facts) or
+  `--instance n` (from 1), and shrinks it: remove elements with all their facts (halves, then
+  smaller groups), then single facts (never the kind fact of an element that stays), then lower
+  `int` arguments towards 0, keeping a step only if the instance still fails with the same
+  failure kind. By default each step must stay in the family: the generator, with each `#const`
+  of its `instances` block at its value or lower, must have an answer set equal to the
+  candidate up to a renaming of elements (`within: family`). `--any` allows any instance over
+  the signature. A test with `instances from` has no family (use `--any`); a `dependency`
+  failure does not shrink. Prints the result and an `instance` block named `<test>_shrunk`;
+  `--json` prints `{ gadgetlab, file, test, instance, status: shrunk|minimal|unknown|error,
+  message, kind, original, facts, row, within, consts?, tried, timeMs }`. Exit code 0 when
+  `shrunk` or `minimal`, 1 otherwise, 2 on a usage error.
+- `explain` (M20) explains why a concrete gadget does not realise an interface state
+  (`--row`, all its `state`/`summary` atoms) or why a ground `sat(L1, …, Ln)` query is false
+  (`--query`): the gadget's program with its facts replaced by a subset, plus the requirement
+  (the row exactly, or `:- not Li.` per literal), and `--assuming <block>`'s `assuming`. Starting
+  from all facts, it removes non-port elements with their facts, then single non-kind facts,
+  then kind facts no kept fact needs, keeping each removal while the program stays
+  unsatisfiable. The result is subset-minimal for those steps. `--json`: `{ gadgetlab, file,
+  gadget, status: explained|realisable|unknown|error, message, facts, elements, total,
+  solverCalls }`. Exit code 0 when `explained`.
+- **Coverage** (M20): every test on a reduction reports `test.coverage` in `check --json`.
+  `rules`: per block (`rules` and each witness-map block), `runs` and, per rule with a body,
+  `fired`, the runs on which a probe `gl_fired(k) :- <body>.` held (0 = never fired: the family
+  does not exercise that rule). `rows`: per placed gadget at the abstract level, the relation's
+  `rows`, the number `used` by some solution of some image (brave consequences of
+  `gl_used(G,R) :- gl_pick(I,R), gl_inst(I,G).`), and the `unused` rows. A `tested` message
+  ends with `coverage: …` when a rule never fired or a row was never used. A gap is no failure:
+  some rows are impossible in context; it tells which parts the test is no evidence about.
 
 - `notes` (M19) reads the review notes (part 2). Without options it prints the revision, the
   rounds, the sketch with the blocks implementing each step, the threads (open first) and the
@@ -2224,6 +2256,113 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                   ]
                 },
                 "description": "Every instance that did not pass"
+              },
+              "coverage": {
+                "type": "object",
+                "properties": {
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "block": {
+                          "type": "string",
+                          "description": "`rules`, or a witness-map block such as `forward concrete`"
+                        },
+                        "runs": {
+                          "type": "number",
+                          "description": "Times the block ran: instances, or witnesses for a map"
+                        },
+                        "rules": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "k": {
+                                "type": "number",
+                                "description": "The rule's number in the block, from 1"
+                              },
+                              "line": {
+                                "type": "number",
+                                "description": "Its line in the project file"
+                              },
+                              "text": {
+                                "type": "string",
+                                "description": "Its text, on one line"
+                              },
+                              "fired": {
+                                "type": "number",
+                                "description": "Runs on which it derived something; 0: never"
+                              }
+                            },
+                            "required": [
+                              "k",
+                              "line",
+                              "text",
+                              "fired"
+                            ]
+                          },
+                          "description": "Every rule with a body"
+                        }
+                      },
+                      "required": [
+                        "block",
+                        "runs",
+                        "rules"
+                      ]
+                    }
+                  },
+                  "rows": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "gadget": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "number"
+                          }
+                        },
+                        "rows": {
+                          "type": "number",
+                          "description": "Rows of the relation that stood in for the placed gadget"
+                        },
+                        "used": {
+                          "type": "number",
+                          "description": "Rows that some solution of some image took"
+                        },
+                        "unused": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "The rows no image took, as atoms"
+                        }
+                      },
+                      "required": [
+                        "gadget",
+                        "rows",
+                        "used",
+                        "unused"
+                      ]
+                    },
+                    "description": "Per placed gadget (abstract level only)"
+                  },
+                  "rowsNote": {
+                    "type": "string",
+                    "description": "Why rows were not covered: the abstract level did not run"
+                  }
+                },
+                "required": [
+                  "rules"
+                ],
+                "description": "M20, tests on a reduction: which rules fired and which relation rows were used"
               }
             },
             "required": [

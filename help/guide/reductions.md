@@ -26,7 +26,9 @@ test small on sat3_to_col3 {
 ```
 
 A passing test is **evidence, not proof**. Its status reads "Tested (n instances)", never
-Verified; n counts the instances decided on both sides, so timeouts are not in it.
+Verified; n counts the instances decided on both sides, so timeouts are not in it. Its
+coverage says which rules and gadget rows the instances exercised, and a failing instance can be
+shrunk to a small one: see [How much a test shows](evidence.md).
 
 ## The rules block
 

@@ -25,7 +25,9 @@ whole before starting a milestone.
   figures, relation tables, the summary of checked lemmas, `gadgetlab tex`). M19 was asked for
   by the author ahead of the rest: review notes, the loop of a proof sketch on paper, an AI's
   project with notes, and the author's answers (`%@` comments, the Notes tab, the hand-off,
-  `gadgetlab notes`, `help/guide/review.md`).
+  `gadgetlab notes`, `help/guide/review.md`). M20 added coverage of tests, shrinking of
+  failing instances and explanations of false queries (FUTURE.md priority 7, without a
+  language change; `gadgetlab shrink`, `gadgetlab explain`, `help/guide/evidence.md`).
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -59,6 +61,8 @@ pnpm cli new problem <name> --shape graph --witness subset   # the problem wizar
 pnpm cli synth <file>.gdg [<synthesis> ...] [--json]   # run synthesis blocks
 pnpm cli tex <file>.gdg [--out <dir>] [--no-tests]   # LaTeX write-up
 pnpm cli notes <file>.gdg [--json] [--prompt] [--stamp]   # review notes and the hand-off
+pnpm cli shrink <file>.gdg <test> [--instance <n>] [--any]  # shrink a failing instance
+pnpm cli explain <file>.gdg <gadget> --query "sat(…)"     # the facts that make a query false
 pnpm gen-help        # rewrite the generated sections of help/*.md from core
 pnpm gen-golden <name>    # write examples/<name>.expected.json (new examples only; std:<name> for the library)
 pnpm release-archive      # build + release/gadgetlab-<version>.zip
@@ -134,6 +138,11 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   `checked` stamp), computes their edits, the overview and the hand-off. Notes are left out of
   assembled programs and block fingerprints, so they never make a result stale. The app's part
   is `Notes.tsx` (the Notes tab and the hand-off dialog); the editor shades note lines.
+- Coverage and shrinking (M20): `coverage.ts` (rule probes, used relation rows, collected per
+  test run in `testrun.ts`) and `shrink.ts` (delta debugging, family membership up to renaming).
+  The app's parts are the Coverage section of `TestResults.tsx` and `Shrink.tsx`.
+  `explain.ts` (M20) explains a false `sat` query or an unrealisable row by a minimal set of
+  facts; the app's **why?** is `Why` in `Results.tsx`.
 - Kinds of reductions live in `testrun.ts` too: solution counts (`expect parsimonious`), the
   total forward map (`expect levin`, in `witnessmap.ts`), `expect pls`, and `checkDependencies`
   for a reduction's `depends` statements, run over the whole family after its instances.

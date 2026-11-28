@@ -20,15 +20,26 @@ import {
   type RelationTable,
   statusLabel,
   parseNotes,
+  explainQuery,
+  explainRow,
+  type Explanation,
 } from '@gadgetlab/core';
 import { NotesPanel, waitingForAuthor } from './Notes';
-import { paintAtoms, paintRow, setCompMode, stepWitness, useCanvas } from './canvas/state';
+import {
+  paintAtoms,
+  paintRow,
+  selectIn,
+  setCompMode,
+  stepWitness,
+  useCanvas,
+} from './canvas/state';
 import { CodeView } from './CodeView';
 import { StatusBadge } from './StatusBadge';
 import { ReductionPanel, TestPanel } from './TestResults';
 import { SynthesisPanel } from './Synthesis';
 import {
   download,
+  engineFor,
   getEditorBridge,
   getScheduler,
   log,
@@ -836,8 +847,8 @@ function Claim({
               </button>
             </p>
           )}
-          {r?.bindings && <Bindings bindings={r.bindings} gadget={gadget} />}
-          {r?.contract && <ContractDetails c={r.contract} gadget={gadget} />}
+          {r?.bindings && <Bindings bindings={r.bindings} gadget={gadget} property={name} />}
+          {r?.contract && <ContractDetails c={r.contract} gadget={gadget} contract={name} />}
           {r?.calls && r.calls.length > 0 && (
             <ProgramToggle report={r} open={showProgram} setOpen={setShowProgram} />
           )}
@@ -848,7 +859,15 @@ function Claim({
   );
 }
 
-function Bindings({ bindings, gadget }: { bindings: BindingReport[]; gadget: string }) {
+function Bindings({
+  bindings,
+  gadget,
+  property,
+}: {
+  bindings: BindingReport[];
+  gadget: string;
+  property: string;
+}) {
   const sweep = bindings.length > 1 || Object.keys(bindings[0]?.params ?? {}).length > 0;
   return (
     <div>
@@ -872,14 +891,35 @@ function Bindings({ bindings, gadget }: { bindings: BindingReport[]; gadget: str
             solver calls
             {b.stats.tableRows !== undefined ? ` · ${b.stats.tableRows} rows` : ''}
           </p>
-          {b.counterexample && <CounterexampleView cx={b.counterexample} gadget={gadget} />}
+          {b.counterexample && (
+            <CounterexampleView
+              cx={b.counterexample}
+              gadget={gadget}
+              property={property}
+              // parameter sweeps and sides: the explanation uses the gadget's own facts
+              explainable={!sweep && !b.side}
+            />
+          )}
         </div>
       ))}
     </div>
   );
 }
 
-function CounterexampleView({ cx, gadget }: { cx: Counterexample; gadget?: string }) {
+function CounterexampleView({
+  cx,
+  gadget,
+  property,
+  explainable = false,
+}: {
+  cx: Counterexample;
+  gadget?: string;
+  property?: string;
+  explainable?: boolean;
+}) {
+  const project = useWb((s) => s.project);
+  const g = gadget ? project.byName.get(gadget) : undefined;
+  const concrete = explainable && g?.kind === 'gadget' && g.variant === 'concrete';
   return (
     <div className="wb-cx" data-testid="counterexample">
       <p className="small">
@@ -928,6 +968,9 @@ function CounterexampleView({ cx, gadget }: { cx: Counterexample; gadget?: strin
                   </button>
                 )}{' '}
                 <code className="small">{q.witness?.join(' ') ?? ''}</code>
+                {concrete && !q.value && /^sat\(/.test(q.query) && (
+                  <Why gadget={gadget!} assuming={property!} query={q.query} />
+                )}
               </td>
             </tr>
           ))}
@@ -937,12 +980,91 @@ function CounterexampleView({ cx, gadget }: { cx: Counterexample; gadget?: strin
   );
 }
 
+/**
+ * Why a row is not realisable (M20): core's `explainRow` finds a minimal set
+ * of the gadget's facts that rules it out; it is shown and selected on the
+ * canvas.
+ */
+function Why({
+  gadget,
+  assuming,
+  row,
+  query,
+}: {
+  gadget: string;
+  /** The contract or property whose `assuming` restricts the solutions. */
+  assuming: string;
+  row?: string[];
+  query?: string;
+}) {
+  const [state, setState] = useState<'idle' | 'busy' | Explanation>('idle');
+  const run = async () => {
+    const { project, limits } = useWb.getState();
+    const g = project.byName.get(gadget);
+    const c = project.byName.get(assuming);
+    if (g?.kind !== 'gadget') return;
+    setState('busy');
+    const opts = {
+      ...(c?.kind === 'contract' || c?.kind === 'property' ? { assuming: c } : {}),
+      timeoutMs: limits.explicitTimeoutMs,
+    };
+    try {
+      const r = query
+        ? await explainQuery(project, g, query, engineFor('interactive'), opts)
+        : await explainRow(project, g, row ?? [], engineFor('interactive'), opts);
+      setState(r);
+      if (r.status === 'explained' && r.facts.length) show(r);
+    } catch (e) {
+      log(`Cannot explain the row: ${(e as Error).message}`, 'error');
+      setState('idle');
+    }
+  };
+  const show = (r: Explanation) => {
+    openTab(gadget, true);
+    selectIn(gadget, r.elements, r.facts);
+  };
+  if (state === 'idle')
+    return (
+      <>
+        {' '}
+        <button
+          className="link small"
+          onClick={() => void run()}
+          title={
+            query
+              ? 'Find the facts that make this query false'
+              : 'Find the facts that rule this state out'
+          }
+          data-testid="why-row"
+        >
+          why?
+        </button>
+      </>
+    );
+  if (state === 'busy') return <span className="muted small"> looking…</span>;
+  return (
+    <div className="wb-why small" data-testid="why-result">
+      <span className={state.status === 'explained' ? '' : 'v-warn'}>{state.message}</span>
+      {state.facts.length > 0 && (
+        <>
+          : <code>{state.facts.map((f) => `${f}.`).join(' ')}</code>{' '}
+          <button className="link" onClick={() => show(state)} data-testid="why-show">
+            select on the canvas
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function ContractDetails({
   c,
   gadget,
+  contract,
 }: {
   c: NonNullable<ObjectReport['contract']>;
   gadget: string;
+  contract: string;
 }) {
   return (
     <div>
@@ -951,13 +1073,24 @@ function ContractDetails({
         {c.realised !== undefined ? ` · ${c.realised} realisable` : ''}
         {c.allowed !== undefined ? ` · ${c.allowed} allowed` : ''}
       </p>
-      {c.diff && <DiffView diff={c.diff} gadget={gadget} />}
+      {c.diff && <DiffView diff={c.diff} gadget={gadget} contract={contract} />}
     </div>
   );
 }
 
 /** Spec §8, "Contract diff": the two kinds of differing rows, side by side. */
-function DiffView({ diff, gadget }: { diff: ContractDiff; gadget: string }) {
+function DiffView({
+  diff,
+  gadget,
+  contract,
+}: {
+  diff: ContractDiff;
+  gadget: string;
+  contract: string;
+}) {
+  const project = useWb((s) => s.project);
+  const g = project.byName.get(gadget);
+  const explainable = g?.kind === 'gadget' && g.variant === 'concrete';
   if (diff.notAllowed.length === 0 && diff.notRealisable.length === 0) return null;
   const col = (title: string, rows: string[][], testid: string, paint: boolean) => (
     <div className="wb-diff-col" data-testid={testid}>
@@ -984,6 +1117,7 @@ function DiffView({ diff, gadget }: { diff: ContractDiff; gadget: string }) {
                 </button>
               )}{' '}
               <code>{r.length ? r.join(' ') : 'empty'}</code>
+              {!paint && explainable && <Why gadget={gadget} assuming={contract} row={r} />}
             </li>
           ))}
         </ul>

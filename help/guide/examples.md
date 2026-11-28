@@ -1,12 +1,13 @@
 # The example gallery
 
-The start screen lists eighteen complete projects. Each opens with **Open**; the first five also
+The start screen lists nineteen complete projects. Each opens with **Open**; the first five also
 have **Take the tour**: a panel that walks through the project in a handful of steps, in the
 real workbench. The next three have no tour; they are there to play with. The ninth is the
 solution of the [exercise](exercise.md), the next five show the
 [kinds of reductions](reduction-kinds.md) beyond Karp reductions, the next two are written
-against the [standard library](library.md), and the last two are
-[parameterised reductions](parameterised.md).
+against the [standard library](library.md), the next two are
+[parameterised reductions](parameterised.md), and the last finds its gadgets by
+[synthesis](synthesis.md).
 A step says what to do and shows **Done ✓** once the check results say that it happened; **Do
 it for me** makes the step's edit for you, as an ordinary edit that Undo takes back. Every
 example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see
@@ -30,6 +31,7 @@ example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see
 | [3-SAT to vertex cover, from the library](#3-sat-to-vertex-cover-from-the-library)              | `include "std:…"`: problems and gadgets from the standard library                             |
 | [Subset sum to partition](#subset-sum-to-partition)                                             | A numeric reduction against the library, with `expect levin`                                  |
 | [Multicoloured clique to grid tiling](#multicoloured-clique-to-grid-tiling)                     | Claims about the parameter and size, the growth fit, the grid view                            |
+| [Finding gadgets automatically](#finding-gadgets-automatically)                                 | Two synthesis blocks, and the gadgets they found                                              |
 | [A kernel for vertex cover](#a-kernel-for-vertex-cover)                                         | A kernel: `size elements <= k*k + k`                                                          |
 
 ## 3-SAT to 3-colouring
@@ -308,3 +310,11 @@ image of an instance opens as a grid in the reduction viewer. See
 than k are taken, isolated nodes dropped, and an image with more than k'·k edges replaced by a
 fixed no-instance. Its claims `parameter <= k.` and `size elements <= k*k + k.` hold on every
 graph with four nodes and k from 0 to 3.
+
+## Finding gadgets automatically
+
+`col3_synthesis.gdg` searches for the variable and the OR gadget of 3-SAT to 3-colouring from
+their properties, over `std:col3`. The variable gadget needs no inner node and three edges; the OR
+gadget two inner nodes and five edges, the smallest within its schema. The gadgets the searches
+found are inserted below them and checked as usual, and the golden file records the searches'
+results. See [Finding gadgets automatically](synthesis.md).

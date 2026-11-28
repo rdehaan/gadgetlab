@@ -185,6 +185,12 @@ export function dependencies(project: Project, name: string): Set<string> {
         break;
       case 'problem':
         break;
+      case 'synthesis':
+        visit(b.problem.name);
+        for (const x of project.blocks)
+          if ((x.kind === 'property' || x.kind === 'contract') && x.gadget.name === b.name)
+            visit(x.name);
+        break;
     }
   };
   const visitImplement = (b: Extract<Block, { kind: 'implement' }>) => {
@@ -359,6 +365,26 @@ export function staticReport(
 ): ObjectReport | undefined {
   const kind = kindOf(b);
   const target = targetGadget(project, b);
+  // synthesis (M17) runs only when started; its properties and contracts are its target
+  if (b.kind === 'synthesis')
+    return {
+      name: b.name,
+      kind,
+      status: blocked.has(b.name) ? 'blocked' : 'not-checked',
+      message: blocked.has(b.name)
+        ? 'not run: fix the errors in this block first'
+        : 'not run: a synthesis runs only when started (Run in the app, or gadgetlab synth)',
+    };
+  if (
+    (b.kind === 'property' || b.kind === 'contract') &&
+    project.byName.get(b.gadget.name)?.kind === 'synthesis'
+  )
+    return {
+      name: b.name,
+      kind,
+      status: 'not-checked',
+      message: `a target of synthesis \`${b.gadget.name}\`: it is checked on the gadgets the search tries`,
+    };
   if (b.kind === 'reduction' || b.kind === 'test') {
     const bad = [...dependencies(project, b.name)].find((d) => blocked.has(d));
     if (bad !== undefined)

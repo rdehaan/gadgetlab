@@ -26,6 +26,7 @@ warnings appear inline in the editor and in the console, each with a link to its
 | [L16](#l16) | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract | Error |
 | [L17](#l17) | A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks | Error |
 | [L18](#l18) | A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none | Error |
+| [L19](#l19) | A synthesis block whose `use` names no instance predicate, with no property or contract on it, whose inner elements have no unary element predicate to be, or with a target the search cannot use (a `for` sweep, `qsat` or `count`) | Error |
 <!-- /generated -->
 
 Some errors have no code: syntax errors, malformed declarations, unknown block names after `:`
@@ -307,3 +308,21 @@ problem p18 {
 **Fix:** name a predicate such as `k(int)` of the instance signature, or derive `param(N)` in a
 `parameter { … }` sub-block; declare the parameters that the claims use. See
 [Parameterised reductions and kernels](parameterised.md).
+
+### L19
+
+A synthesis block whose `use` names no instance predicate, with no property or contract on it,
+whose inner elements have no unary element predicate to be, or with a target the search cannot
+use: a property with a `for` sweep, `qsat` or `count`.
+
+```gdg lint L19
+synthesis s19 : col3 {
+  ports { a. }
+  use wire.
+}
+property s19_goal on s19 { sat(state(a,tt)). }
+```
+
+**Fix:** name instance predicates of the problem in `use`, write a property or contract on the
+block, and state the target with `sat`, `forced`, quantifiers and comparisons. See
+[Finding gadgets automatically](synthesis.md).

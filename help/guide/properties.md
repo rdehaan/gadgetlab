@@ -151,6 +151,8 @@ the parameter defaults are used.
 | Rows in a cached relation table | 100,000 rows | a relation is Unknown; property queries fall back to solver calls |
 | Solver calls per property | 5,000 calls | Unknown |
 | Solver calls per quantified decision | 20,000 calls | Unknown for that instance or `qsat` query |
+| Solver calls per synthesis | 50,000 calls | Unknown |
+| Candidates guessed per synthesis | 5,000 candidates | Unknown |
 | Facts from alias expansion in a backward map | 200,000 facts | only representative names are supplied, and the map must use `rep/2` |
 <!-- /generated -->
 

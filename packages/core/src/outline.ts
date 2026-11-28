@@ -51,13 +51,14 @@ export function outline(project: Project): OutlineGroup[] {
     Implementations: [],
     Reductions: [],
     Tests: [],
+    Synthesis: [],
   };
   const gadgets = new Map<string, OutlineItem>();
   for (const b of project.blocks) {
-    if (b.kind === 'gadget' && !gadgets.has(b.name)) {
+    if ((b.kind === 'gadget' || b.kind === 'synthesis') && !gadgets.has(b.name)) {
       const it = item(b);
       gadgets.set(b.name, it);
-      groups.Gadgets!.push(it);
+      (b.kind === 'gadget' ? groups.Gadgets! : groups.Synthesis!).push(it);
     }
   }
   for (const b of project.blocks) {
@@ -84,6 +85,7 @@ export function outline(project: Project): OutlineGroup[] {
         groups.Tests!.push(item(b));
         break;
       case 'gadget':
+      case 'synthesis':
         break;
     }
   }

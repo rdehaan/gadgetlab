@@ -15,6 +15,10 @@ export interface Limits {
   quantifiedCalls: number;
   /** Facts from alias expansion in a backward map. */
   aliasFacts: number;
+  /** Solver calls per synthesis (M17). */
+  synthesisCalls: number;
+  /** Candidates guessed per synthesis (M17). */
+  synthesisIterations: number;
 }
 
 export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
@@ -25,6 +29,8 @@ export const DEFAULT_LIMITS: Readonly<Limits> = Object.freeze({
   propertyCalls: 5_000,
   quantifiedCalls: 20_000,
   aliasFacts: 200_000,
+  synthesisCalls: 50_000,
+  synthesisIterations: 5_000,
 });
 
 /** What each limit bounds, its unit, and what reaching it does: for Settings and the docs. */
@@ -54,6 +60,12 @@ export const LIMIT_DOCS: Record<keyof Limits, { label: string; unit: string; onR
     label: 'Solver calls per quantified decision',
     unit: 'calls',
     onReach: 'Unknown for that instance or `qsat` query',
+  },
+  synthesisCalls: { label: 'Solver calls per synthesis', unit: 'calls', onReach: 'Unknown' },
+  synthesisIterations: {
+    label: 'Candidates guessed per synthesis',
+    unit: 'candidates',
+    onReach: 'Unknown',
   },
   aliasFacts: {
     label: 'Facts from alias expansion in a backward map',

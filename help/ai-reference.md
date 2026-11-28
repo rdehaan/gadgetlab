@@ -34,7 +34,11 @@ counterexample among n instances: evidence, never proof.
 file        = version { include } { block } ;
 version     = "gadgetlab" int ;                       (* first line; only 1 is supported *)
 include     = "include" string "." ;                  (* https URL, relative path, or "std:<name>" *)
-block       = problem | instance | gadget | contract | property | implement | reduction | test ;
+block       = problem | instance | gadget | contract | property | implement | reduction | test | synthesis ;
+synthesis   = "synthesis" name ":" name "{" { subblock | sstmt } "}" ;   (* M17; sub-blocks ports, fixed *)
+sstmt       = ( "inner" int [ ".." int ] | "use" name { "," name } | "ints" int ".." int
+              | "facts" int | ( "minimise" | "minimize" ) measure [ "," measure ] ) "." ;
+measure     = "elements" | "facts" ;
 
 problem     = "problem" name "{" { subblock | "parameter" name "." } "}" ;   (* parameter: M16 *)
 instance    = "instance" name ":" name "{" { subblock | known } "}" ;
@@ -155,6 +159,8 @@ an integer, so it can be compared and computed with, as in `count(state(a,A)) <=
 |  | `backward concrete` | clingo | Backward witness map over witness atoms |
 |  | `backward abstract` | clingo | Backward witness map over interface states |
 | `test` | `instances` | clingo | Clingo program; one source instance per answer set |
+| `synthesis` | `ports` | declarations | Ground terms naming elements; become `port/1` facts |
+|  | `fixed` | clingo | Facts every candidate of a synthesis has (M17) |
 <!-- /generated -->
 
 Required sub-blocks: a problem needs `instance` and `witness`, and either `encoding` or a
@@ -545,6 +551,26 @@ solution (from the brave consequences of each yes-instance); for a problem with 
 instance where the fragment (with the facts, `#defined port/1`) is unsatisfiable but the encoding
 is not. Warnings appear in the message after "warning:" and never change the status.
 
+**Synthesis (M17).** A `synthesis` block is a search space of concrete gadgets: `ports`,
+`fixed` facts (default none), `inner A..B` inner elements named `x(1)…` (default 0..2; another
+letter if a port starts with x), facts of the `use` predicates over the ports and inner
+elements (elem arguments), sort values and `ints A..B` (default 0..2) as candidates (an
+undirected-link predicate in one orientation, no loops), at most `facts N` added facts (default
+8), and the order `minimise elements, facts` (default) or `facts, elements`. Each inner element
+gets a kind (the problem's single unary elem predicate, or one listed in `use`) and must occur
+in an added fact. Its target is every property (`sat`, `forced`, quantifiers, comparisons; no
+`for`, `qsat`, `count`) and contract (`exact`, `sound`, `complete`) `on` it. Sizes are tried in
+order; per size a counterexample-guided loop runs: a clingo program guesses a candidate; the
+candidate is checked; a solution it lacks is required of the next candidate through a renamed
+copy of the problem's fragment, observe rules and the target's `assuming`; a solution it should
+not have is recorded and must be broken (violated constraint, unsupported atom, or broken choice
+bound) by the next candidate. Learned constraints are necessary, so the first size with a passing
+candidate is minimal within the schema (`found`), and exhausting all sizes gives `none`. A result
+is verified by the ordinary checks. Encodings with disjunction, directives other than
+`#defined`, or witness atoms from non-choice rules are searched one candidate at a time
+(`mode: "enumeration"`). Limits: `synthesisCalls`, `synthesisIterations`. `check` reports
+synthesis blocks and their targets `not-checked`. L19 covers malformed blocks.
+
 **The standard library (M15).** `include "std:<name>".` resolves to the bundled file
 `library/std/<name>.gdg` (in the CLI from the repository, in the app from the bundle; offline in
 both). A library file may include other `std:` files only. Its blocks are read-only and named
@@ -717,6 +743,8 @@ until run explicitly.
 | Rows in a cached relation table | 100,000 rows | a relation is Unknown; property queries fall back to solver calls |
 | Solver calls per property | 5,000 calls | Unknown |
 | Solver calls per quantified decision | 20,000 calls | Unknown for that instance or `qsat` query |
+| Solver calls per synthesis | 50,000 calls | Unknown |
+| Candidates guessed per synthesis | 5,000 candidates | Unknown |
 | Facts from alias expansion in a backward map | 200,000 facts | only representative names are supplied, and the map must use `rep/2` |
 <!-- /generated -->
 
@@ -763,6 +791,7 @@ keep the blocks of test instances small (a handful of quantified variables per b
 | [L16](#l16) | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract | Error |
 | [L17](#l17) | A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks | Error |
 | [L18](#l18) | A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none | Error |
+| [L19](#l19) | A synthesis block whose `use` names no instance predicate, with no property or contract on it, whose inner elements have no unary element predicate to be, or with a target the search cannot use (a `for` sweep, `qsat` or `count`) | Error |
 <!-- /generated -->
 
 Errors without a code: syntax errors, malformed declarations, unresolved block references
@@ -945,6 +974,17 @@ problem p18 { instance { node(elem). } witness { in(elem). } encoding { } parame
 Fix: name an instance predicate `k(int)`, or derive `param(N)` in `parameter { … }`; declare the
 parameter of the target for `parameter <= …` and of the source for a bound with `k`.
 
+### L19
+
+```gdg lint L19
+synthesis s19 : col3 { ports { a. } use wire. }
+property s19_goal on s19 { sat(state(a,tt)). }
+```
+
+Fix: name instance predicates in `use`; write a property or contract on the block; inner
+elements need a kind (list it in `use` when the problem has several unary elem predicates); no
+`for`, `qsat` or `count` in a target.
+
 ## 9. CLI
 
 ```bash
@@ -952,8 +992,16 @@ gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
 gadgetlab export <project.gdg> <name> [--out <dir>]
 gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
+gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
 gadgetlab --version
 ```
+
+- `synth` runs synthesis blocks (all when none is named). Exit code 0 when every search ended
+  `found` or `none`, 1 when one was `unknown` or `error` (or the project has errors), 2 on a
+  usage error. `--json` prints `{ gadgetlab, file, results: [ { name, status, message, mode,
+  stats: { inner, facts, iterations, candidates, learned, solverCalls, sizes }, gadget?: { text,
+  facts, inner, added, elements, relation }, diagnostics, timeMs } ] }`; `gadget.text` is a
+  gadget block named `<synthesis>_found`, ready to append to the project.
 
 - `new problem` prints a new problem (the problem wizard): shapes `graph`, `digraph`, `cnf`,
   `numbers`, `sets`, `schedule`; witnesses `subset`, `colouring`, `assignment`, `order`. The
@@ -2429,6 +2477,7 @@ summaries checked in.
 | `examples/sat3_to_vc_std.gdg`      | 3-SAT to vertex cover against `std:sat3` and `std:vc`, with the library gadgets; only the reduction and its test are written |
 | `examples/subsetsum_to_partition.gdg` | Subset sum to partition against `std:subsetsum` and `std:partition`: two added items, a guard for targets above the total, `expect levin` |
 | `examples/mcclique_to_gridtiling.gdg` | Marx's reduction against the library: `parameter <= k.`, `size elements <= k*k.`, the growth fit, total forward map (`expect levin`), the grid view |
+| `examples/col3_synthesis.gdg`      | Synthesis: two `synthesis` blocks over `std:col3` with properties as targets (varg: 0 inner, 3 edges; or2: 2 inner, 5 edges), and the gadgets found, inserted and checked |
 | `examples/vc_kernel.gdg`           | The Buss kernel, `std:vc` to itself: high-degree rule, isolated nodes, a size cut-off to `k(-1)`; `parameter <= k.`, `size elements <= k*k + k.`, mode `concrete` |
 
 The budget of the Vertex Cover example, at both levels:
@@ -2489,6 +2538,9 @@ The fragment encoding and the observe rules of the Hamiltonian Cycle example:
 
 ## 11. Patterns and pitfalls
 
+- **Synthesis.** Put everything known in `fixed` (palette, port kinds), keep `inner` small, and
+  write the target as the property you would check by hand. `gadgetlab synth --json` gives the
+  gadget's text to append.
 - **Parameterised reductions.** Declare `parameter k.` in both problems, state
   `parameter <= <g(k)>.`, and for a kernel `size elements <= <h(k)>.`; give the test several
   source sizes per value of k so that the growth fit has data. W[1]-hardness from

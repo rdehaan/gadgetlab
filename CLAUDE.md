@@ -19,7 +19,9 @@ whole before starting a milestone.
   added the standard library (`library/std/*.gdg`, included as `std:<name>`, each a golden test
   with its `.expected.json`), the library browser and the formula view. M16 added parameters
   (`parameter k.` or `parameter { param(N) :- … }`), the claims `parameter <= …` and
-  `size [facts|elements] <= …` in reductions, the FPT growth warning and the grid view.
+  `size [facts|elements] <= …` in reductions, the FPT growth warning and the grid view. M17 and
+  M18 follow `docs/PLAN-M17-M18.md`: M17 added gadget synthesis (`synthesis` blocks, the
+  counterexample-guided search, `gadgetlab synth`).
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -50,6 +52,7 @@ pnpm serve            # build + serve at http://localhost:4173
 pnpm cli check examples/<name>.gdg          # add --no-tests to leave the tests out
 pnpm cli decide <file>.gdg                  # is each instance block a yes-instance?
 pnpm cli new problem <name> --shape graph --witness subset   # the problem wizard
+pnpm cli synth <file>.gdg [<synthesis> ...] [--json]   # run synthesis blocks
 pnpm gen-help        # rewrite the generated sections of help/*.md from core
 pnpm gen-golden <name>    # write examples/<name>.expected.json (new examples only; std:<name> for the library)
 pnpm release-archive      # build + release/gadgetlab-<version>.zip
@@ -115,6 +118,10 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   (the problem wizard; the app's `NewProblem.tsx` only collects options).
 - Parameters (M16): `parameter.ts` (bounds, parameter values, the growth fit); `testrun.ts`
   checks the claims per instance; `gridView.ts` is the grid view's scene (`GridView.tsx` draws it).
+- Synthesis (M17): `synth.ts` (the search loop, candidates, sizes, verification) and
+  `synthRewrite.ts` (renaming predicates, query copies and kill copies of the encoding). `check`
+  never runs a synthesis; the golden test does, and records results under `synthesis`. The app's
+  panel is `Synthesis.tsx`.
 - Kinds of reductions live in `testrun.ts` too: solution counts (`expect parsimonious`), the
   total forward map (`expect levin`, in `witnessmap.ts`), `expect pls`, and `checkDependencies`
   for a reduction's `depends` statements, run over the whole family after its instances.

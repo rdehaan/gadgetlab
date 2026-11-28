@@ -1526,3 +1526,10 @@
 .gv-extra {
   border-style: dashed;
 }
+/* synthesis results (M17) */
+.synth-rows {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding-left: 16px;
+}

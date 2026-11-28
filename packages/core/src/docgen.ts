@@ -477,6 +477,7 @@ const SHAPE_TITLES: Record<BlockShape, string> = {
   property: '`property`',
   reduction: '`reduction`',
   test: '`test`',
+  synthesis: '`synthesis`',
 };
 
 function table(head: string[], rows: string[][]): string {

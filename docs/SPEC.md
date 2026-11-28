@@ -134,6 +134,8 @@ reduction <name> : <problem> -> <problem> { rules{} accept{}?
                                             [backward concrete{}] [backward abstract{}]
                                             [depends <pred>, ... on <pred>, ... .]*
                                             [parameter <= <bound>.] [size [facts|elements] <= <bound>.]* }
+synthesis <name> : <problem> { ports{} fixed{}? [inner <a>..<b>.] [use <pred>, ... .] [ints <a>..<b>.]
+                                 [facts <n>.] [minimise elements|facts, ... .] }
 test     <name> on <reduction>|<problem> { ( instances{} | instances from <name>, ... . ) <option>. ... }
 ```
 
@@ -160,6 +162,7 @@ test     <name> on <reduction>|<problem> { ( instances{} | instances from <name>
 | `accept` | Integrity constraints over `child/2` atoms | See section 6 |
 | `forward`, `backward` | Clingo deriving witness maps | See section 6 |
 | `instances` | Clingo program; one source instance per answer set | See section 6 |
+| `fixed` | Clingo, normally ground facts | Facts every candidate of a synthesis has; see section 5 (added in M17) |
 | `layout` | `pos(a, 40, 120).` | Written by the canvas; never affects semantics |
 | `view` | Drawing declarations | See below |
 
@@ -297,6 +300,7 @@ The lint pass runs on every edit, before any solver call. Errors block the check
 | L16 | `expect levin` without both concrete witness maps, `expect pls` without a backward map, or `expect parsimonious` or `levin` in mode abstract (added in M13) | Error |
 | L17 | A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks (added in M14) | Error |
 | L18 | A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none (added in M16) | Error |
+| L19 | A synthesis block whose `use` names no instance predicate, with no property or contract on it, whose inner elements have no unary element predicate to be, or with a target the search cannot use (a `for` sweep, `qsat` or `count`) (added in M17) | Error |
 
 Some conditions can only be detected when a block is grounded: a `rules`, `parts`, `forward` or `backward` block with zero or several answer sets, and rule-derived facts that violate L05. These are reported as errors of the same codes at that time.
 
@@ -497,6 +501,20 @@ A stub has ports and an exact contract but no body. The intended workflow is:
 3. Implement each stub with a concrete gadget or with a further composite of stubs.
 4. Write `implement <stub> by <gadget>.` The tool then checks that the implementation's relation equals the stub's contract, under the stated port renaming.
 5. Once every stub is implemented, flattening uses the implementations and the refinement checks become available.
+
+### Synthesis
+
+Added in milestone 17. A `synthesis` block describes a space of concrete gadgets over a problem; the properties and contracts written `on` it, as if it were a gadget, are its target. Running it (explicitly, like a test; never as part of `check`, which reports the block and its targets as not checked) finds the smallest gadget in the space that meets every target, or shows that there is none.
+
+**The space.** `ports` as in a gadget; `fixed` facts that every candidate has; `inner A..B.` inner elements named `x(1)`, `x(2)`, … (another letter when a port starts with x; default 0..2); facts of the predicates named in `use p, q.`, whose `elem` arguments range over the ports and the inner elements, sort arguments over the sort's values and `int` arguments over `ints A..B.` (default 0..2), at most `facts N.` of them (default 8). A predicate that the view draws as an undirected link is tried in one orientation and without loops. Each inner element gets a kind, the problem's single unary `elem` predicate or one of those listed in `use`, and must occur in an added fact.
+
+**Size.** Elements (ports and inner elements) and added facts, compared in the order of `minimise elements, facts.` (the default) or `minimise facts, elements.`
+
+**The search.** Sizes are tried in order. For each size, a counterexample-guided loop runs: one clingo program guesses a candidate; the candidate is checked with the relation and query programs of sections 2 and 4; and the reason it fails becomes a constraint of the guess program. A solution that the target needs and the candidate lacks (a row of an `exact` or `complete` contract, or a `sat` query that must be true) is required of later candidates through a renamed copy of the problem's fragment encoding, observe rules and the target's `assuming`, read against the candidate's facts. A solution that the candidate has and the target forbids (a row outside an `exact` or `sound` contract, or a `sat` query that must be false) is recorded, and later candidates must break it: a constraint of the encoding it violates, an atom no choice rule supports, or a choice bound it breaks. A property is expanded into a propositional formula over its ground `sat` queries (`forced` becomes negated `sat` queries), and the guess program chooses the queries' truth values within the formula. Inner elements are ordered by the number of added facts they occur in, which removes their symmetry. Every learned constraint is necessary, so the first size with a passing candidate is the smallest within the space, and a space without one is answered "none".
+
+The copies need the encoding in a guess-and-check form: witness atoms from choice rules only, no disjunction, no directive other than `#defined`. Otherwise the search excludes each failed candidate on its own and says so.
+
+**Results.** `found` with the gadget's facts, its relation, and a gadget block named `<synthesis>_found`, after the ordinary checks of every target have verified it; `none`; or `unknown` when a limit (solver calls, candidates guessed, the timeout per call) was reached or the search was cancelled. A result is evidence about the space, not about gadgets outside it.
 
 ### Status propagation
 
@@ -1025,6 +1043,8 @@ All limits are user settings. These are the shipped defaults, to be revisited on
 | Solver calls per property | 5,000 |
 | Solver calls per quantified decision | 20,000 |
 | Facts from alias expansion in a backward map | 200,000 |
+| Solver calls per synthesis (M17) | 50,000 |
+| Candidates guessed per synthesis (M17) | 5,000 |
 | Engine instances | Hardware threads minus one, at least 1 and at most 4 |
 
 Fingerprints are SHA-256 hashes computed with the Web Crypto API, which is also available in Node.
@@ -1289,4 +1309,5 @@ These are deliberately left out of v1 and are listed in no particular order. The
 - Sharing gadgets between problems with compatible signatures, so that a gadget library need not be repeated per problem.
 - Further renderers, such as a Gantt chart for schedules. (Milestone 15 added the formula view for CNF.)
 - Explanations for unrealisable interface states, from unsatisfiable cores.
+- Synthesis of composites (placements and glue of existing gadgets), and multi-shot solving to keep one search program alive across its iterations (milestone 17 synthesises concrete gadgets only).
 - Export of proof obligations and a human-readable write-up of a verified design.

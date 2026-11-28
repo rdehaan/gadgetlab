@@ -6,7 +6,15 @@ import type { Statement } from './statements';
 import type { Term } from './term';
 
 export type BlockKind =
-  'problem' | 'instance' | 'gadget' | 'contract' | 'property' | 'implement' | 'reduction' | 'test';
+  | 'problem'
+  | 'instance'
+  | 'gadget'
+  | 'contract'
+  | 'property'
+  | 'implement'
+  | 'reduction'
+  | 'test'
+  | 'synthesis';
 
 export const BLOCK_KINDS: readonly BlockKind[] = [
   'problem',
@@ -17,6 +25,7 @@ export const BLOCK_KINDS: readonly BlockKind[] = [
   'implement',
   'reduction',
   'test',
+  'synthesis',
 ];
 
 /** A reference to another block by name, with where it is written. */
@@ -224,8 +233,37 @@ export interface Test extends BlockBase {
   options: TestOption[];
 }
 
+/**
+ * A synthesis block (M17): a search space of concrete gadgets. The properties
+ * and contracts written `on` it are its target; the search finds the
+ * smallest fact set that meets them.
+ */
+export interface Synthesis extends BlockBase {
+  kind: 'synthesis';
+  problem: Ref;
+  ports: Port[];
+  /** `inner A..B.`: how many inner elements, named x(1), x(2), … */
+  inner: { min: number; max: number };
+  /** `use p, q.`: the predicates the search may add facts of. */
+  use: Ref[];
+  /** `ints A..B.`: the values of `int` arguments. */
+  ints: { lo: number; hi: number };
+  /** `facts N.`: at most N facts added to the fixed ones. */
+  maxFacts: number;
+  /** `minimise elements, facts.`: the order of the size measures. */
+  order: ('elements' | 'facts')[];
+}
+
+/** The defaults of a synthesis block: small, so that no search runs unbounded by accident. */
+export const SYNTHESIS_DEFAULTS = {
+  inner: { min: 0, max: 2 },
+  ints: { lo: 0, hi: 2 },
+  maxFacts: 8,
+  order: ['elements', 'facts'] as ('elements' | 'facts')[],
+};
+
 export type Block =
-  Problem | Instance | Gadget | Contract | Property | Implement | Reduction | Test;
+  Problem | Instance | Gadget | Contract | Property | Implement | Reduction | Test | Synthesis;
 
 export type Severity = 'error' | 'warning' | 'info';
 

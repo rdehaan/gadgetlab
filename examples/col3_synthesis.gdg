@@ -1,0 +1,65 @@
+gadgetlab 1
+
+% Finding gadgets automatically: the variable and OR gadgets of 3-SAT to
+% 3-colouring, found by synthesis from their properties. Each synthesis block
+% describes a search space (the ports, the fixed palette triangle, how many
+% inner nodes, which predicates may be added); the property on it is the
+% target. Run a synthesis (Run in its tab, or `gadgetlab synth`) and it
+% reports the smallest gadget within its schema; the gadgets below were
+% inserted from those results, and their properties are checked as usual.
+include "std:col3".
+
+synthesis varg_search : col3 {
+  ports { pos. neg. t. f. base. }
+  fixed { node(pos;neg;t;f;base). edge(t,f). edge(f,base). edge(t,base). }
+  inner 0..1.
+  use edge.
+}
+
+property varg_goal on varg_search {
+  forall A, B in {tt, ff, bb}:
+    sat(state(pos,A), state(neg,B)) <-> ((A = tt & B = ff) | (A = ff & B = tt)).
+}
+
+synthesis or2_search : col3 {
+  ports { a. b. out. t. f. base. }
+  fixed { node(a;b;out;t;f;base). edge(t,f). edge(f,base). edge(t,base). }
+  inner 0..2.
+  use edge.
+}
+
+property or2_goal on or2_search {
+  forall A, B in {tt, ff}:
+    sat(state(a,A), state(b,B), state(out,tt)) <-> (A = tt | B = tt).
+}
+
+% the results of the two searches, inserted with "Insert gadget"; their
+% properties are the targets again, now checked on the gadgets themselves
+
+% found by synthesis varg_search: 0 inner elements, 3 added facts; the smallest within its schema
+gadget varg_search_found : col3 {
+  ports { pos. neg. t. f. base. }
+  facts {
+    node(base). node(f). node(neg). node(pos). node(t).
+    edge(base,neg). edge(base,pos). edge(f,base). edge(neg,pos). edge(t,base). edge(t,f).
+  }
+}
+
+property varg_found_bool on varg_search_found {
+  forall A, B in {tt, ff, bb}:
+    sat(state(pos,A), state(neg,B)) <-> ((A = tt & B = ff) | (A = ff & B = tt)).
+}
+
+% found by synthesis or2_search: 2 inner elements, 5 added facts; the smallest within its schema
+gadget or2_search_found : col3 {
+  ports { a. b. out. t. f. base. }
+  facts {
+    node(a). node(b). node(base). node(f). node(out). node(t). node(x(1)). node(x(2)).
+    edge(a,x(1)). edge(b,x(2)). edge(f,base). edge(out,x(1)). edge(out,x(2)). edge(t,base). edge(t,f). edge(x(1),x(2)).
+  }
+}
+
+property or2_found_iff on or2_search_found {
+  forall A, B in {tt, ff}:
+    sat(state(a,A), state(b,B), state(out,tt)) <-> (A = tt | B = tt).
+}

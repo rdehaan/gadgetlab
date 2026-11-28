@@ -9,6 +9,8 @@ import { createNodePool } from '../packages/engine/src/node';
 import {
   checkProject,
   isStdInclude,
+  synthesise,
+  type Synthesis,
   loadProject,
   stdLibraryFile,
 } from '../packages/core/src/index';
@@ -47,7 +49,16 @@ for (const name of names) {
     tests: Object.fromEntries(
       report.objects.filter((o) => o.test).map((o) => [o.name, o.test!.summary]),
     ),
-  };
+  } as Record<string, unknown>;
+  const synth: Record<string, unknown> = {};
+  for (const b of project.blocks.filter((x): x is Synthesis => x.kind === 'synthesis')) {
+    const r = await synthesise(project, b, engine);
+    synth[b.name] = {
+      status: r.status,
+      ...(r.gadget ? { inner: r.gadget.inner, added: r.gadget.added, facts: r.gadget.facts } : {}),
+    };
+  }
+  if (Object.keys(synth).length) golden.synthesis = synth;
   if (!report.ok || report.diagnostics.length > 0) {
     console.error(`${name}: the check does not pass cleanly; no golden file written`);
     failed = true;

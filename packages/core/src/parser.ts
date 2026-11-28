@@ -18,6 +18,7 @@ import {
   type Ref,
   type SubBlock,
   type TestOption,
+  SYNTHESIS_DEFAULTS,
 } from './model';
 import { FormulaError, parseDomain, parseFormula, type Domain } from './formula';
 import { BoundError, parseBound, type Bound } from './parameter';
@@ -343,6 +344,21 @@ class FileParser {
         };
         break;
       }
+      case 'synthesis':
+        this.expect('p', ':', '`:` and a problem name');
+        block = {
+          ...base,
+          kind,
+          span: name.span,
+          problem: this.name('a problem name'),
+          ports: [],
+          inner: { ...SYNTHESIS_DEFAULTS.inner },
+          use: [],
+          ints: { ...SYNTHESIS_DEFAULTS.ints },
+          maxFacts: SYNTHESIS_DEFAULTS.maxFacts,
+          order: [...SYNTHESIS_DEFAULTS.order],
+        };
+        break;
       case 'test':
         this.expect('id', 'on', '`on` and a reduction name');
         block = {
@@ -626,7 +642,91 @@ class FileParser {
       return;
     }
     if (block.kind === 'instance' && w0 === 'expect') return this.knownAnswer(block, stmt, err);
+    if (block.kind === 'synthesis') return this.synthesisStatement(block, stmt, toks, err);
     err(`unexpected statement \`${stmt.text}\`; expected a sub-block such as \`facts { … }\``);
+  }
+
+  /** The statements of a synthesis block (M17): `inner`, `use`, `ints`, `facts`, `minimise`. */
+  private synthesisStatement(
+    block: Extract<Block, { kind: 'synthesis' }>,
+    stmt: LayerStatement,
+    toks: Tok[],
+    err: (m: string) => void,
+  ) {
+    const w = stmt.words;
+    const given = block.statements.filter((s) => s.words[0] === w[0]).length > 1;
+    if (given) return err(`\`${w[0]}\` is given twice`);
+    const range = (from: number): { lo: number; hi: number } | undefined => {
+      const rest = w.slice(from);
+      if (rest.length === 1 && /^[0-9]+$/.test(rest[0]!))
+        return { lo: Number(rest[0]), hi: Number(rest[0]) };
+      if (
+        rest.length === 3 &&
+        /^[0-9]+$/.test(rest[0]!) &&
+        rest[1] === '..' &&
+        /^[0-9]+$/.test(rest[2]!)
+      )
+        return { lo: Number(rest[0]), hi: Number(rest[2]) };
+      return undefined;
+    };
+    switch (w[0]) {
+      case 'inner': {
+        const r = range(1);
+        if (!r || r.lo > r.hi) return err('expected `inner N.` or `inner A..B.` with A <= B');
+        block.inner = { min: r.lo, max: r.hi };
+        return;
+      }
+      case 'ints': {
+        const neg = /^ints\s+(-?\d+)\s*\.\.\s*(-?\d+)$/.exec(stmt.text);
+        if (!neg || Number(neg[1]) > Number(neg[2]))
+          return err('expected `ints A..B.` with A <= B');
+        block.ints = { lo: Number(neg[1]), hi: Number(neg[2]) };
+        return;
+      }
+      case 'facts': {
+        const r = range(1);
+        if (!r || r.lo !== r.hi) return err('expected `facts N.`: at most N facts are added');
+        block.maxFacts = r.hi;
+        return;
+      }
+      case 'use': {
+        const refs: Ref[] = [];
+        const names = toks.slice(1);
+        for (let k = 0; k < names.length; k++) {
+          const n = names[k]!;
+          if (k % 2 === 1) {
+            if (!is(n, 'p', ',')) return err('expected `,` between predicate names');
+            continue;
+          }
+          if (n.k !== 'id' || !NAME.test(n.v))
+            return err(`expected a predicate name, found ${describe(n)}`);
+          refs.push({ name: n.v, span: this.file.span(n.start, n.end) });
+        }
+        if (refs.length === 0 || names.length % 2 === 0)
+          return err('expected predicate names after `use`');
+        block.use = refs;
+        return;
+      }
+      case 'minimise':
+      case 'minimize': {
+        const values = w.slice(1).filter((_, k) => k % 2 === 0);
+        const ok =
+          w
+            .slice(1)
+            .every((x, k) => (k % 2 === 1 ? x === ',' : x === 'elements' || x === 'facts')) &&
+          values.length >= 1 &&
+          new Set(values).size === values.length;
+        if (!ok) return err('expected `minimise elements, facts.` or `minimise facts, elements.`');
+        const order = values as ('elements' | 'facts')[];
+        for (const m of ['elements', 'facts'] as const) if (!order.includes(m)) order.push(m);
+        block.order = order;
+        return;
+      }
+      default:
+        return err(
+          `unexpected statement \`${stmt.text}\` in a synthesis block; expected inner, use, ints, facts or minimise`,
+        );
+    }
   }
 
   /** `parameter <= <bound>.` or `size [facts|elements] <= <bound>.` in a reduction (M16). */
@@ -805,6 +905,7 @@ class FileParser {
       const table = block.subs.find((s) => s.name === 'table');
       if (table) block.table = this.table(block, table);
     }
+    if (block.kind === 'synthesis') this.ports(block);
     if (block.kind === 'gadget') {
       const params = block.subs.find((s) => s.name === 'params');
       if (params) {
@@ -819,27 +920,31 @@ class FileParser {
           else block.params.push({ name: m[1]!, value: Number(m[2]), span: st.span });
         }
       }
-      const ports = block.subs.find((s) => s.name === 'ports');
-      if (ports) {
-        for (const st of this.statements(block, ports)) {
-          let terms: Term[];
-          try {
-            terms = parseTermPool(st.text);
-          } catch (e) {
-            if (!(e instanceof TermError)) throw e;
-            st.error(`a port must be a ground term: ${e.message}`);
+      this.ports(block);
+    }
+  }
+
+  /** The `ports` sub-block of a gadget or a synthesis block. */
+  private ports(block: Gadget | Extract<Block, { kind: 'synthesis' }>) {
+    const ports = block.subs.find((s) => s.name === 'ports');
+    if (ports) {
+      for (const st of this.statements(block, ports)) {
+        let terms: Term[];
+        try {
+          terms = parseTermPool(st.text);
+        } catch (e) {
+          if (!(e instanceof TermError)) throw e;
+          st.error(`a port must be a ground term: ${e.message}`);
+          continue;
+        }
+        for (const term of terms) {
+          if (containsString(term)) {
+            st.error('port names cannot contain strings');
             continue;
           }
-          for (const term of terms) {
-            if (containsString(term)) {
-              st.error('port names cannot contain strings');
-              continue;
-            }
-            const key = showTerm(term);
-            if (block.ports.some((p) => p.key === key))
-              st.error(`port \`${key}\` is declared twice`);
-            else block.ports.push({ term, key, span: st.span });
-          }
+          const key = showTerm(term);
+          if (block.ports.some((p) => p.key === key)) st.error(`port \`${key}\` is declared twice`);
+          else block.ports.push({ term, key, span: st.span });
         }
       }
     }

@@ -107,6 +107,8 @@ function headerRefs(b: Block): Ref[] {
       return [b.source, b.target];
     case 'test':
       return [b.reduction, ...(b.instancesFrom ?? [])];
+    case 'synthesis':
+      return [b.problem];
   }
 }
 

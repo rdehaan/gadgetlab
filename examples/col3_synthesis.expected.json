@@ -1,0 +1,233 @@
+{
+  "statuses": {
+    "varg_search": "not-checked",
+    "varg_goal": "not-checked",
+    "or2_search": "not-checked",
+    "or2_goal": "not-checked",
+    "varg_search_found": "ok",
+    "varg_found_bool": "verified",
+    "or2_search_found": "ok",
+    "or2_found_iff": "verified",
+    "col3_triangle": "verified",
+    "col3_k4": "verified",
+    "col3_path": "verified",
+    "col3_loop": "verified",
+    "col3_reference": "tested",
+    "col3_palette": "ok",
+    "col3_varg": "ok",
+    "col3_varg_bool": "verified",
+    "col3_or2": "ok",
+    "col3_or2_iff": "verified",
+    "col3_clause3": "verified",
+    "col3_clause3_iff": "verified"
+  },
+  "relations": {
+    "varg_search_found": [
+      "state(base,bb) state(f,ff) state(neg,ff) state(pos,tt) state(t,tt)",
+      "state(base,bb) state(f,ff) state(neg,tt) state(pos,ff) state(t,tt)"
+    ],
+    "or2_search_found": [
+      "state(a,bb) state(b,bb) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,bb) state(b,ff) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,bb) state(b,ff) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,bb) state(b,ff) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,bb) state(b,tt) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,bb) state(b,tt) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,bb) state(b,tt) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,ff) state(b,bb) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,ff) state(b,bb) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,ff) state(b,bb) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,ff) state(b,ff) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,ff) state(b,tt) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,ff) state(b,tt) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,ff) state(b,tt) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,tt) state(b,bb) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,tt) state(b,bb) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,tt) state(b,bb) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,tt) state(b,ff) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,tt) state(b,ff) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,tt) state(b,ff) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,tt) state(b,tt) state(base,bb) state(f,ff) state(out,tt) state(t,tt)"
+    ],
+    "col3_palette": [
+      "state(base,bb) state(f,ff) state(t,tt)"
+    ],
+    "col3_varg": [
+      "state(base,bb) state(f,ff) state(neg,ff) state(pos,tt) state(t,tt)",
+      "state(base,bb) state(f,ff) state(neg,tt) state(pos,ff) state(t,tt)"
+    ],
+    "col3_or2": [
+      "state(a,bb) state(b,bb) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,bb) state(b,ff) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,bb) state(b,ff) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,bb) state(b,ff) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,bb) state(b,tt) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,bb) state(b,tt) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,bb) state(b,tt) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,ff) state(b,bb) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,ff) state(b,bb) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,ff) state(b,bb) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,ff) state(b,ff) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,ff) state(b,tt) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,ff) state(b,tt) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,ff) state(b,tt) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,tt) state(b,bb) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,tt) state(b,bb) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,tt) state(b,bb) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,tt) state(b,ff) state(base,bb) state(f,ff) state(out,bb) state(t,tt)",
+      "state(a,tt) state(b,ff) state(base,bb) state(f,ff) state(out,ff) state(t,tt)",
+      "state(a,tt) state(b,ff) state(base,bb) state(f,ff) state(out,tt) state(t,tt)",
+      "state(a,tt) state(b,tt) state(base,bb) state(f,ff) state(out,tt) state(t,tt)"
+    ],
+    "col3_clause3": [
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),tt)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),bb)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),ff)",
+      "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),tt)"
+    ]
+  },
+  "sides": {
+    "col3_clause3": {
+      "abstract": [
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),tt)"
+      ],
+      "concrete": [
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),bb) state(in(2),tt) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),ff) state(in(2),tt) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),bb) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),ff) state(in(3),tt)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),bb)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),ff)",
+        "state(base,bb) state(f,ff) state(t,tt) state(in(1),tt) state(in(2),tt) state(in(3),tt)"
+      ]
+    }
+  },
+  "tests": {
+    "col3_reference": {
+      "instances": 64,
+      "decided": 64,
+      "source": {
+        "yes": 63,
+        "no": 1
+      },
+      "target": {
+        "yes": 63,
+        "no": 1
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {},
+      "levels": [],
+      "complete": true,
+      "subject": "problem"
+    }
+  },
+  "synthesis": {
+    "varg_search": {
+      "status": "found",
+      "inner": 0,
+      "added": 3,
+      "facts": [
+        "node(base)",
+        "node(f)",
+        "node(neg)",
+        "node(pos)",
+        "node(t)",
+        "edge(base,neg)",
+        "edge(base,pos)",
+        "edge(f,base)",
+        "edge(neg,pos)",
+        "edge(t,base)",
+        "edge(t,f)"
+      ]
+    },
+    "or2_search": {
+      "status": "found",
+      "inner": 2,
+      "added": 5,
+      "facts": [
+        "node(a)",
+        "node(b)",
+        "node(base)",
+        "node(f)",
+        "node(out)",
+        "node(t)",
+        "node(x(1))",
+        "node(x(2))",
+        "edge(a,x(1))",
+        "edge(b,x(2))",
+        "edge(f,base)",
+        "edge(out,x(1))",
+        "edge(out,x(2))",
+        "edge(t,base)",
+        "edge(t,f)",
+        "edge(x(1),x(2))"
+      ]
+    }
+  }
+}

@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createNodePool } from '@gadgetlab/engine/node';
-import { checkProject, loadProject } from '../src/index';
+import { checkProject, loadProject, synthesise, type Synthesis } from '../src/index';
 import { diskLoader, examplesDir } from './helpers';
 
 interface Golden {
@@ -16,6 +16,8 @@ interface Golden {
   sides?: Record<string, Record<string, string[]>>;
   /** For tests: the summary of the run (instances, answers, failures, witness-map checks). */
   tests?: Record<string, unknown>;
+  /** For synthesis blocks (M17): the result of the search. */
+  synthesis?: Record<string, unknown>;
 }
 
 // a pool, so that the tests of an example fan out over several engines
@@ -26,6 +28,14 @@ const dir = fileURLToPath(examplesDir);
 const names = readdirSync(dir)
   .filter((f) => f.endsWith('.gdg'))
   .map((f) => f.slice(0, -4));
+
+/** What a golden file records of a synthesis: status, sizes and the facts found. */
+function synthesisSummary(r: Awaited<ReturnType<typeof synthesise>>) {
+  return {
+    status: r.status,
+    ...(r.gadget ? { inner: r.gadget.inner, added: r.gadget.added, facts: r.gadget.facts } : {}),
+  };
+}
 
 describe('golden examples', () => {
   it('there is at least one example', () => {
@@ -63,6 +73,13 @@ describe('golden examples', () => {
       );
       expect(tests).toEqual(golden.tests ?? {});
       expect(report.ok).toBe(true);
+      // synthesis blocks run only when started; the golden file records their results
+      const synthesis: Record<string, unknown> = {};
+      for (const b of project.blocks.filter((x): x is Synthesis => x.kind === 'synthesis')) {
+        const r = await synthesise(project, b, engine);
+        synthesis[b.name] = synthesisSummary(r);
+      }
+      expect(synthesis).toEqual(golden.synthesis ?? {});
     }, 600_000);
   }
 });

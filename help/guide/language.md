@@ -126,6 +126,14 @@ passing test reads "Tested (n instances)": it is evidence, not proof. See
 [Writing a reduction and a test](reductions.md), [Kinds of reductions](reduction-kinds.md) and
 [Writing a problem you can trust](trust.md).
 
+### `synthesis`
+
+A search space of concrete gadgets over a problem: `ports`, optional `fixed` facts, and the
+statements `inner A..B.`, `use p, q.`, `ints A..B.`, `facts N.` and `minimise elements, facts.`.
+The properties and contracts written `on` it are its target; running it finds the smallest gadget
+within the space that meets them, or proves there is none. See
+[Finding gadgets automatically](synthesis.md).
+
 ### `include`
 
 `include "lib.gdg".` loads the blocks of another file, read-only. Includes come directly after
@@ -179,6 +187,8 @@ library, offline. See [Sharing and including files](sharing.md) and
 |  | `backward concrete` | clingo | Backward witness map over witness atoms |
 |  | `backward abstract` | clingo | Backward witness map over interface states |
 | `test` | `instances` | clingo | Clingo program; one source instance per answer set |
+| `synthesis` | `ports` | declarations | Ground terms naming elements; become `port/1` facts |
+|  | `fixed` | clingo | Facts every candidate of a synthesis has (M17) |
 <!-- /generated -->
 
 ### `sorts`
@@ -375,6 +385,11 @@ A backward witness map: from the target witness (`wit/1`, `rep/2`) to source wit
 ### `backward abstract`
 
 A backward witness map: from chosen interface states (`st/2`) to source witness atoms.
+
+### `fixed`
+
+The facts every candidate of a synthesis has, such as the palette triangle and the node facts of
+the ports. See [Finding gadgets automatically](synthesis.md).
 
 ### `instances`
 

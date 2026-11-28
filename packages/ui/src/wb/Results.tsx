@@ -24,6 +24,7 @@ import { paintAtoms, paintRow, setCompMode, stepWitness, useCanvas } from './can
 import { CodeView } from './CodeView';
 import { StatusBadge } from './StatusBadge';
 import { ReductionPanel, TestPanel } from './TestResults';
+import { SynthesisPanel } from './Synthesis';
 import {
   download,
   getEditorBridge,
@@ -53,6 +54,8 @@ export function Results() {
         another object.
       </p>
     );
+  } else if (b.kind === 'synthesis') {
+    body = <SynthesisPanel block={b} />;
   } else if (b.kind === 'test') {
     body = <TestPanel test={b} state={byName.get(b.name)} />;
   } else if (b.kind === 'reduction') {

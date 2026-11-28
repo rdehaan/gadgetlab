@@ -12,7 +12,8 @@ export type BlockShape =
   | 'contract'
   | 'property'
   | 'reduction'
-  | 'test';
+  | 'test'
+  | 'synthesis';
 
 export interface SubBlockDef {
   name: string;
@@ -66,6 +67,7 @@ const FWD_C = d('forward concrete', true, 'Forward witness map over witness atom
 const FWD_A = d('forward abstract', true, 'Forward witness map over interface states');
 const BWD_C = d('backward concrete', true, 'Backward witness map over witness atoms');
 const BWD_A = d('backward abstract', true, 'Backward witness map over interface states');
+const FIXED = d('fixed', true, 'Facts every candidate of a synthesis has (M17)');
 const INSTANCES = d('instances', true, 'Clingo program; one source instance per answer set');
 
 export const SUB_BLOCKS: Record<BlockShape, SubBlockDef[]> = {
@@ -91,6 +93,7 @@ export const SUB_BLOCKS: Record<BlockShape, SubBlockDef[]> = {
   property: [ASSUMING],
   reduction: [RULES, ACCEPT, FWD_C, FWD_A, BWD_C, BWD_A],
   test: [INSTANCES],
+  synthesis: [PORTS, FIXED],
 };
 
 /** Sub-blocks that must be present, per block shape. */
@@ -104,6 +107,7 @@ export const REQUIRED_SUBS: Record<BlockShape, string[]> = {
   property: [],
   reduction: ['rules'],
   test: [],
+  synthesis: ['ports'],
 };
 
 export const CLINGO_SUBS: ReadonlySet<string> = new Set(

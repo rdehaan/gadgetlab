@@ -3,6 +3,7 @@
 //   gadgetlab export <project.gdg> <name> [--out <dir>]
 //   gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 //   gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...]
+//   gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
 // Exit codes: 0 when every check passes, 1 on any error, Unknown or Refuted
 // result, 2 on a usage error or an unreadable project file. `decide` exits
 // with 0 when every instance is decided, yes or no.
@@ -32,6 +33,8 @@ import {
   stdLibraryFile,
   scaffoldError,
   scaffoldProblem,
+  synthesise,
+  type Synthesis,
   scaffoldRoles,
   SCAFFOLD_SHAPES,
   SCAFFOLD_WITNESSES,
@@ -45,6 +48,7 @@ const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--
        gadgetlab export <project.gdg> <name> [--out <dir>]
        gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
        gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
+       gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
        gadgetlab --version`;
 
 /** The bundled standard library (M15): `library/` of the repository. */
@@ -650,6 +654,72 @@ function newCommand(args: string[]): number {
   return 0;
 }
 
+/**
+ * `gadgetlab synth <project.gdg> [<synthesis> ...] [--json]`: runs synthesis
+ * blocks (M17), all of them when none is named. Prints each result and the
+ * gadget found; exit code 0 when every search ended definitely (found or
+ * none), 1 when one was unknown or failed, 2 on a usage error.
+ */
+async function synthCommand(args: string[]): Promise<number> {
+  const json = args.includes('--json');
+  const bad = args.find((a) => a.startsWith('-') && a !== '--json');
+  if (bad) {
+    console.error(`gadgetlab synth: unknown option ${bad}\n${USAGE}`);
+    return 2;
+  }
+  const [file, ...names] = args.filter((a) => !a.startsWith('-'));
+  if (!file) {
+    console.error(USAGE);
+    return 2;
+  }
+  let project: Project;
+  try {
+    project = await loadProject(file, load);
+  } catch (e) {
+    console.error(`gadgetlab synth: cannot read ${file}: ${(e as Error).message}`);
+    return 2;
+  }
+  const errors = [...project.diagnostics, ...lint(project)].filter((d) => d.severity === 'error');
+  if (errors.length) {
+    for (const d of errors) console.error(formatDiagnostic(d));
+    console.error(`gadgetlab synth: fix the errors in ${file} first`);
+    return 1;
+  }
+  const blocks = project.blocks.filter((b): b is Synthesis => b.kind === 'synthesis');
+  for (const n of names)
+    if (!blocks.some((b) => b.name === n)) {
+      console.error(`gadgetlab synth: no synthesis block named \`${n}\` in ${file}`);
+      return 2;
+    }
+  const chosen = names.length ? blocks.filter((b) => names.includes(b.name)) : blocks;
+  if (chosen.length === 0) {
+    console.error(`gadgetlab synth: ${file} has no synthesis block`);
+    return 2;
+  }
+  const engine = createNodePool();
+  let failed = false;
+  const out: unknown[] = [];
+  try {
+    for (const b of chosen) {
+      const r = await synthesise(project, b, engine);
+      if (r.status === 'unknown' || r.status === 'error') failed = true;
+      if (json) {
+        out.push({ name: b.name, ...r, timeMs: Math.round(r.timeMs) });
+        continue;
+      }
+      console.log(`synthesis ${b.name}: ${r.status} (${r.message})`);
+      console.log(
+        `  ${r.stats.candidates} candidates, ${r.stats.learned} learned constraints, ${r.stats.solverCalls} solver calls, ${(r.timeMs / 1000).toFixed(1)} s, mode ${r.mode}`,
+      );
+      if (r.gadget) console.log(`\n${r.gadget.text}`);
+    }
+  } finally {
+    await engine.dispose();
+  }
+  if (json) console.log(JSON.stringify({ gadgetlab: VERSION, file, results: out }, null, 2));
+  return failed ? 1 : 0;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === '--version' || command === '-v') {
@@ -662,6 +732,7 @@ export async function main(argv: string[]): Promise<number> {
   if (command === 'export') return exportCommand(rest);
   if (command === 'decide') return decide(rest);
   if (command === 'new') return newCommand(rest);
+  if (command === 'synth') return synthCommand(rest);
   console.error(USAGE);
   return command === undefined || command === '--help' || command === '-h' ? 0 : 2;
 }

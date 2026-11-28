@@ -53,3 +53,5 @@ export * from './formulaView';
 export * from './library';
 export * from './parameter';
 export * from './gridView';
+export * from './synthRewrite';
+export * from './synth';

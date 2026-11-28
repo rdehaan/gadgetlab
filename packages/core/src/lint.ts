@@ -116,6 +116,11 @@ export const LINT_CODES: LintCode[] = [
     rule: 'A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none',
     severity: 'error',
   },
+  {
+    code: 'L19',
+    rule: 'A synthesis block whose `use` names no instance predicate, with no property or contract on it, whose inner elements have no unary element predicate to be, or with a target the search cannot use (a `for` sweep, `qsat` or `count`)',
+    severity: 'error',
+  },
 ];
 
 /** The statements of a clingo sub-block, split once and cached. */
@@ -132,7 +137,10 @@ export function shapeOf(block: Block): BlockShape | undefined {
 /** The problems whose names and sorts a block's clingo text is written against. */
 export function problemsOf(project: Project, block: Block): Problem[] {
   const p = (name: string | undefined) => (name ? getBlock(project, name, 'problem') : undefined);
-  const gadgetProblem = (g: string) => p(getBlock(project, g, 'gadget')?.problem.name);
+  const gadgetProblem = (g: string) => {
+    const x = project.byName.get(g);
+    return p(x?.kind === 'gadget' || x?.kind === 'synthesis' ? x.problem.name : undefined);
+  };
   let out: (Problem | undefined)[] = [];
   switch (block.kind) {
     case 'problem':
@@ -140,6 +148,7 @@ export function problemsOf(project: Project, block: Block): Problem[] {
       break;
     case 'instance':
     case 'gadget':
+    case 'synthesis':
       out = [p(block.problem.name)];
       break;
     case 'contract':
@@ -208,6 +217,7 @@ class Linter {
     this.reductionKinds();
     this.trust();
     this.parameters();
+    this.synthesis();
     for (const b of this.project.blocks) {
       if (b.kind === 'problem') {
         this.problemWarnings(b);
@@ -267,7 +277,11 @@ class Linter {
         break;
       case 'contract':
       case 'property':
-        want(b.gadget, 'gadget');
+        // a property or contract on a synthesis block is its target (M17)
+        if (this.project.byName.get(b.gadget.name)?.kind !== 'synthesis') want(b.gadget, 'gadget');
+        break;
+      case 'synthesis':
+        want(b.problem, 'problem');
         break;
       case 'reduction':
         want(b.source, 'problem');
@@ -476,7 +490,7 @@ class Linter {
       }
       const reservedHead = this.out.length > before;
       if (
-        sub.name === 'facts' &&
+        (sub.name === 'facts' || sub.name === 'fixed') &&
         st.kind === 'fact' &&
         !reservedHead &&
         (b.kind === 'gadget' || b.kind === 'instance')
@@ -895,6 +909,64 @@ class Linter {
         flag(
           `\`expect ${concreteOnly}\` is checked at the concrete level, so it needs mode concrete or both`,
         );
+    }
+  }
+
+  /** L19: synthesis blocks and their targets (M17). */
+  private synthesis() {
+    for (const b of this.project.blocks) {
+      if (b.kind !== 'synthesis') continue;
+      const problem = getBlock(this.project, b.problem.name, 'problem');
+      const flag = (start: number, end: number, m: string) => this.at(b, start, end, 'L19', m);
+      if (problem)
+        for (const u of b.use)
+          if (!problem.instanceSig.some((d) => d.name === u.name))
+            flag(
+              u.span.start,
+              u.span.end,
+              `\`${u.name}\` is not an instance predicate of \`${problem.name}\``,
+            );
+      if (problem && b.inner.max > 0) {
+        const unary = problem.instanceSig.filter(
+          (d) => d.args.length === 1 && d.args[0] === 'elem',
+        );
+        const chosen = unary.filter((d) => b.use.some((u) => u.name === d.name));
+        if (unary.length !== 1 && chosen.length === 0)
+          flag(
+            b.nameSpan.start,
+            b.nameSpan.end,
+            `inner elements need a kind: \`${problem.name}\` has ${unary.length ? 'several unary element predicates' : 'no unary element predicate'}; list the kinds they may have in \`use\``,
+          );
+      }
+      const targets = this.project.blocks.filter(
+        (x) => (x.kind === 'property' || x.kind === 'contract') && x.gadget.name === b.name,
+      );
+      if (targets.length === 0)
+        flag(
+          b.nameSpan.start,
+          b.nameSpan.end,
+          `synthesis \`${b.name}\` has no target: write a property or contract \`on ${b.name}\``,
+        );
+      for (const t of targets) {
+        if (t.kind !== 'property') continue;
+        if (t.sweeps.length)
+          this.at(
+            t,
+            t.nameSpan.start,
+            t.nameSpan.end,
+            'L19',
+            'a target of a synthesis cannot sweep parameters',
+          );
+        const text = t.formula?.text ?? '';
+        if (/\b(qsat|count)\s*\(/.test(text))
+          this.at(
+            t,
+            t.nameSpan.start,
+            t.nameSpan.end,
+            'L19',
+            'a target of a synthesis cannot use `qsat` or `count`',
+          );
+      }
     }
   }
 

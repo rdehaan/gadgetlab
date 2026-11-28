@@ -467,5 +467,11 @@
     "title": "A kernel for vertex cover",
     "blurb": "The Buss kernel as a reduction from vertex cover to itself: the high-degree rule, then a size check. Its claims parameter <= k and size elements <= k*k + k are checked on every graph with four nodes.",
     "features": ["parameterised", "kernel", "size claim", "standard library"]
+  },
+  {
+    "file": "col3_synthesis.gdg",
+    "title": "Finding gadgets automatically",
+    "blurb": "The variable and OR gadgets of 3-SAT to 3-colouring, found by synthesis from their properties: two synthesis blocks describe the search spaces, and the gadgets they found are inserted and checked.",
+    "features": ["synthesis", "standard library", "properties"]
   }
 ]

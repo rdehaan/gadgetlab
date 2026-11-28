@@ -1723,3 +1723,46 @@
   margin: 2px 0 6px;
   padding-left: 22px;
 }
+
+/* the line diff of the review loop (M22) */
+.diff {
+  font: 12px/1.45 var(--mono);
+  max-height: 60vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+}
+.diff-hunk + .diff-hunk {
+  border-top: 1px dashed var(--border);
+}
+.diff-line {
+  display: grid;
+  grid-template-columns: 3.2em 3.2em 1.2em 1fr;
+  align-items: baseline;
+}
+.diff-line code {
+  white-space: pre-wrap;
+  background: none;
+}
+.diff-no {
+  color: var(--muted);
+  text-align: right;
+  padding-right: 6px;
+  font: inherit;
+  border: 0;
+}
+.diff-sign {
+  color: var(--muted);
+}
+.diff-line.d-add {
+  background: rgba(44, 102, 52, 0.12);
+}
+.diff-line.d-del {
+  background: rgba(163, 38, 28, 0.1);
+}
+.diff-line.d-del code {
+  text-decoration: line-through;
+  text-decoration-color: rgba(163, 38, 28, 0.5);
+}
+.note-card.focused {
+  outline: 2px solid var(--note-accent);
+}

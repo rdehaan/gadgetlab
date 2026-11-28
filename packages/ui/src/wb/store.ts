@@ -78,6 +78,8 @@ export interface EditorBridge {
   reveal(from: number, to?: number): void;
   /** The cursor's offset. */
   cursor(): number;
+  /** The main selection (M22). */
+  selection(): { from: number; to: number };
   undo(): void;
   redo(): void;
   focus(): void;
@@ -111,6 +113,8 @@ export interface WorkbenchState {
   dialog: 'share' | 'transfer' | 'problem' | 'library' | 'handoff' | null;
   /** The right-hand panel: the results of the active block, or the review notes (M19). */
   side: 'results' | 'notes';
+  /** M22: a thread to show in the Notes tab (from a canvas marker), with a counter to re-trigger. */
+  noteFocus: { id: string; seq: number } | null;
   /** The running guided tour: the gallery entry and the current step. */
   tour: { entry: GalleryEntry; step: number } | null;
   /** Why a link could not be opened; shown on the start screen. */
@@ -166,6 +170,7 @@ export const useWb = create<WorkbenchState>(() => ({
   includes: [],
   dialog: null,
   side: 'results',
+  noteFocus: null,
   tour: null,
   consoleTab: 'problems',
   consoleOpen: storedConsoleOpen(),
@@ -544,6 +549,11 @@ export async function tourDoEdit(): Promise<string | null> {
 
 export function setSide(side: WorkbenchState['side']): void {
   set({ side });
+}
+
+/** Opens the Notes tab on one thread (M22). */
+export function focusNote(id: string): void {
+  set((s) => ({ side: 'notes', noteFocus: { id, seq: (s.noteFocus?.seq ?? 0) + 1 } }));
 }
 
 export function setDialog(dialog: WorkbenchState['dialog']): void {

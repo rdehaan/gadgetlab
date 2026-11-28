@@ -9,7 +9,7 @@
 // dialog starts the next round: it adds a round line and the `checked` stamp,
 // copies the instructions and the project for the AI, and takes the AI's new
 // version back.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   addNoteEdit,
   blockAt,
@@ -23,6 +23,7 @@ import {
   stampEdit,
   statusEdit,
   applyChanges,
+  diffHunks,
   type NoteKind,
   type NoteThread,
   type NotesDoc,
@@ -30,6 +31,7 @@ import {
   type Project,
 } from '@gadgetlab/core';
 import { Dialog } from './Dialog';
+import { getReviewBase, setReviewBase } from './persist';
 import { HelpIcon } from './Results';
 import {
   download,
@@ -99,8 +101,9 @@ export function NotesPanel() {
   const [show, setShow] = useState<'open' | 'all'>('open');
   const [here, setHere] = useState(false);
   const canEdit = editable(project, fileName);
+  const focus = useWb((s) => s.noteFocus);
   const threads = doc.threads
-    .filter((t) => show === 'all' || t.status === 'open')
+    .filter((t) => show === 'all' || t.status === 'open' || t.id === focus?.id)
     .filter((t) => !here || t.block === active)
     // waiting for the author first, then open, then the rest, each in file order
     .sort(
@@ -208,6 +211,34 @@ function Overview({
 }) {
   const statuses = useMemo(() => currentStatuses(objects), [objects]);
   const o = useMemo(() => reviewOverview(project, doc, statuses), [project, doc, statuses]);
+  const id = useWb((s) => s.id);
+  const [base, setBase] = useState<{ text: string; round: number } | null>(null);
+  const [showDiff, setShowDiff] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (id)
+      void getReviewBase(id).then((b) => {
+        if (live) setBase(b ?? null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [id, doc.revision]);
+  const text = project.files[0]?.text ?? '';
+  const diffButton =
+    base && base.text !== text ? (
+      <button
+        className="link small"
+        onClick={() => setShowDiff(true)}
+        data-testid="show-diff"
+        title="The lines that changed since you handed the project off"
+      >
+        Show the changes line by line
+      </button>
+    ) : null;
+  const diffDialog = showDiff && base && (
+    <DiffDialog old={base.text} now={text} round={base.round} onClose={() => setShowDiff(false)} />
+  );
   if (o.round === undefined)
     return (
       <section className="wb-section" aria-label="What changed" data-testid="notes-overview">
@@ -216,6 +247,8 @@ function Overview({
           No hand-off yet. When you hand the project off, the app records each block and its status,
           and the next version is compared with that record.
         </p>
+        {diffButton}
+        {diffDialog}
       </section>
     );
   const changed = o.entries.filter(
@@ -224,6 +257,8 @@ function Overview({
   return (
     <section className="wb-section" aria-label="What changed" data-testid="notes-overview">
       <h3>Since the hand-off of round {o.round}</h3>
+      {diffButton}
+      {diffDialog}
       {changed.length === 0 ? (
         <p className="muted small">No block changed.</p>
       ) : (
@@ -262,6 +297,12 @@ function Overview({
 
 function Thread({ t, doc, canEdit }: { t: NoteThread; doc: NotesDoc; canEdit: boolean }) {
   const project = useWb((s) => s.project);
+  const focus = useWb((s) => s.noteFocus);
+  const ref = useRef<HTMLLIElement>(null);
+  const focused = focus?.id === t.id;
+  useEffect(() => {
+    if (focused) ref.current?.scrollIntoView({ block: 'nearest' });
+  }, [focused, focus?.seq]);
   const [reply, setReply] = useState<string | null>(null);
   const waiting = waitingForAuthor(t);
   const send = (resolve: boolean) => {
@@ -274,7 +315,8 @@ function Thread({ t, doc, canEdit }: { t: NoteThread; doc: NotesDoc; canEdit: bo
   };
   return (
     <li
-      className={`note-card k-${t.kind}${t.status === 'resolved' ? ' resolved' : ''}${waiting ? ' waiting' : ''}`}
+      ref={ref}
+      className={`note-card k-${t.kind}${t.status === 'resolved' ? ' resolved' : ''}${waiting ? ' waiting' : ''}${focused ? ' focused' : ''}`}
       data-testid={`note-${t.id}`}
     >
       <div className="note-head">
@@ -294,7 +336,11 @@ function Thread({ t, doc, canEdit }: { t: NoteThread; doc: NotesDoc; canEdit: bo
             on{' '}
             <button className="wb-link" onClick={() => goTo(t, t.block)}>
               {t.block}
-              {t.anchorLine ? `, line ${t.anchorLine}` : ''}
+              {t.anchorLine
+                ? t.anchorEnd
+                  ? `, lines ${t.anchorLine}–${t.anchorEnd}`
+                  : `, line ${t.anchorLine}`
+                : ''}
             </button>
           </>
         ) : (
@@ -377,7 +423,7 @@ function AddNote({ doc, canEdit }: { doc: NotesDoc; canEdit: boolean }) {
   const active = useWb((s) => s.active);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<NoteKind>('question');
-  const [about, setAbout] = useState<'block' | 'line' | 'project'>('block');
+  const [about, setAbout] = useState<'block' | 'line' | 'lines' | 'project'>('block');
   const [steps, setSteps] = useState('');
   const [text, setText] = useState('');
   const activeBlock = active ? project.byName.get(active) : undefined;
@@ -386,16 +432,27 @@ function AddNote({ doc, canEdit }: { doc: NotesDoc; canEdit: boolean }) {
   const cursor = getEditorBridge()?.cursor() ?? 0;
   const atCursor = blockAt(project, fileName, cursor);
   const cursorLine = project.files[0]?.position(cursor).line;
+  // M22: the selected lines, when they span several lines of one block
+  const sel = getEditorBridge()?.selection() ?? { from: cursor, to: cursor };
+  const selFrom = project.files[0]?.position(sel.from).line ?? 0;
+  const selTo = project.files[0]?.position(Math.max(sel.from, sel.to - 1)).line ?? 0;
+  const selBlock = blockAt(project, fileName, sel.from);
+  const range =
+    selBlock && selTo > selFrom && blockAt(project, fileName, sel.to) === selBlock
+      ? { block: selBlock.name, from: selFrom, to: selTo }
+      : undefined;
   const add = () => {
     if (!text.trim()) return;
     const target =
       about === 'project'
         ? {}
-        : about === 'line' && atCursor
-          ? { block: atCursor.name, line: cursorLine! }
-          : blockOk
-            ? { block: activeBlock.name }
-            : {};
+        : about === 'lines' && range
+          ? { block: range.block, line: range.from, endLine: range.to }
+          : about === 'line' && atCursor
+            ? { block: atCursor.name, line: cursorLine! }
+            : blockOk
+              ? { block: activeBlock.name }
+              : {};
     const stepList = steps
       .split(/[\s,]+/)
       .map((s) => s.trim())
@@ -407,7 +464,11 @@ function AddNote({ doc, canEdit }: { doc: NotesDoc; canEdit: boolean }) {
       ...(stepList.length ? { steps: stepList } : {}),
       ...target,
     });
-    change(c);
+    const bridge = getEditorBridge();
+    if (c.extra && bridge) {
+      bridge.apply([c, c.extra]);
+      void reparseNow();
+    } else change(c);
     log(`Added ${kind} #${c.id}`);
     setText('');
     setSteps('');
@@ -446,6 +507,11 @@ function AddNote({ doc, canEdit }: { doc: NotesDoc; canEdit: boolean }) {
             >
               <option value="block" disabled={!blockOk}>
                 {blockOk ? `the block ${activeBlock.name}` : 'the open block (none)'}
+              </option>
+              <option value="lines" disabled={!range}>
+                {range
+                  ? `lines ${range.from}–${range.to} in ${range.block} (the selection)`
+                  : 'the selected lines (none)'}
               </option>
               <option value="line" disabled={!atCursor}>
                 {atCursor
@@ -536,6 +602,70 @@ function Sketch({ doc }: { doc: NotesDoc }) {
   );
 }
 
+/** The line diff of the project against the text it had at the hand-off (M22). */
+function DiffDialog({
+  old,
+  now,
+  round,
+  onClose,
+}: {
+  old: string;
+  now: string;
+  round: number;
+  onClose: () => void;
+}) {
+  const hunks = useMemo(() => diffHunks(old, now, 2), [old, now]);
+  const added = hunks.reduce((n, h) => n + h.lines.filter((l) => l.kind === 'add').length, 0);
+  const removed = hunks.reduce((n, h) => n + h.lines.filter((l) => l.kind === 'del').length, 0);
+  return (
+    <Dialog
+      label="Changes since the hand-off"
+      onClose={onClose}
+      className="wb-dialog wb-dialog-wide"
+    >
+      <h2>Changes since the hand-off of round {round}</h2>
+      <p className="small muted">
+        {added} line{added === 1 ? '' : 's'} added, {removed} removed. Click a line number to go to
+        it in the text.
+      </p>
+      <div className="diff" data-testid="diff-view">
+        {hunks.map((h, k) => (
+          <div key={k} className="diff-hunk">
+            {h.lines.map((l, j) => (
+              <div key={j} className={`diff-line d-${l.kind}`}>
+                <span className="diff-no">{l.old ?? ''}</span>
+                <button
+                  className="diff-no link"
+                  disabled={l.new === undefined}
+                  onClick={() => {
+                    if (l.new === undefined) return;
+                    const offset =
+                      now
+                        .split('\n')
+                        .slice(0, l.new - 1)
+                        .join('\n').length + (l.new > 1 ? 1 : 0);
+                    getEditorBridge()?.reveal(offset);
+                    onClose();
+                  }}
+                >
+                  {l.new ?? ''}
+                </button>
+                <span className="diff-sign">
+                  {l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}
+                </span>
+                <code>{l.text || ' '}</code>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="row">
+        <button onClick={onClose}>Close</button>
+      </div>
+    </Dialog>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // The hand-off dialog
 
@@ -582,6 +712,9 @@ export function HandoffDialog() {
       d = parseNotes(p);
       change({ from: 0, to: old.length, insert: text });
     }
+    // M22: the handed-off text, for the line diff against the AI's next version
+    const id = useWb.getState().id;
+    if (id) void setReviewBase(id, { text, round: parseNotes(p).revision, at: Date.now() });
     return handoffPrompt(p, d, statuses, fileName, new URL('ai-reference.md', location.href).href);
   };
   const copy = () => {
@@ -611,7 +744,14 @@ export function HandoffDialog() {
       );
       return;
     }
-    change({ from: 0, to: project.files[0]!.text.length, insert: text });
+    const id = useWb.getState().id;
+    const old = project.files[0]!.text;
+    // M22: the diff compares with the handed-off text; a paste without a hand-off compares with what it replaced
+    if (id)
+      void getReviewBase(id).then((b) => {
+        if (!b) void setReviewBase(id, { text: old, round: doc.revision, at: Date.now() });
+      });
+    change({ from: 0, to: old.length, insert: text });
     log('Replaced the project with the AI’s new version (Undo restores the old one)');
     setDialog(null);
     setSide('notes');

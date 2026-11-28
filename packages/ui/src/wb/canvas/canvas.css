@@ -626,3 +626,19 @@ path.cc-wire.draft {
 .wb .rv .cv-tools button {
   padding: 0 6px;
 }
+
+/* review notes on the canvas (M22) */
+.cv-note {
+  cursor: pointer;
+}
+.cv-note circle {
+  fill: var(--note-accent);
+  stroke: var(--panel);
+  stroke-width: 1.5;
+}
+.cv-note text {
+  fill: var(--note-accent-text);
+  font-size: 10px;
+  text-anchor: middle;
+  pointer-events: none;
+}

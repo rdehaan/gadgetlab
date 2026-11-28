@@ -44,6 +44,7 @@ export * from './coverage';
 export * from './shrink';
 export * from './explain';
 export * from './canonical';
+export * from './diff';
 export * from './notes';
 export * from './reductionView';
 export * from './rowsView';

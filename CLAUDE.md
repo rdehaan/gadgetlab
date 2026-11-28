@@ -29,7 +29,9 @@ whole before starting a milestone.
   failing instances and explanations of false queries (FUTURE.md priority 7, without a
   language change; `gadgetlab shrink`, `gadgetlab explain`, `help/guide/evidence.md`). M21 to
   M24 follow `docs/PLAN-M21-M24.md`: M21 added generator blocks, `instances from <generator>
-  with …` (also `std:gen_*`), `balance.` and `up to renaming.` (`help/guide/families.md`).
+  with …` (also `std:gen_*`), `balance.` and `up to renaming.` (`help/guide/families.md`); M22
+  the line diff since the hand-off, notes on line ranges (`%@ end #id`) and note markers on the
+  canvas; M23 a guided tour for every gallery example.
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -139,7 +141,9 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
 - Review notes (M19): `notes.ts` parses the `%@` comments (sketch, rounds, threads, the
   `checked` stamp), computes their edits, the overview and the hand-off. Notes are left out of
   assembled programs and block fingerprints, so they never make a result stale. The app's part
-  is `Notes.tsx` (the Notes tab and the hand-off dialog); the editor shades note lines.
+  is `Notes.tsx` (the Notes tab and the hand-off dialog); the editor shades note lines. M22:
+  `diff.ts` (the line diff), `noteMarkers` (elements a note's lines mention, drawn by
+  `Canvas.tsx`), the handed-off text kept per project in IndexedDB (`persist.ts`).
 - Coverage and shrinking (M20): `coverage.ts` (rule probes, used relation rows, collected per
   test run in `testrun.ts`) and `shrink.ts` (delta debugging, family membership up to renaming).
   The app's parts are the Coverage section of `TestResults.tsx` and `Shrink.tsx`.

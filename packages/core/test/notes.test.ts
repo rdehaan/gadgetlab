@@ -10,6 +10,7 @@ import {
   DEFAULT_LIMITS,
   handoffPrompt,
   lint,
+  noteMarkers,
   parseNotes,
   parseProject,
   replyEdit,
@@ -230,5 +231,88 @@ describe('notes and checks', () => {
     expect(text).toContain('- S2: Each clause is an OR of its literals. (not implemented yet)');
     expect(text).toContain('- `varg`: ok');
     expect(text).toContain('```gdg\ngadgetlab 1');
+  });
+});
+
+describe('ranges and canvas markers (M22)', () => {
+  const text = `gadgetlab 1
+${COL3.replace('gadgetlab 1\n', '')}
+gadget g : col3 {
+  ports { a. b. }
+  facts {
+    node(a; b; x; y).
+    %@ highlight #h1 (ai): The path from a to b.
+    edge(a,x).
+    edge(x,b).
+    %@ end #h1
+    edge(y,b).
+    %@ question #q1 (human): Why y?
+    edge(y,a).
+  }
+}
+`;
+  it('an end line closes the range of a note', () => {
+    const p = parseProject(text, 'r.gdg');
+    const doc = parseNotes(p);
+    expect(doc.problems).toEqual([]);
+    const h1 = doc.threads.find((t) => t.id === 'h1')!;
+    const lines = text.split('\n');
+    expect(lines[h1.anchorLine! - 1]).toContain('edge(a,x)');
+    expect(lines[h1.anchorEnd! - 1]).toContain('edge(x,b)');
+    expect(doc.threads.find((t) => t.id === 'q1')!.anchorEnd).toBeUndefined();
+  });
+
+  it('marks the elements of the lines a note points at', () => {
+    const p = parseProject(text, 'r.gdg');
+    const doc = parseNotes(p);
+    const facts = [
+      { pred: 'edge', args: ['a', 'x'], statements: [1] },
+      { pred: 'edge', args: ['x', 'b'], statements: [2] },
+      { pred: 'edge', args: ['y', 'b'], statements: [3] },
+      { pred: 'edge', args: ['y', 'a'], statements: [4] },
+    ];
+    // statement indices of the facts block: 0 is node(…); note lines are comments, not statements
+    const marks = noteMarkers(p, doc, 'g', facts);
+    expect([...marks.keys()].sort()).toEqual(['a', 'b', 'x', 'y']);
+    expect(marks.get('x')!.map((t) => t.id)).toEqual(['h1']);
+    expect(
+      marks
+        .get('a')!
+        .map((t) => t.id)
+        .sort(),
+    ).toEqual(['h1', 'q1']);
+  });
+
+  it('reports an end without its note', () => {
+    const p = parseProject(text.replace('%@ end #h1', '%@ end #h9'), 'r.gdg');
+    expect(parseNotes(p).problems.map((x) => x.message)).toEqual([
+      'an end of #h9, but no note has that id',
+    ]);
+  });
+});
+
+describe('adding a note on a range (M22)', () => {
+  it('writes an end line after the last line of the range', () => {
+    const p = parseProject(TEXT, 'review.gdg');
+    const doc = parseNotes(p);
+    const lines = TEXT.split('\n');
+    const first = lines.findIndex((l) => l.includes('edge(t,f).')) + 1;
+    const last = lines.findIndex((l) => l.includes('edge(pos,base).')) + 1;
+    const c = addNoteEdit(p, doc, {
+      kind: 'highlight',
+      author: 'human',
+      text: 'The whole construction.',
+      block: 'varg',
+      line: first,
+      endLine: last,
+    });
+    expect(c.extra).toBeDefined();
+    const after = parseProject(applyChanges(TEXT, [c, c.extra!]), 'review.gdg');
+    const d2 = parseNotes(after);
+    expect(d2.problems).toEqual([]);
+    const h = d2.threads.find((t) => t.id === c.id)!;
+    const out = after.files[0]!.text.split('\n');
+    expect(out[h.anchorLine! - 1]).toContain('edge(t,f).');
+    expect(out[h.anchorEnd! - 1]).toContain('edge(pos,base).');
   });
 });

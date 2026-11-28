@@ -123,3 +123,50 @@ test('the hand-off adds a round and the stamp, and takes the new version back', 
   await expect(page.getByTestId('notes-panel')).toContainText('round 4');
   expect(errors).toEqual([]);
 });
+
+// Milestone 22: the line diff against the handed-off text, and notes on the canvas
+test('the changes since the hand-off show line by line', async ({ page, context }) => {
+  const errors = collectErrors(page);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openText(page, EXAMPLE, 'review.gdg');
+  await page.getByTestId('side-notes').click();
+  await page.getByTestId('open-handoff').click();
+  await page.getByTestId('handoff-copy').click();
+  await expect(page.getByTestId('handoff-done')).toContainText('Copied');
+  const next = (await editorText(page)).replace(
+    'test tiny on sat3_to_is',
+    'test tiny_one on sat3_to_is',
+  );
+  await page.getByTestId('handoff-paste').fill(next);
+  await page.getByTestId('handoff-replace').click();
+  await page.getByTestId('show-diff').click();
+  const diff = page.getByTestId('diff-view');
+  await expect(diff.locator('.d-del')).toContainText('test tiny on sat3_to_is');
+  await expect(diff.locator('.d-add')).toContainText('test tiny_one on sat3_to_is');
+  expect(errors).toEqual([]);
+});
+
+test('a note inside a gadget marks its elements on the canvas', async ({ page }) => {
+  const errors = collectErrors(page);
+  const worked = readFileSync(
+    new URL('../../../examples/sat3_to_col3.gdg', import.meta.url),
+    'utf8',
+  );
+  await openText(
+    page,
+    worked.replace(
+      '    edge(a,x). edge(b,y).',
+      '    %@ question #q1 (ai, open): Why does x sit between a and the rest?\n    edge(a,x). edge(b,y).',
+    ),
+    'marks.gdg',
+  );
+  await page.getByTestId('tree-or2').click();
+  await expect(page.getByTestId('note-mark-x')).toBeVisible();
+  // the note points at its next line, which holds the five inner edges, not the palette
+  await expect(page.getByTestId('note-mark-out')).toBeVisible();
+  await expect(page.getByTestId('note-mark-base')).toHaveCount(0);
+  await page.getByTestId('note-mark-x').click();
+  await expect(page.getByTestId('notes-panel')).toBeVisible();
+  await expect(page.getByTestId('note-q1')).toHaveClass(/focused/);
+  expect(errors).toEqual([]);
+});

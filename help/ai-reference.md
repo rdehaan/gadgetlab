@@ -138,6 +138,7 @@ header       = "round" int "(" author ")" ":" text
              | "implements" step { "," step }
              | kind id "(" author [ "," status ] ")" [ "[" step { "," step } "]" ] ":" text
              | "reply" id "(" author ")" ":" text
+             | "end" id                                    (* M22: closes the range of a note *)
              | "checked" int ":" { name "=" status-word ":" hex } ;
 kind         = "question" | "note" | "highlight" | "change" | "todo" ;
 author       = "ai" | "human" ;
@@ -153,7 +154,8 @@ step         = "S" digit { letter | digit | "." } ;  (* S1, S2a, S3.1 *)
 - **Attachment.** A thread or `implements` line directly above a block belongs to that block:
   only note lines may stand between them, and no empty line. A thread inside a block body
   belongs to the block and points at the next line that is neither blank nor a comment (its
-  `anchorLine`). A thread followed by an empty line, or after the last block, is about the
+  `anchorLine`); with a later `%@ end #<id>` in the same block it points at every line up to the
+  last one before the end line (`anchorEnd`, M22). A thread followed by an empty line, or after the last block, is about the
   project. `round`, `sketch` and `checked` lines are always about the project and go at the top,
   after the version line and the includes: rounds (oldest first), the stamp, then the sketch.
 - Ids are unique in the file. The convention is a letter for the kind and a number: `q1`, `c1`,
@@ -204,7 +206,8 @@ Each round:
 5. Raise your own points as new notes with fresh ids (questions `q`, changes
    `c`, todos `t`, notes `n`, highlights `h`, numbered on from the highest
    id in the file): put a note directly above the block it is about, or inside
-   the block just above the line it points at. Use `highlight` to point the
+   the block just above the line it points at; to point at several lines, close
+   the range with `%@ end #<id>` after its last line. Use `highlight` to point the
    author at a line worth reading, `question` for what only the author can
    decide, `todo` for work left, `note` for anything else.
 6. Run `gadgetlab check <file>.gdg --json` and fix what fails, or explain in a
@@ -1179,7 +1182,7 @@ gadgetlab --version
   rounds, the sketch with the blocks implementing each step, the threads (open first) and the
   malformed note lines. `--json` prints `{ gadgetlab, file, revision, rounds: [{ n, author,
   text, line }], sketch: [{ step, text, line, implementedBy }], threads: [{ id, kind, author,
-  status?, steps, block?, anchorLine?, line, text, replies: [{ author, text, line }],
+  status?, steps, block?, anchorLine?, anchorEnd?, line, text, replies: [{ author, text, line }],
   waitingFor }], checked?: { round, entries: { <block>: { status, hash } } }, problems: [{ line,
   message }] }`; `waitingFor` is `ai` when the thread's last word is the human's. `--prompt`
   checks the project and prints the hand-off Markdown (the protocol, the threads, the sketch,

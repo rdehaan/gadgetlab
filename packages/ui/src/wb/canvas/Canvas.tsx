@@ -10,7 +10,10 @@ import {
   freshName,
   kindPrefix,
   layoutOf,
+  noteMarkers,
+  parseNotes,
   viewOf,
+  type NoteThread,
   type EditOp,
   type FactBlock,
   type GroundFact,
@@ -24,7 +27,7 @@ import {
   type Shape,
   type ViewRule,
 } from '@gadgetlab/core';
-import { log, openHelp } from '../store';
+import { focusNote, log, openHelp, useWb } from '../store';
 import { FactForm, type PendingFact } from './FactForm';
 import { autoLayout, circleLayout, freeSpot, placeNear } from './layout';
 import {
@@ -161,6 +164,15 @@ export function GraphCanvas({
     [problem, view, facts, ports, block],
   );
   const byId = useMemo(() => new Map(scene.elements.map((e) => [e.id, e])), [scene]);
+  // M22: review notes that point at lines of this block mark the elements of those lines
+  const project = useWb((s) => s.project);
+  const noteMarks = useMemo(
+    () =>
+      viewKey
+        ? new Map<string, NoteThread[]>()
+        : noteMarkers(project, parseNotes(project), block.name, facts),
+    [project, block.name, facts, viewKey],
+  );
 
   // ------------------------------------------------------------- positions
   /** False until the view has been fitted to the drawing; set back to refit. */
@@ -840,6 +852,27 @@ export function GraphCanvas({
           <text className="cv-order" x={-R - 4} y={-R}>
             {members.indexOf(el.id) + 1}
           </text>
+        )}
+        {noteMarks.has(el.id) && (
+          <g
+            className="cv-note"
+            transform={`translate(${R - 2},${-R - 2})`}
+            data-testid={`note-mark-${el.id}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              focusNote(noteMarks.get(el.id)![0]!.id);
+            }}
+          >
+            <title>
+              {noteMarks
+                .get(el.id)!
+                .map((t) => `#${t.id} ${t.kind}: ${t.text}`)
+                .join('\n')}
+            </title>
+            <circle r={8} />
+            <text y={4}>✎</text>
+          </g>
         )}
       </g>
     );

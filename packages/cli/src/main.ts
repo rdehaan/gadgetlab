@@ -1030,6 +1030,7 @@ function notesJson(doc: NotesDoc, project: Project) {
       steps: t.steps,
       ...(t.block ? { block: t.block } : {}),
       ...(t.anchorLine ? { anchorLine: t.anchorLine } : {}),
+      ...(t.anchorEnd ? { anchorEnd: t.anchorEnd } : {}),
       line: t.line,
       text: t.text,
       replies: t.replies.map(({ author, text, line }) => ({ author, text, line })),
@@ -1156,7 +1157,7 @@ async function notesCommand(args: string[]): Promise<number> {
     out.push('', `${title}:`);
     for (const t of list) {
       out.push(
-        `  #${t.id} ${t.kind} (${t.author}${t.status ? `, ${t.status}` : ''})${t.block ? ` on ${t.block}` : ''}${t.anchorLine ? ` line ${t.anchorLine}` : ''}${t.steps.length ? ` [${t.steps.join(', ')}]` : ''}: ${t.text.replace(/\n+/g, ' ')}`,
+        `  #${t.id} ${t.kind} (${t.author}${t.status ? `, ${t.status}` : ''})${t.block ? ` on ${t.block}` : ''}${t.anchorLine ? (t.anchorEnd ? ` lines ${t.anchorLine}-${t.anchorEnd}` : ` line ${t.anchorLine}`) : ''}${t.steps.length ? ` [${t.steps.join(', ')}]` : ''}: ${t.text.replace(/\n+/g, ' ')}`,
       );
       for (const r of t.replies)
         out.push(`      reply (${r.author}): ${r.text.replace(/\n+/g, ' ')}`);

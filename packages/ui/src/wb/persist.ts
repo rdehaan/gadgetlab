@@ -73,3 +73,12 @@ export class IdbResultCache implements ResultCache<ObjectReport> {
     await idbPut('results', fp, slim);
   }
 }
+
+/**
+ * The text a project had when it was last handed off to an AI (M22), so that
+ * the Notes tab can show a line diff of the AI's new version against it.
+ */
+export const getReviewBase = (id: string) =>
+  idbGet<{ text: string; round: number; at: number }>('meta', `review:${id}`);
+export const setReviewBase = (id: string, base: { text: string; round: number; at: number }) =>
+  idbPut('meta', `review:${id}`, base).catch(() => {});

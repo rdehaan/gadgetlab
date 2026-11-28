@@ -23,6 +23,7 @@
 import type { TextChange } from './edits';
 import type { Block, Project, ProjectDiagnostic } from './model';
 import { diagAt } from './model';
+import { statementsOf } from './lint';
 import type { SourceFile } from './source';
 
 export const NOTE_KINDS = ['question', 'note', 'highlight', 'change', 'todo'] as const;
@@ -64,6 +65,11 @@ export interface NoteThread {
   block?: string;
   /** For a note inside a block body: the line it points at (the next line that is not a comment). */
   anchorLine?: number;
+  /**
+   * M22: the last line of the range a note points at, when an `%@ end #<id>` line closes it;
+   * the range is then every line from `anchorLine` to here.
+   */
+  anchorEnd?: number;
 }
 
 export interface SketchStep {
@@ -265,6 +271,7 @@ export function parseNotes(project: Project): NotesDoc {
   const problem = (message: string, span: NoteSpan) => doc.problems.push({ message, span });
   const byId = new Map<string, NoteThread>();
   const replies: { id: string; reply: NoteReply }[] = [];
+  const ends: { id: string; line: number; span: NoteSpan; block?: string | undefined }[] = [];
   for (let k = 0; k < raw.length; k++) {
     const r = raw[k]!;
     if (r.rest === '' || /^(\s\s|\t)/.test(r.rest)) {
@@ -338,6 +345,16 @@ export function parseNotes(project: Project): NotesDoc {
         continue;
       }
       doc.implements.set(target.name, [...(doc.implements.get(target.name) ?? []), ...steps]);
+      continue;
+    }
+    if (kw === 'end') {
+      // M22: `%@ end #<id>` closes the range of lines a note inside a block points at
+      const m = /^\s+#([A-Za-z0-9_-]+)\s*$/.exec(after);
+      if (!m) {
+        problem('an end line reads `%@ end #<id>`', span);
+        continue;
+      }
+      ends.push({ id: m[1]!, line: r.line, span, block: where.inside?.name });
       continue;
     }
     if (kw === 'checked') {
@@ -428,7 +445,7 @@ export function parseNotes(project: Project): NotesDoc {
       continue;
     }
     problem(
-      `unknown note keyword \`${kw || body.trim().split(/\s/)[0]}\`: use round, sketch, implements, ${NOTE_KINDS.join(', ')}, reply or checked`,
+      `unknown note keyword \`${kw || body.trim().split(/\s/)[0]}\`: use round, sketch, implements, ${NOTE_KINDS.join(', ')}, reply, end or checked`,
       span,
     );
   }
@@ -438,6 +455,19 @@ export function parseNotes(project: Project): NotesDoc {
     else t.replies.push(reply);
   }
   for (const t of doc.threads) t.replies.sort((a, b) => a.span.start - b.span.start);
+  for (const e of ends) {
+    const t = byId.get(e.id);
+    if (!t) problem(`an end of #${e.id}, but no note has that id`, e.span);
+    else if (t.anchorLine === undefined || e.block !== t.block || e.line <= t.anchorLine)
+      problem(`the end of #${e.id} must stand after the note, inside the same block`, e.span);
+    else if (t.anchorEnd !== undefined) problem(`#${e.id} is ended twice`, e.span);
+    else {
+      // the last line before the end marker that is not a note line
+      let last = e.line - 1;
+      while (last > t.anchorLine && isNoteLine(file.text.split('\n')[last - 1] ?? '')) last--;
+      t.anchorEnd = last;
+    }
+  }
   const steps = new Set(doc.sketch.map((s) => s.step));
   if (steps.size) {
     for (const t of doc.threads)
@@ -472,6 +502,48 @@ function isProjectLevel(file: SourceFile, offset: number, next: Block): boolean 
   let k = 0;
   while (k < lines.length && isNoteLine(lines[k]!)) k++;
   return lines.slice(k, -1).some((l) => l.trim() === '');
+}
+
+/**
+ * M22: the elements of a block's facts that open notes point at: the
+ * elements of the ground facts produced by the statements on a note's lines.
+ * For the canvas, which marks them.
+ */
+export function noteMarkers(
+  project: Project,
+  doc: NotesDoc,
+  block: string,
+  facts: { args: string[]; pred: string; statements: number[] }[],
+): Map<string, NoteThread[]> {
+  const out = new Map<string, NoteThread[]>();
+  const b = project.byName.get(block);
+  const sub = b?.subs.find((x) => x.name === 'facts');
+  if (!b || !sub || b.file !== project.files[0]) return out;
+  const threads = doc.threads.filter(
+    (t) => t.block === block && t.anchorLine !== undefined && t.status !== 'resolved',
+  );
+  if (!threads.length) return out;
+  const problem =
+    b.kind === 'instance' || b.kind === 'gadget' ? project.byName.get(b.problem.name) : undefined;
+  const sig = problem?.kind === 'problem' ? problem.instanceSig : [];
+  // the line of each fact statement of the sub-block
+  const stmts = statementsOf(sub);
+  const lineOf = stmts.map((st) => sub.file.position(sub.bodyStart + st.start).line);
+  for (const t of threads) {
+    const from = t.anchorLine!;
+    const to = t.anchorEnd ?? from;
+    for (const f of facts) {
+      if (!f.statements.some((k) => lineOf[k]! >= from && lineOf[k]! <= to)) continue;
+      const decl = sig.find((d) => d.name === f.pred && d.args.length === f.args.length);
+      f.args.forEach((a, k) => {
+        if (decl && decl.args[k] !== 'elem') return;
+        const list = out.get(a) ?? [];
+        if (!list.includes(t)) list.push(t);
+        out.set(a, list);
+      });
+    }
+  }
+  return out;
 }
 
 /** The note problems as lint warnings (L20). */
@@ -641,6 +713,8 @@ export interface NewNote {
   block?: string;
   /** A line inside the block that the note points at (1-based, in the root file). */
   line?: number;
+  /** M22: the last line of a range from `line`; an `%@ end #<id>` line then closes it. */
+  endLine?: number;
 }
 
 /** Inserts a new note: before its block, before a line inside it, or after the project head. */
@@ -648,7 +722,7 @@ export function addNoteEdit(
   project: Project,
   doc: NotesDoc,
   note: NewNote,
-): TextChange & { id: string } {
+): TextChange & { id: string; extra?: TextChange } {
   const file = project.files[0]!;
   const text = file.text;
   const id = nextNoteId(doc, note.kind);
@@ -661,7 +735,18 @@ export function addNoteEdit(
       const at = lineOffset(text, note.line);
       if (at !== undefined && at > b.span.start && at < b.span.end) {
         const indent = /^\s*/.exec(text.slice(at, text.indexOf('\n', at) >>> 0))![0];
-        return { id, from: at, to: at, insert: `${noteText(header, note.text, indent)}\n` };
+        const start = { id, from: at, to: at, insert: `${noteText(header, note.text, indent)}\n` };
+        // M22: a range ends with an end line after its last line
+        if (note.endLine !== undefined && note.endLine > note.line) {
+          const endAt = lineOffset(text, note.endLine + 1);
+          const stop = endAt === undefined ? text.length : endAt - 1;
+          if (stop < b.span.end)
+            return {
+              ...start,
+              extra: { from: stop, to: stop, insert: `\n${indent}%@ end #${id}` },
+            };
+        }
+        return start;
       }
     }
     const at = lineStart(text, b.span.start);
@@ -784,7 +869,8 @@ Each round:
 5. Raise your own points as new notes with fresh ids (questions \`q\`, changes
    \`c\`, todos \`t\`, notes \`n\`, highlights \`h\`, numbered on from the highest
    id in the file): put a note directly above the block it is about, or inside
-   the block just above the line it points at. Use \`highlight\` to point the
+   the block just above the line it points at; to point at several lines, close
+   the range with \`%@ end #<id>\` after its last line. Use \`highlight\` to point the
    author at a line worth reading, \`question\` for what only the author can
    decide, \`todo\` for work left, \`note\` for anything else.
 6. Run \`gadgetlab check <file>.gdg --json\` and fix what fails, or explain in a
@@ -809,7 +895,7 @@ export function handoffPrompt(
   const open = doc.threads.filter((t) => t.status === 'open');
   const waiting = open.filter((t) => (t.replies.at(-1)?.author ?? t.author) === 'human');
   const show = (t: NoteThread) => {
-    const head = `- **#${t.id}** ${t.kind} by ${t.author}${t.block ? ` on \`${t.block}\`` : ''}${t.anchorLine ? ` (line ${t.anchorLine})` : ''}${t.steps.length ? ` [${t.steps.join(', ')}]` : ''}: ${t.text.replace(/\n+/g, ' ')}`;
+    const head = `- **#${t.id}** ${t.kind} by ${t.author}${t.block ? ` on \`${t.block}\`` : ''}${t.anchorLine ? (t.anchorEnd ? ` (lines ${t.anchorLine}-${t.anchorEnd})` : ` (line ${t.anchorLine})`) : ''}${t.steps.length ? ` [${t.steps.join(', ')}]` : ''}: ${t.text.replace(/\n+/g, ' ')}`;
     return [
       head,
       ...t.replies.map((r) => `  - reply by ${r.author}: ${r.text.replace(/\n+/g, ' ')}`),

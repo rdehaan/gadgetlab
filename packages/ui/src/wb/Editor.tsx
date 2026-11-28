@@ -373,6 +373,7 @@ export function Editor() {
         });
       },
       cursor: () => view.state.selection.main.head,
+      selection: () => ({ from: view.state.selection.main.from, to: view.state.selection.main.to }),
       undo: () => undo(view),
       redo: () => redo(view),
       focus: () => view.focus(),
@@ -411,7 +412,12 @@ export function Editor() {
     if (!view || project.files[0]?.name !== fileName) return;
     const anchors = parseNotes(project)
       .threads.filter((t) => t.kind === 'highlight' && t.status !== 'resolved' && t.anchorLine)
-      .map((t) => t.anchorLine!);
+      .flatMap((t) =>
+        Array.from(
+          { length: (t.anchorEnd ?? t.anchorLine!) - t.anchorLine! + 1 },
+          (_, k) => t.anchorLine! + k,
+        ),
+      );
     view.dispatch({ effects: setNoteAnchors.of(anchors) });
   }, [project, fileName]);
 

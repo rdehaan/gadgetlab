@@ -30,8 +30,8 @@ result stale, and a file with notes is still an ordinary project. Open the galle
    shows which blocks implement each step and which steps have no block yet. Run all checks to
    see what holds.
 4. **Answer.** Reply to the AI's questions, resolve what is settled, and add questions, change
-   requests and to-dos of your own: on a block, on the line at the cursor, or on the whole
-   project. You can also edit the project yourself.
+   requests and to-dos of your own: on a block, on the line at the cursor, on the selected
+   lines, or on the whole project. You can also edit the project yourself.
 5. **Hand off.** Press **Hand off to the AI…**. The dialog adds a round line with your summary
    and records every block with its status (the `checked` stamp). It then copies the
    instructions, the open threads, the statuses and the whole file for the AI. Paste that into
@@ -39,8 +39,9 @@ result stale, and a file with notes is still an ordinary project. Open the galle
    dialog and press **Replace the project text**. This is one edit, so Undo brings the old
    version back.
 6. **Review the new version.** The Notes tab now starts with **Since the hand-off of round n**.
-   It lists the blocks the AI changed, added or removed, with their status then and now. Then
-   go back to step 3.
+   It lists the blocks the AI changed, added or removed, with their status then and now.
+   **Show the changes line by line** opens a diff of the new text against the one you handed
+   off. Then go back to step 3.
 
 The loop ends when every step of the sketch is implemented, every thread is resolved, and the
 checks say what the proof claims. Usually that means Verified gadget lemmas and a Tested
@@ -103,7 +104,8 @@ depends on S2:
 ```
 
 The editor shades note lines, marks each note's first line with a bar in its colour, and marks
-the line an open highlight points at. Two threads are open now. #q4 asks whether to add a larger
+the lines an open highlight points at. On the canvas, a ✎ badge marks the elements of the lines
+an open note points at; clicking it opens the note in the Notes tab. Two threads are open now. #q4 asks whether to add a larger
 test, and #t1 asks you to freeze `tri`'s relation once you agree with it. Answer #q4 in the
 Notes tab, then hand the project off. That is round 4.
 
@@ -130,8 +132,8 @@ of the header above it. `%@` alone is an empty line inside the text, which start
 - **Sketch steps** in `[…]` say what a thread is about. They must be steps of the sketch.
 - **Where a note belongs.** A note directly above a block belongs to that block. Other notes
   may stand between it and the block, but no empty line. A note inside a block belongs to the
-  block and points at the next line that is not a comment. A note followed by an empty line is
-  about the whole project.
+  block and points at the next line that is not a comment, or at every line up to its
+  `%@ end #<id>` line. A note followed by an empty line is about the whole project.
 - **Rounds and the stamp.** The author's hand-off adds the round line and writes the stamp. The
   AI adds its own round line and leaves the stamp alone. The app compares the stamp with the
   AI's version to show what changed.

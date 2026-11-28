@@ -322,6 +322,27 @@ export const CLI_JSON_SCHEMA: JsonSchema = {
                       ['byK', 'warn'],
                       'When the source problem declares a parameter (M16)',
                     ),
+                    renamed: obj(
+                      {
+                        dropped: num('Instances left out as renamings of earlier ones'),
+                        exact: {
+                          type: 'boolean',
+                          description:
+                            'False if some key was the refined colouring, not the exact form',
+                        },
+                      },
+                      ['dropped', 'exact'],
+                      'M21, `up to renaming.`',
+                    ),
+                    balance: obj(
+                      {
+                        yes: num('Yes-instances kept'),
+                        no: num('No-instances kept'),
+                        dropped: num('Instances dropped to balance, undecided ones included'),
+                      },
+                      ['yes', 'no', 'dropped'],
+                      'M21, `balance.`',
+                    ),
                   },
                   [
                     'instances',
@@ -520,6 +541,7 @@ const SHAPE_TITLES: Record<BlockShape, string> = {
   reduction: '`reduction`',
   test: '`test`',
   synthesis: '`synthesis`',
+  generator: '`generator`',
 };
 
 function table(head: string[], rows: string[][]): string {

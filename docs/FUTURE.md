@@ -35,10 +35,9 @@ From writing fourteen examples, the exercise, and the stress test of M13:
 ## Status
 
 Built since this list was written: priorities 1 and 2 (M14, M15), 3 (M15: the formula view; M16:
-the grid view), 4 (M17), 5 (M16), 6 (M18), and from 7 coverage, shrinking and explanations (M20). M19 added a
+the grid view), 4 (M17), 5 (M16), 6 (M18), and 7 (M20: coverage, shrinking, explanations; M21: generator families). M19 added a
 direction the author asked for later: review notes for a loop between the author and an AI
-(`help/guide/review.md`). Still open from 7: a generator library and balanced families (they
-need test options, a language change).
+(`help/guide/review.md`). M22 to M24 follow `docs/PLAN-M21-M24.md`.
 
 ## Priorities
 

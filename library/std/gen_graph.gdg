@@ -1,0 +1,13 @@
+gadgetlab 1
+
+% std:gen_graph — every graph on n nodes (node and undirected edge(X, Y), one
+% orientation, no loops), for the signature of std:col3. With `up to
+% renaming.` a test keeps one graph per isomorphism class: 11 for n = 4, 34
+% for n = 5. Use with `instances from std:gen_graph with n = 4.`
+generator gen_graph {
+  instances {
+    #const n = 4.
+    node(v(1..n)).
+    { edge(X,Y) : node(X), node(Y), X < Y }.
+  }
+}

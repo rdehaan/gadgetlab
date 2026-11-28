@@ -359,6 +359,9 @@ class FileParser {
           order: [...SYNTHESIS_DEFAULTS.order],
         };
         break;
+      case 'generator':
+        block = { ...base, kind, span: name.span };
+        break;
       case 'test':
         this.expect('id', 'on', '`on` and a reduction name');
         block = {
@@ -611,7 +614,23 @@ class FileParser {
       if (w0 === 'instances' && rest[0] === 'from') {
         if (block.instancesFrom) return err('`instances from` is given twice');
         const refs: Ref[] = [];
-        const names = toks.slice(2);
+        let names = toks.slice(2);
+        // M21: `instances from <generator> with c = v, … .`
+        const withAt = names.findIndex((t) => is(t, 'id', 'with'));
+        const withToks = withAt >= 0 ? names.slice(withAt + 1) : undefined;
+        if (withAt >= 0) names = names.slice(0, withAt);
+        // M21: `std:<name>`, a library generator, loaded without an include line
+        if (names.length === 3 && is(names[0]!, 'id', 'std') && is(names[1]!, 'p', ':')) {
+          const n = names[2]!;
+          if (n.k !== 'id' || !NAME.test(n.v))
+            return err(`expected a library generator after \`std:\`, found ${describe(n)}`);
+          block.generatorStd = `std:${n.v}`;
+          this.out.includes.push({
+            target: `std:${n.v}`,
+            span: this.file.span(names[0]!.start, n.end),
+          });
+          names = [n];
+        }
         for (let k = 0; k < names.length; k++) {
           const n = names[k]!;
           if (k % 2 === 1) {
@@ -619,11 +638,43 @@ class FileParser {
             continue;
           }
           if (n.k !== 'id' || !NAME.test(n.v))
-            return err(`expected an instance name, found ${describe(n)}`);
+            return err(`expected an instance or generator name, found ${describe(n)}`);
           refs.push({ name: n.v, span: this.file.span(n.start, n.end) });
         }
         if (refs.length === 0 || names.length % 2 === 0)
-          return err('expected instance names after `instances from`');
+          return err('expected instance names or a generator after `instances from`');
+        if (withToks) {
+          if (refs.length !== 1) return err('`with` gives the constants of one generator');
+          const consts: { name: string; value: number }[] = [];
+          // c = v , c = v …  (a value may be negative)
+          let k = 0;
+          while (k < withToks.length) {
+            const c = withToks[k];
+            const eq = withToks[k + 1];
+            let v = withToks[k + 2];
+            let sign = 1;
+            if (v && is(v, 'p', '-')) {
+              sign = -1;
+              v = withToks[k + 3];
+              k++;
+            }
+            if (!c || c.k !== 'id' || !eq || !is(eq, 'p', '=') || !v || !/^[0-9]+$/.test(v.v))
+              return err(
+                'expected `with name = value, …` after the generator, with integer values',
+              );
+            if (consts.some((x) => x.name === c.v))
+              return err(`the constant \`${c.v}\` is given twice`);
+            consts.push({ name: c.v, value: sign * Number(v.v) });
+            k += 3;
+            if (k < withToks.length) {
+              if (!is(withToks[k]!, 'p', ',')) return err('expected `,` between constants');
+              k++;
+              if (k >= withToks.length) return err('expected a constant after `,`');
+            }
+          }
+          if (consts.length === 0) return err('expected constants after `with`');
+          block.generatorConsts = consts;
+        }
         block.instancesFrom = refs;
         return;
       }
@@ -873,26 +924,35 @@ class FileParser {
         }
         case 'mode':
           return w.length === 2 && ['concrete', 'abstract', 'both'].includes(w[1]!);
+        case 'balance':
+          return w.length === 1;
+        case 'up':
+          return w.length === 3 && w[1] === 'to' && w[2] === 'renaming';
         default:
           return undefined;
       }
     })();
     if (ok === undefined) {
       return err(
-        `unknown test option \`${name}\`; expected instances, limit, sample, timeout, expect, mode or witnesses`,
+        `unknown test option \`${name}\`; expected instances, limit, sample, timeout, expect, mode, witnesses, balance or up to renaming`,
       );
     }
     if (ok === null) return;
     if (!ok) return err(`malformed option \`${stmt.text}.\``);
-    if (block.options.some((o) => o.name === name)) return err(`option \`${name}\` is given twice`);
+    const key = name === 'up' ? 'renaming' : name;
+    if (block.options.some((o) => o.name === key))
+      return err(`option \`${stmt.text}\` is given twice`);
     const option: TestOption = {
-      name,
+      // `up to renaming.` is stored as the option `renaming`
+      name: name === 'up' ? 'renaming' : name,
       args:
-        name === 'sample'
-          ? [w[1]!, w[3]!]
-          : name === 'expect'
-            ? w.filter((_, k) => k % 2 === 1)
-            : w.slice(1),
+        name === 'up'
+          ? []
+          : name === 'sample'
+            ? [w[1]!, w[3]!]
+            : name === 'expect'
+              ? w.filter((_, k) => k % 2 === 1)
+              : w.slice(1),
       span: stmt.span,
     };
     block.options.push(option);

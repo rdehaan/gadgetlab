@@ -500,6 +500,7 @@ function kindIcon(kind: string): string {
     implement: '⇐',
     reduction: '→',
     test: 'T',
+    generator: '∗',
   };
   return icons[kind] ?? '·';
 }

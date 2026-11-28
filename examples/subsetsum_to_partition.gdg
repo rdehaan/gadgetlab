@@ -42,3 +42,13 @@ test subsetsum_to_partition_all on subsetsum_to_partition {
   witnesses all.
   expect levin.
 }
+
+% the same kind of family from the library's generator (M21), with four items:
+% one instance per multiset of sizes and target, as many yes- as no-instances
+test subsetsum_to_partition_balanced on subsetsum_to_partition {
+  instances from std:gen_subsetsum with n = 4, wmax = 3, tmax = 9.
+  up to renaming.
+  balance.
+  limit 0.
+  expect levin.
+}

@@ -37,6 +37,7 @@ import { CodeView } from './CodeView';
 import { StatusBadge } from './StatusBadge';
 import { ReductionPanel, TestPanel } from './TestResults';
 import { SynthesisPanel } from './Synthesis';
+import { GeneratorPanel } from './Families';
 import {
   download,
   engineFor,
@@ -71,6 +72,8 @@ export function Results() {
     );
   } else if (b.kind === 'synthesis') {
     body = <SynthesisPanel block={b} />;
+  } else if (b.kind === 'generator') {
+    body = <GeneratorPanel block={b} />;
   } else if (b.kind === 'test') {
     body = <TestPanel test={b} state={byName.get(b.name)} />;
   } else if (b.kind === 'reduction') {

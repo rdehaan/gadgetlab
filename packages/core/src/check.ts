@@ -345,12 +345,15 @@ export function projectDiagnostics(
 }
 
 /**
- * The blocks that get an object report: everything but problems, and
- * instances only when they state their answer (M14).
+ * The blocks that get an object report: everything but problems and
+ * generators (M21), and instances only when they state their answer (M14).
  */
 export function reportedBlocks(project: Project): Block[] {
   return project.blocks.filter(
-    (b) => b.kind !== 'problem' && (b.kind !== 'instance' || b.expect !== undefined),
+    (b) =>
+      b.kind !== 'problem' &&
+      b.kind !== 'generator' &&
+      (b.kind !== 'instance' || b.expect !== undefined),
   );
 }
 

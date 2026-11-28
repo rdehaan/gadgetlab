@@ -51,6 +51,7 @@ export function outline(project: Project): OutlineGroup[] {
     Implementations: [],
     Reductions: [],
     Tests: [],
+    Generators: [],
     Synthesis: [],
   };
   const gadgets = new Map<string, OutlineItem>();
@@ -83,6 +84,9 @@ export function outline(project: Project): OutlineGroup[] {
         break;
       case 'test':
         groups.Tests!.push(item(b));
+        break;
+      case 'generator':
+        groups.Generators!.push(item(b));
         break;
       case 'gadget':
       case 'synthesis':

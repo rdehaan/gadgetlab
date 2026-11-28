@@ -2,6 +2,7 @@
   "statuses": {
     "subsetsum_to_partition": "ok",
     "subsetsum_to_partition_all": "tested",
+    "subsetsum_to_partition_balanced": "tested",
     "subsetsum_yes": "verified",
     "subsetsum_no": "verified",
     "subsetsum_zero": "verified",
@@ -46,6 +47,46 @@
         "abstract"
       ],
       "complete": true
+    },
+    "subsetsum_to_partition_balanced": {
+      "instances": 84,
+      "decided": 84,
+      "source": {
+        "yes": 42,
+        "no": 42
+      },
+      "target": {
+        "yes": 42,
+        "no": 42
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 71,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 142,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": true,
+      "renamed": {
+        "dropped": 660,
+        "exact": true
+      },
+      "balance": {
+        "yes": 42,
+        "no": 42,
+        "dropped": 66
+      }
     },
     "subsetsum_reference": {
       "instances": 120,

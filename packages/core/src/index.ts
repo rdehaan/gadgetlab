@@ -43,6 +43,7 @@ export * from './testrun';
 export * from './coverage';
 export * from './shrink';
 export * from './explain';
+export * from './canonical';
 export * from './notes';
 export * from './reductionView';
 export * from './rowsView';

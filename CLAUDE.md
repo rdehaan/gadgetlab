@@ -27,7 +27,9 @@ whole before starting a milestone.
   project with notes, and the author's answers (`%@` comments, the Notes tab, the hand-off,
   `gadgetlab notes`, `help/guide/review.md`). M20 added coverage of tests, shrinking of
   failing instances and explanations of false queries (FUTURE.md priority 7, without a
-  language change; `gadgetlab shrink`, `gadgetlab explain`, `help/guide/evidence.md`).
+  language change; `gadgetlab shrink`, `gadgetlab explain`, `help/guide/evidence.md`). M21 to
+  M24 follow `docs/PLAN-M21-M24.md`: M21 added generator blocks, `instances from <generator>
+  with …` (also `std:gen_*`), `balance.` and `up to renaming.` (`help/guide/families.md`).
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -143,6 +145,11 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   The app's parts are the Coverage section of `TestResults.tsx` and `Shrink.tsx`.
   `explain.ts` (M20) explains a false `sat` query or an unrealisable row by a minimal set of
   facts; the app's **why?** is `Why` in `Results.tsx`.
+- Families (M21): generator blocks are resolved by `testGenerator` and run by
+  `assembleGenerator`/`generateInstances` (`testrun.ts`); `balanceFamily`, `previewFamily`;
+  `canonical.ts` is the canonical form for `up to renaming`. Library generators are
+  `library/std/gen_*.gdg` (one generator each, no problem; `library.test.ts` skips them,
+  `generators.test.ts` checks them). The app's part is `Families.tsx`.
 - Kinds of reductions live in `testrun.ts` too: solution counts (`expect parsimonious`), the
   total forward map (`expect levin`, in `witnessmap.ts`), `expect pls`, and `checkDependencies`
   for a reduction's `depends` statements, run over the whole family after its instances.

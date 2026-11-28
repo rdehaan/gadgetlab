@@ -228,6 +228,14 @@ function formatTest(o: ObjectReport): string[] {
       `${s.failures} failing, ${s.timeouts - overBudget} timed out` +
       `${overBudget ? `, ${overBudget} over the limit on solver calls` : ''}${s.errors ? `, ${s.errors} with errors` : ''}`,
   );
+  if (s.renamed)
+    out.push(
+      `  up to renaming: ${s.renamed.dropped} renamed instances left out${s.renamed.exact ? '' : ' (approximately)'}`,
+    );
+  if (s.balance)
+    out.push(
+      `  balanced: ${s.balance.yes} yes and ${s.balance.no} no kept, ${s.balance.dropped} dropped`,
+    );
   const maps = Object.entries(s.maps);
   if (maps.length)
     out.push(

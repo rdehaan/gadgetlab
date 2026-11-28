@@ -11,7 +11,7 @@ import {
 } from '@gadgetlab/core';
 import { Dialog } from './Dialog';
 import { STD_LIBRARY } from './examples';
-import { getEditorBridge, log, openTab, reparseNow, setDialog, useWb } from './store';
+import { getEditorBridge, log, openHelp, openTab, reparseNow, setDialog, useWb } from './store';
 
 export function LibraryDialog() {
   const project = useWb((s) => s.project);
@@ -88,7 +88,7 @@ export function LibraryDialog() {
               <code>{entry.target}</code>
             </h3>
             <p className="small">{entry.summary}</p>
-            <table className="wb-table small">
+            <table className="wb-table small" hidden={Boolean(entry.generator)}>
               <tbody>
                 <tr>
                   <th>Instance</th>
@@ -145,19 +145,38 @@ export function LibraryDialog() {
                 )}
               </tbody>
             </table>
-            <div className="row">
-              <button
-                className="primary"
-                onClick={() => void add(entry)}
-                disabled={included(entry)}
-                data-testid="lib-add"
-              >
-                {included(entry) ? 'Included' : 'Add to project'}
-              </button>
-              <span className="muted small">
-                writes <code>include "{entry.target}".</code> after the version line
-              </span>
-            </div>
+            {entry.generator ? (
+              <div className="row">
+                <code data-testid="lib-usage">{entry.generator.usage}</code>
+                <button
+                  onClick={() => void navigator.clipboard?.writeText(entry.generator!.usage)}
+                  data-testid="lib-copy-usage"
+                  title="Copy the line; put it in a test, instead of its instances { … }"
+                >
+                  Copy
+                </button>
+                <span className="muted small">
+                  a test line: no include needed. See{' '}
+                  <button className="wb-link" onClick={() => openHelp('guide/families')}>
+                    Families of instances
+                  </button>
+                </span>
+              </div>
+            ) : (
+              <div className="row">
+                <button
+                  className="primary"
+                  onClick={() => void add(entry)}
+                  disabled={included(entry)}
+                  data-testid="lib-add"
+                >
+                  {included(entry) ? 'Included' : 'Add to project'}
+                </button>
+                <span className="muted small">
+                  writes <code>include "{entry.target}".</code> after the version line
+                </span>
+              </div>
+            )}
           </section>
         )}
       </div>

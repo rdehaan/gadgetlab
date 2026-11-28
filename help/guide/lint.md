@@ -28,6 +28,7 @@ warnings appear inline in the editor and in the console, each with a link to its
 | [L18](#l18) | A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none | Error |
 | [L19](#l19) | A synthesis block whose `use` names no instance predicate, with no property or contract on it, whose inner elements have no unary element predicate to be, or with a target the search cannot use (a `for` sweep, `qsat` or `count`) | Error |
 | [L20](#l20) | A malformed review note (a `%@` line, added in M19): an unknown keyword, a missing id or author, a reply to an unknown id, a duplicate id, or a sketch step that the sketch does not define | Warning |
+| [L21](#l21) | A test that names a generator wrongly: `std:<name>` or `with` naming something other than one generator block, a `with` constant the generator does not declare with `#const`, or `balance` or `up to renaming` on a test with instance blocks (added in M21) | Error |
 <!-- /generated -->
 
 Some errors have no code: syntax errors, malformed declarations, unknown block names after `:`
@@ -341,3 +342,18 @@ comments, so a malformed one blocks no check.
 
 **Fix:** give the thread an id and its author: `%@ question #q1 (ai): Is the palette shared?`.
 See [Reviewing with an AI](review.md) for the format.
+
+### L21
+
+A test that names a generator wrongly: `instances from std:<name>` or `with` naming something
+other than one generator block, a constant after `with` that the generator does not declare
+with `#const`, or `balance` or `up to renaming` on a test that lists instance blocks.
+
+```gdg lint L21
+generator g21 { instances { #const n = 2. node(v(1..n)). } }
+test t21 on sat3_to_col3 { instances from g21 with m = 3. }
+```
+
+**Fix:** name a generator block, pass only the constants its `#const` lines declare, and use
+`balance` and `up to renaming` with generated families. See [Families of instances](families.md).
+

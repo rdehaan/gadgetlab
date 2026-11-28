@@ -24,6 +24,7 @@ import {
 } from '@gadgetlab/core';
 import { saveAsInstance, showInViewer } from './canvas/viewer';
 import { HelpIcon, ProgramToggle, ProgramView } from './Results';
+import { FamilyPreview } from './Families';
 import { ShrinkPanel, shrinkRow } from './Shrink';
 import { StatusBadge } from './StatusBadge';
 import { cancelJob, getEditorBridge, openTab, runChecks, useWb } from './store';
@@ -87,6 +88,7 @@ export function TestPanel({ test, state }: { test: Test; state: ObjectState | un
           <ProgramToggle report={report} open={showProgram} setOpen={setShowProgram} />
         )}
       </div>
+      {!running && <FamilyPreview test={test} />}
       {progress && (
         <p className="small" data-testid="test-progress" aria-live="polite">
           <progress value={progress.done} max={Math.max(1, progress.total)} /> {progress.done} of{' '}
@@ -205,6 +207,25 @@ function Summary({
               {s.errors ? `, ${s.errors} errors` : ''}
             </td>
           </tr>
+          {s.renamed && (
+            <tr data-testid="summary-renamed">
+              <th title="up to renaming: one instance per class of renamings of its elements">
+                Up to renaming
+              </th>
+              <td>
+                {s.renamed.dropped} renamed instances left out
+                {s.renamed.exact ? '' : ' (approximately, for very symmetric instances)'}
+              </td>
+            </tr>
+          )}
+          {s.balance && (
+            <tr data-testid="summary-balance">
+              <th title="balance: as many yes- as no-instances">Balanced</th>
+              <td>
+                {s.balance.yes} yes and {s.balance.no} no kept, {s.balance.dropped} dropped
+              </td>
+            </tr>
+          )}
           {maps.map(([name, m]) => (
             <tr key={name}>
               <th>{name}</th>

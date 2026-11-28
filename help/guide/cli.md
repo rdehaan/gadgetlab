@@ -1020,6 +1020,47 @@ The full schema of the output, as JSON Schema:
                       "warn"
                     ],
                     "description": "When the source problem declares a parameter (M16)"
+                  },
+                  "renamed": {
+                    "type": "object",
+                    "properties": {
+                      "dropped": {
+                        "type": "number",
+                        "description": "Instances left out as renamings of earlier ones"
+                      },
+                      "exact": {
+                        "type": "boolean",
+                        "description": "False if some key was the refined colouring, not the exact form"
+                      }
+                    },
+                    "required": [
+                      "dropped",
+                      "exact"
+                    ],
+                    "description": "M21, `up to renaming.`"
+                  },
+                  "balance": {
+                    "type": "object",
+                    "properties": {
+                      "yes": {
+                        "type": "number",
+                        "description": "Yes-instances kept"
+                      },
+                      "no": {
+                        "type": "number",
+                        "description": "No-instances kept"
+                      },
+                      "dropped": {
+                        "type": "number",
+                        "description": "Instances dropped to balance, undecided ones included"
+                      }
+                    },
+                    "required": [
+                      "yes",
+                      "no",
+                      "dropped"
+                    ],
+                    "description": "M21, `balance.`"
                   }
                 },
                 "required": [

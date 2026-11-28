@@ -109,6 +109,8 @@ function headerRefs(b: Block): Ref[] {
       return [b.reduction, ...(b.instancesFrom ?? [])];
     case 'synthesis':
       return [b.problem];
+    case 'generator':
+      return [];
   }
 }
 

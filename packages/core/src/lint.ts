@@ -127,6 +127,11 @@ export const LINT_CODES: LintCode[] = [
     rule: 'A malformed review note (a `%@` line, added in M19): an unknown keyword, a missing id or author, a reply to an unknown id, a duplicate id, or a sketch step that the sketch does not define',
     severity: 'warning',
   },
+  {
+    code: 'L21',
+    rule: 'A test that names a generator wrongly: `std:<name>` or `with` naming something other than one generator block, a `with` constant the generator does not declare with `#const`, or `balance` or `up to renaming` on a test with instance blocks (added in M21)',
+    severity: 'error',
+  },
 ];
 
 /** The statements of a clingo sub-block, split once and cached. */
@@ -224,6 +229,7 @@ class Linter {
     this.trust();
     this.parameters();
     this.synthesis();
+    this.generators();
     for (const b of this.project.blocks) {
       if (b.kind === 'problem') {
         this.problemWarnings(b);
@@ -297,7 +303,12 @@ class Linter {
         // a test is on a reduction, or (M14) on a problem
         const on = this.project.byName.get(b.reduction.name);
         if (on?.kind !== 'problem') want(b.reduction, 'reduction');
-        for (const r of b.instancesFrom ?? []) want(r, 'instance');
+        // M21: one generator block, or instance blocks (L21 checks the generator's use)
+        const refs = b.instancesFrom ?? [];
+        const generator =
+          refs.length === 1 && this.project.byName.get(refs[0]!.name)?.kind === 'generator';
+        if (!generator && !b.generatorStd && !b.generatorConsts)
+          for (const r of refs) want(r, 'instance');
         break;
       }
       case 'implement':
@@ -915,6 +926,51 @@ class Linter {
         flag(
           `\`expect ${concreteOnly}\` is checked at the concrete level, so it needs mode concrete or both`,
         );
+    }
+  }
+
+  /** L21: tests that take their instances from a generator (M21). */
+  private generators() {
+    for (const b of this.project.blocks) {
+      if (b.kind !== 'test') continue;
+      const refs = b.instancesFrom ?? [];
+      const target = refs.length === 1 ? this.project.byName.get(refs[0]!.name) : undefined;
+      const flag = (start: number, end: number, m: string) => this.at(b, start, end, 'L21', m);
+      if ((b.generatorStd || b.generatorConsts) && target?.kind !== 'generator') {
+        const r = refs[0]!;
+        flag(
+          r.span.start,
+          r.span.end,
+          target
+            ? `\`${r.name}\` is a ${target.kind}, not a generator`
+            : b.generatorStd
+              ? `\`${b.generatorStd}\` has no generator named \`${r.name}\``
+              : `unknown generator \`${r.name}\``,
+        );
+        continue;
+      }
+      if (target?.kind === 'generator') {
+        const sub = target.subs.find((x) => x.name === 'instances');
+        const declared = new Set(
+          [...(sub?.masked ?? '').matchAll(/#const\s+([a-z][A-Za-z0-9_]*)\s*=/g)].map((m) => m[1]!),
+        );
+        for (const c of b.generatorConsts ?? [])
+          if (!declared.has(c.name))
+            flag(
+              refs[0]!.span.start,
+              refs[0]!.span.end,
+              `generator \`${target.name}\` declares no constant \`${c.name}\`${declared.size ? ` (it has ${[...declared].join(', ')})` : ''}`,
+            );
+        continue;
+      }
+      if (refs.length)
+        for (const o of b.options)
+          if (o.name === 'balance' || o.name === 'renaming')
+            flag(
+              o.span.start,
+              o.span.end,
+              `\`${o.name === 'renaming' ? 'up to renaming' : 'balance'}\` needs a generated family; this test lists instance blocks`,
+            );
     }
   }
 

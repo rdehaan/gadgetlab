@@ -1,0 +1,13 @@
+gadgetlab 1
+
+% std:gen_x3c — set systems of m sets of three elements over 3q elements, for
+% the signature of std:x3c: element, set and member(S, E). With `up to
+% renaming.` a test keeps one system per renaming of sets and elements. Use
+% with `instances from std:gen_x3c with q = 2, m = 3.`
+generator gen_x3c {
+  instances {
+    #const q = 2.  #const m = 3.
+    element(e(1..3*q)).  set(s(1..m)).
+    3 { member(S,E) : element(E) } 3 :- set(S).
+  }
+}

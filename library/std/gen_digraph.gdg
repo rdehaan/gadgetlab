@@ -1,0 +1,13 @@
+gadgetlab 1
+
+% std:gen_digraph — every directed graph on n nodes without loops (node and
+% arc(X, Y)), for the signature of std:hamcycle. With `up to renaming.` a test
+% keeps one per isomorphism class: 16 for n = 3. Use with `instances from
+% std:gen_digraph with n = 3.`
+generator gen_digraph {
+  instances {
+    #const n = 3.
+    node(v(1..n)).
+    { arc(X,Y) : node(X), node(Y), X != Y }.
+  }
+}

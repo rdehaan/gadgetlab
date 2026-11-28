@@ -54,6 +54,24 @@ Bounds are instance facts named `k`, so that a reduction writes them with `out(k
 with a global constraint (a bound, connectivity) have a `fragment` without it, and their gadgets
 report costs as summaries, as in `std:vc`. The SAT problems are drawn by the formula view.
 
+## Instance generators
+
+The library also has generators of instance families (M21). A test uses one with
+`instances from std:<name> with … .`, without an include line; see
+[Families of instances](families.md).
+
+| Generator | Family | For | Constants |
+| --- | --- | --- | --- |
+| `std:gen_3cnf` | 3-CNF formulas, three distinct variables per clause | `sat3`, `nae3`, `oneinthree3` | `n = 5, m = 21` |
+| `std:gen_3cnf_planted` | satisfiable 3-CNF formulas with a planted solution | `sat3` | `n = 5, m = 21` |
+| `std:gen_cnf` | CNF formulas with at most k literals per clause | `cnf` | `n = 2, m = 2, k = 3` |
+| `std:gen_graph` | every graph on n nodes | `col3` | `n = 4` |
+| `std:gen_graph_k` | every graph on n nodes, with k from kmin to kmax | `indset`, `vc`, `clique`, `domset` | `n = 4, kmin = 1, kmax = 3` |
+| `std:gen_digraph` | every directed graph on n nodes, no loops | `hamcycle` | `n = 3` |
+| `std:gen_subsetsum` | n items, sizes 1 to wmax, a target 0 to tmax | `subsetsum` | `n = 3, wmax = 3, tmax = 6` |
+| `std:gen_partition` | n items, weights 1 to wmax | `partition` | `n = 4, wmax = 3` |
+| `std:gen_x3c` | m three-element sets over 3q elements | `x3c` | `q = 2, m = 3` |
+
 ## The formula view
 
 A problem's view may declare a formula renderer with one line:

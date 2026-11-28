@@ -303,7 +303,9 @@ with one variable and three clauses. See [The standard library](library.md).
 S the total size and T the target, it adds an item `big` of weight S + T and an item `small` of
 weight 2S − T; a target above S is mapped to a single item of weight 1, a no-instance. Its test
 runs every instance with three items of size 1 to 3 and a target from 0 to 8, with
-`expect levin` and `witnesses all`: the forward map puts the chosen items beside `small`.
+`expect levin` and `witnesses all`: the forward map puts the chosen items beside `small`. A
+second test takes four items from the library's generator `std:gen_subsetsum`, `up to renaming`
+and `balance`d: 84 instances, half of them yes (see [Families of instances](families.md)).
 
 ## Multicoloured clique to grid tiling
 

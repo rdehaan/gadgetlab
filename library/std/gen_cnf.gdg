@@ -1,0 +1,16 @@
+gadgetlab 1
+
+% std:gen_cnf — CNF formulas with n variables, m clauses and at most k
+% literals per clause, no variable twice in a clause, for the signature of
+% std:cnf: var, clause and lit(C, X, S). Small sizes can be enumerated in
+% full; with `up to renaming.` a test keeps one formula per renaming of
+% variables and clauses. Use with `instances from std:gen_cnf with n = 2, m = 2.`
+generator gen_cnf {
+  instances {
+    #const n = 2.  #const m = 2.  #const k = 3.
+    var(x(1..n)).  clause(c(1..m)).
+    { lit(C,X,S) : var(X), sign(S) } k :- clause(C).
+    :- clause(C), not lit(C,_,_).
+    :- lit(C,X,pos), lit(C,X,neg).
+  }
+}

@@ -21,6 +21,8 @@ import { decideQuantified, factsPart } from './quantified';
 import type { SolverCall } from './relation';
 import { parseTerm, showTerm } from './term';
 import {
+  balanceFamily,
+  familyNotes,
   generateInstances,
   summarise,
   testOptions,
@@ -224,6 +226,8 @@ export async function runProblemTest(
         `problem \`${problem.name}\` has no \`reference\`, so a test on it has nothing to compare the encoding with`,
       );
     family = await generateInstances(test, problem, opts, ctx);
+    if (test.options.some((o) => o.name === 'balance'))
+      family = await balanceFamily(family, problem, opts, ctx, test.name);
   } catch (e) {
     if (!(e instanceof ComposeError)) throw e;
     return {
@@ -264,6 +268,8 @@ export async function runProblemTest(
   const summary = {
     ...summarise(ran, total, family.complete, [], {}),
     subject: 'problem' as const,
+    ...(family.renamed ? { renamed: family.renamed } : {}),
+    ...(family.balance ? { balance: family.balance } : {}),
   };
   // the calls of one instance, for check export
   const calls = [...family.calls];
@@ -322,7 +328,7 @@ export async function runProblemTest(
       status: 'unknown',
       message: `cancelled after ${plural(ran.length, 'instance')} of ${total}`,
     };
-  const notes: string[] = [];
+  const notes: string[] = familyNotes(family);
   const overBudget = ran.filter((r) => r.outcome === 'unknown' && r.overBudget).length;
   if (summary.timeouts > overBudget)
     notes.push(`${plural(summary.timeouts - overBudget, 'instance')} timed out`);

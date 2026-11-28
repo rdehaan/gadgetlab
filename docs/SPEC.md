@@ -136,7 +136,10 @@ reduction <name> : <problem> -> <problem> { rules{} accept{}?
                                             [parameter <= <bound>.] [size [facts|elements] <= <bound>.]* }
 synthesis <name> : <problem> { ports{} fixed{}? [inner <a>..<b>.] [use <pred>, ... .] [ints <a>..<b>.]
                                  [facts <n>.] [minimise elements|facts, ... .] }
-test     <name> on <reduction>|<problem> { ( instances{} | instances from <name>, ... . ) <option>. ... }
+generator <name> { instances{} }
+test     <name> on <reduction>|<problem> { ( instances{} | instances from <name>, ... .
+                                           | instances from <generator>|std:<name> [with <c> = <v>, ...]. )
+                                           <option>. ... }
 ```
 
 ### Sub-block contents
@@ -302,6 +305,7 @@ The lint pass runs on every edit, before any solver call. Errors block the check
 | L18 | A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none (added in M16) | Error |
 | L19 | A synthesis block whose `use` names no instance predicate, with no property or contract on it, whose inner elements have no unary element predicate to be, or with a target the search cannot use (a `for` sweep, `qsat` or `count`) (added in M17) | Error |
 | L20 | A malformed review note (a `%@` line): an unknown keyword, a thread without an id or author, a reply to an unknown id, a duplicate id, a stray continuation line, or a sketch step the sketch does not define (added in M19) | Warning |
+| L21 | A test that names a generator wrongly: `std:` or `with` naming something other than one generator block, a `with` constant the generator does not declare, or `balance` or `up to renaming` with instance blocks (added in M21) | Error |
 
 Some conditions can only be detected when a block is grounded: a `rules`, `parts`, `forward` or `backward` block with zero or several answer sets, and rule-derived facts that violate L05. These are reported as errors of the same codes at that time.
 
@@ -600,8 +604,13 @@ test small on sat3_to_col3 {
 | `expect E, ... .` | `equivalent` | `equivalent`, `yes_to_yes` or `no_to_no`: which direction to check; since M13 also `parsimonious`, `levin` and `pls`, see "Kinds of reduction" below |
 | `mode M.` | `both` | `concrete`, `abstract` or `both`: how the target is decided. The default is `concrete` when the target has quantified blocks |
 | `witnesses N.` | 20 | Witnesses tried per yes-instance and per witness-map block; `witnesses all.` enumerates them (M13) |
+| `instances from G [with c = v, ...].` | none | The family of generator block G (M21), with its `#const` defaults overridden by `-c`; `std:<name>` names a library generator, loaded without an include line |
+| `up to renaming.` | off | One instance per class under renaming of elements (M21); a canonical form, exact up to 5040 renamings per instance |
+| `balance.` | off | Decide the source instances first and keep equal numbers of yes and no, as many as the smaller side has, in family order (M21) |
 
-Symmetry breaking in the generator is the user's job and is ordinary ASP.
+Symmetry breaking in the generator is the user's job and is ordinary ASP; since M21, `up to renaming.` removes renamed duplicates exactly.
+
+**Generator blocks** (added in M21, agreed with the author). `generator <name> { instances { … } }` holds an `instances` program whose `#const` lines are defaults. A test names it with `instances from <name> [with c = v, ...].`; the program is solved with those constants as `-c`, with the sort facts of the problem the test reads, and projected onto that problem's instance signature, so one generator serves every problem with the same signature. `instances from std:<name>` names a generator of the standard library (`library/std/gen_*.gdg`, each holding one generator block named after its file), loaded as if included. A undirected link of the problem's view counts as one fact for `up to renaming` whatever its direction. `balance` and `up to renaming` are reported in the summary (`balance`, `renamed`).
 
 ### Per-instance pipeline
 

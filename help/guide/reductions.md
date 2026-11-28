@@ -65,6 +65,8 @@ A test names its instances in one of two ways:
 - `instances { … }` is a clingo program. Each answer set, projected to the source signature, is
   one source instance. It sees the sort facts of the source problem.
 - `instances from a, b.` names `instance` blocks of the source problem.
+- `instances from g with n = 5.` takes the family of a generator block, or of a library
+  generator such as `std:gen_3cnf`; see [Families of instances](families.md).
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -74,9 +76,11 @@ A test names its instances in one of two ways:
 | `expect E.` | `equivalent` | `equivalent`, `yes_to_yes` or `no_to_no`: the direction to check. Further values, also several separated by commas: `parsimonious`, `levin`, `pls`; see [Kinds of reductions](reduction-kinds.md) |
 | `mode M.` | `both` | `concrete`, `abstract` or `both`: how the target is decided |
 | `witnesses N.` | 20 | Witnesses tried per yes-instance and per witness-map block; `witnesses all.` tries every one |
+| `up to renaming.` | off | Keep one instance per class of instances that differ only in the names of elements |
+| `balance.` | off | Keep as many yes- as no-instances of the source; see [Families of instances](families.md) |
 
 Breaking symmetries in the generator is ordinary ASP, and worth it: fewer instances that differ
-only by renaming means more coverage per second.
+only by renaming means more coverage per second. `up to renaming.` does it for you, exactly.
 
 ## What a test does with each instance
 

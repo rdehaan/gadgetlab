@@ -1,0 +1,14 @@
+gadgetlab 1
+
+% std:gen_subsetsum — n items with sizes from 1 to wmax and a target from 0 to
+% tmax, for the signature of std:subsetsum: item, size(I, W) and target(T).
+% With `balance.` a test keeps as many yes- as no-instances. Use with
+% `instances from std:gen_subsetsum with n = 3, wmax = 4, tmax = 8.`
+generator gen_subsetsum {
+  instances {
+    #const n = 3.  #const wmax = 3.  #const tmax = 6.
+    item(i(1..n)).
+    1 { size(I,W) : W = 1..wmax } 1 :- item(I).
+    1 { target(T) : T = 0..tmax } 1.
+  }
+}

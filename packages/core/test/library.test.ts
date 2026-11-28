@@ -13,8 +13,9 @@ const engine = createNodePool();
 afterAll(() => engine.dispose());
 
 const dir = fileURLToPath(new URL('std/', libraryDir));
+// generator files (M21, `gen_*`) hold only a generator block: test/generators.test.ts checks them
 const names = readdirSync(dir)
-  .filter((f) => f.endsWith('.gdg'))
+  .filter((f) => f.endsWith('.gdg') && !f.startsWith('gen_'))
   .map((f) => f.slice(0, -4));
 
 describe('the standard library', () => {

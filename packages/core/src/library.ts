@@ -13,6 +13,20 @@ export const LIBRARY_AREAS: { area: string; problems: string[] }[] = [
   { area: 'Graphs', problems: ['indset', 'vc', 'clique', 'domset', 'hamcycle'] },
   { area: 'Parameterised', problems: ['mcclique', 'gridtiling'] },
   { area: 'Numbers and sets', problems: ['subsetsum', 'partition', 'x3c'] },
+  {
+    area: 'Instance generators',
+    problems: [
+      'gen_3cnf',
+      'gen_3cnf_planted',
+      'gen_cnf',
+      'gen_graph',
+      'gen_graph_k',
+      'gen_digraph',
+      'gen_subsetsum',
+      'gen_partition',
+      'gen_x3c',
+    ],
+  },
 ];
 
 export interface LibraryEntry {
@@ -33,6 +47,8 @@ export interface LibraryEntry {
   gadgets: { name: string; variant: Gadget['variant']; ports: string[] }[];
   properties: string[];
   tests: string[];
+  /** M21: for a generator file, the line a test uses it with, and its constants. */
+  generator?: { usage: string; consts: { name: string; value: number }[] };
 }
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -101,7 +117,26 @@ export function libraryEntry(target: string, text: string): LibraryEntry {
       .map((g) => ({ name: g.name, variant: g.variant, ports: g.ports.map((p) => p.key) })),
     properties: project.blocks.filter((b) => b.kind === 'property').map((b) => b.name),
     tests: project.blocks.filter((b) => b.kind === 'test').map((b) => b.name),
+    ...generatorOf(project, target, name),
   };
+}
+
+/** For a generator file (M21): the line a test uses it with, its defaults filled in. */
+function generatorOf(
+  project: ReturnType<typeof parseProject>,
+  target: string,
+  name: string,
+): Pick<LibraryEntry, 'generator'> {
+  const g = project.blocks.find((b) => b.kind === 'generator' && b.name === name);
+  if (!g) return {};
+  const sub = g.subs.find((x) => x.name === 'instances');
+  const consts = [
+    ...(sub?.masked ?? '').matchAll(/#const\s+([a-z][A-Za-z0-9_]*)\s*=\s*(-?\d+)\s*\./g),
+  ].map((m) => ({ name: m[1]!, value: Number(m[2]) }));
+  const withPart = consts.length
+    ? ` with ${consts.map((c) => `${c.name} = ${c.value}`).join(', ')}`
+    : '';
+  return { generator: { usage: `instances from ${target}${withPart}.`, consts } };
 }
 
 /** Library entries in the browser's order: by area, then as listed there. */

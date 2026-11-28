@@ -1,0 +1,19 @@
+gadgetlab 1
+
+% std:gen_3cnf_planted — satisfiable 3-CNF formulas with a planted solution:
+% an assignment is chosen first, and every clause must be satisfied by it. For
+% the signature of std:sat3 (var, clause, lit(C, I, X, S)); every formula is a
+% yes-instance of 3-SAT. Use with `instances from std:gen_3cnf_planted with
+% n = 6, m = 25.` and `sample N seed S.`
+generator gen_3cnf_planted {
+  instances {
+    #const n = 5.  #const m = 21.
+    var(x(1..n)).  clause(c(1..m)).
+    { planted(X) : var(X) }.
+    1 { lit(C,I,X,S) : var(X), sign(S) } 1 :- clause(C), I = 1..3.
+    :- lit(C,I,X,_), lit(C,J,X,_), I < J.
+    holds(C) :- lit(C,_,X,pos), planted(X).
+    holds(C) :- lit(C,_,X,neg), var(X), not planted(X).
+    :- clause(C), not holds(C).
+  }
+}

@@ -38,7 +38,8 @@ counterexample among n instances: evidence, never proof.
 file        = version { include } { block } ;
 version     = "gadgetlab" int ;                       (* first line; only 1 is supported *)
 include     = "include" string "." ;                  (* https URL, relative path, or "std:<name>" *)
-block       = problem | instance | gadget | contract | property | implement | reduction | test | synthesis ;
+block       = problem | instance | gadget | contract | property | implement | reduction | test | synthesis | generator ;
+generator   = "generator" name "{" subblock "}" ;                  (* M21; one sub-block, instances *)
 synthesis   = "synthesis" name ":" name "{" { subblock | sstmt } "}" ;   (* M17; sub-blocks ports, fixed *)
 sstmt       = ( "inner" int [ ".." int ] | "use" name { "," name } | "ints" int ".." int
               | "facts" int | ( "minimise" | "minimize" ) measure [ "," measure ] ) "." ;
@@ -59,10 +60,13 @@ bound       = bterm { ( "+" | "-" ) bterm } ;  bterm = bpow { ( "*" | "/" ) bpow
 bpow        = batom [ "^" bpow ] ;  batom = int | "k" | "n" | "(" bound ")" | "-" batom ;
 depends     = "depends" name { "," name } "on" ( name { "," name } | "nothing" ) "." ;
 test        = "test" name "on" name "{" { subblock | instfrom | option } "}" ;   (* on a reduction or a problem *)
-instfrom    = "instances" "from" name { "," name } "." ;
+instfrom    = "instances" "from" ( name { "," name }                 (* instance blocks *)
+                               | ( name | "std:" name ) [ "with" const { "," const } ] ) "." ;   (* a generator, M21 *)
+const       = name "=" [ "-" ] int ;
 option      = ( "limit" int | "sample" int "seed" int | "timeout" int
               | "expect" expectval { "," expectval }
-              | "mode" ( "concrete" | "abstract" | "both" ) | "witnesses" ( int | "all" ) ) "." ;
+              | "mode" ( "concrete" | "abstract" | "both" ) | "witnesses" ( int | "all" )
+              | "balance" | "up" "to" "renaming" ) "." ;                (* balance, up to renaming: M21 *)
 expectval   = "equivalent" | "yes_to_yes" | "no_to_no" | "parsimonious" | "levin" | "pls" ;
 modestmt    = "mode" ( "both" | "abstract" | "concrete" ) "." ;   (* composites only *)
 subblock    = subname "{" body "}" ;
@@ -266,6 +270,7 @@ the author's first hand-off writes it.
 | `test` | `instances` | clingo | Clingo program; one source instance per answer set |
 | `synthesis` | `ports` | declarations | Ground terms naming elements; become `port/1` facts |
 |  | `fixed` | clingo | Facts every candidate of a synthesis has (M17) |
+| `generator` | `instances` | clingo | Clingo program; one source instance per answer set |
 <!-- /generated -->
 
 Required sub-blocks: a problem needs `instance` and `witness`, and either `encoding` or a
@@ -553,7 +558,21 @@ provenance map. A reduction's own status is `ok`; its tests carry the verdicts.
 **Tests.** A test takes source instances from `instances { … }` (each answer set, projected onto
 the source instance signature, is one instance; `limit N` takes the first N, `sample N seed S`
 takes N with `--rand-freq=1 --sign-def=rnd --seed=S`, which is not a uniform sample) or from
-`instances from a, b.` Per instance:
+`instances from a, b.` (instance blocks). Since M21 it can also take them from a generator
+block: `instances from g with n = 5, m = 21.` runs `g`'s `instances` program with those `-c`
+constants (its `#const` lines are the defaults), projected onto the source signature, with the
+source's sort facts. `instances from std:gen_3cnf …` names a library generator,
+`library/std/gen_3cnf.gdg`, which is loaded as if included. Library generators: `gen_3cnf`
+(`n`, `m`; sat3, nae3, oneinthree3), `gen_3cnf_planted` (`n`, `m`; every formula satisfiable),
+`gen_cnf` (`n`, `m`, `k`; cnf), `gen_graph` (`n`; col3), `gen_graph_k` (`n`, `kmin`, `kmax`;
+indset, vc, clique, domset), `gen_digraph` (`n`; hamcycle), `gen_subsetsum` (`n`, `wmax`,
+`tmax`), `gen_partition` (`n`, `wmax`), `gen_x3c` (`q`, `m`). `up to renaming.` keeps one
+instance per class under renaming of elements (canonical form by colour refinement plus every
+renaming within the classes, exact up to 5040 renamings, else the refined colouring;
+undirected view links are read without direction); `test.summary.renamed = { dropped, exact
+}`. `balance.` decides every source instance first and keeps equal numbers of yes and no (as
+many as the smaller side has), in family order, dropping undecided ones;
+`test.summary.balance = { yes, no, dropped }`. Both need a generator (L21). Per instance:
 
 1. Decide the source instance with the source `encoding`.
 2. Expand the reduction.
@@ -898,6 +917,7 @@ keep the blocks of test instances small (a handful of quantified variables per b
 | [L18](#l18) | A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none | Error |
 | [L19](#l19) | A synthesis block whose `use` names no instance predicate, with no property or contract on it, whose inner elements have no unary element predicate to be, or with a target the search cannot use (a `for` sweep, `qsat` or `count`) | Error |
 | [L20](#l20) | A malformed review note (a `%@` line, added in M19): an unknown keyword, a missing id or author, a reply to an unknown id, a duplicate id, or a sketch step that the sketch does not define | Warning |
+| [L21](#l21) | A test that names a generator wrongly: `std:<name>` or `with` naming something other than one generator block, a `with` constant the generator does not declare with `#const`, or `balance` or `up to renaming` on a test with instance blocks (added in M21) | Error |
 <!-- /generated -->
 
 Errors without a code: syntax errors, malformed declarations, unresolved block references
@@ -1099,6 +1119,16 @@ elements need a kind (list it in `use` when the problem has several unary elem p
 
 Fix: a thread needs an id and its author, `%@ question #q1 (ai): …`; a reply names an existing
 id; ids are unique; continuation lines follow a header; steps are sketch steps. A warning.
+
+### L21
+
+```gdg lint L21
+generator g21 { instances { #const n = 2. node(v(1..n)). } }
+test t21 on sat3_to_col3 { instances from g21 with m = 3. }
+```
+
+Fix: `with` passes only constants the generator declares with `#const`; `std:<name>` and
+`with` name one generator block; `balance` and `up to renaming` need a generator.
 
 ## 9. CLI
 
@@ -2043,6 +2073,47 @@ shortcut? }] }`. Exit code 0 iff every instance is decided.
                       "warn"
                     ],
                     "description": "When the source problem declares a parameter (M16)"
+                  },
+                  "renamed": {
+                    "type": "object",
+                    "properties": {
+                      "dropped": {
+                        "type": "number",
+                        "description": "Instances left out as renamings of earlier ones"
+                      },
+                      "exact": {
+                        "type": "boolean",
+                        "description": "False if some key was the refined colouring, not the exact form"
+                      }
+                    },
+                    "required": [
+                      "dropped",
+                      "exact"
+                    ],
+                    "description": "M21, `up to renaming.`"
+                  },
+                  "balance": {
+                    "type": "object",
+                    "properties": {
+                      "yes": {
+                        "type": "number",
+                        "description": "Yes-instances kept"
+                      },
+                      "no": {
+                        "type": "number",
+                        "description": "No-instances kept"
+                      },
+                      "dropped": {
+                        "type": "number",
+                        "description": "Instances dropped to balance, undecided ones included"
+                      }
+                    },
+                    "required": [
+                      "yes",
+                      "no",
+                      "dropped"
+                    ],
+                    "description": "M21, `balance.`"
                   }
                 },
                 "required": [
@@ -2755,7 +2826,7 @@ summaries checked in.
 | `examples/unsat_to_ci.gdg`         | Compilability: \*-3UNSAT (fixed part: the bound `dim`) to clause inference, both coNP with `forall` blocks; `depends var, clause, lit on dim.` |
 | `examples/dnf_to_mdnf.gdg`         | Prediction-preserving (PAC): DNF to monotone DNF membership; `depends` for concepts and for examples; `expect parsimonious, levin` |
 | `examples/sat3_to_vc_std.gdg`      | 3-SAT to vertex cover against `std:sat3` and `std:vc`, with the library gadgets; only the reduction and its test are written |
-| `examples/subsetsum_to_partition.gdg` | Subset sum to partition against `std:subsetsum` and `std:partition`: two added items, a guard for targets above the total, `expect levin` |
+| `examples/subsetsum_to_partition.gdg` | Subset sum to partition against `std:subsetsum` and `std:partition`: two added items, a guard for targets above the total, `expect levin`; a second test from `std:gen_subsetsum` with `up to renaming` and `balance` |
 | `examples/mcclique_to_gridtiling.gdg` | Marx's reduction against the library: `parameter <= k.`, `size elements <= k*k.`, the growth fit, total forward map (`expect levin`), the grid view |
 | `examples/col3_synthesis.gdg`      | Synthesis: two `synthesis` blocks over `std:col3` with properties as targets (varg: 0 inner, 3 edges; or2: 2 inner, 5 edges), and the gadgets found, inserted and checked |
 | `examples/vc_kernel.gdg`           | The Buss kernel, `std:vc` to itself: high-degree rule, isolated nodes, a size cut-off to `k(-1)`; `parameter <= k.`, `size elements <= k*k + k.`, mode `concrete` |

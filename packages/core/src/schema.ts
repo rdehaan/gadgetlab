@@ -13,7 +13,8 @@ export type BlockShape =
   | 'property'
   | 'reduction'
   | 'test'
-  | 'synthesis';
+  | 'synthesis'
+  | 'generator';
 
 export interface SubBlockDef {
   name: string;
@@ -94,6 +95,7 @@ export const SUB_BLOCKS: Record<BlockShape, SubBlockDef[]> = {
   reduction: [RULES, ACCEPT, FWD_C, FWD_A, BWD_C, BWD_A],
   test: [INSTANCES],
   synthesis: [PORTS, FIXED],
+  generator: [INSTANCES],
 };
 
 /** Sub-blocks that must be present, per block shape. */
@@ -108,6 +110,7 @@ export const REQUIRED_SUBS: Record<BlockShape, string[]> = {
   reduction: ['rules'],
   test: [],
   synthesis: ['ports'],
+  generator: ['instances'],
 };
 
 export const CLINGO_SUBS: ReadonlySet<string> = new Set(

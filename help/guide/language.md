@@ -119,8 +119,9 @@ see [Parameterised reductions and kernels](parameterised.md).
 
 A bounded end-to-end test of a reduction, or of a problem's encoding against its `reference`
 (`test <name> on <problem>`), over a family of instances, given by an
-`instances` generator or by `instances from`. Its options are `limit`, `sample … seed …`,
-`timeout`, `expect`, `mode` and `witnesses`. `expect` takes a direction and any of
+`instances` generator or by `instances from` (instance blocks, or a generator block with
+`with` constants). Its options are `limit`, `sample … seed …`, `timeout`, `expect`, `mode`,
+`witnesses`, `balance` and `up to renaming`. `expect` takes a direction and any of
 `parsimonious`, `levin` and `pls`, separated by commas; `witnesses all.` tries every witness. A
 passing test reads "Tested (n instances)": it is evidence, not proof. See
 [Writing a reduction and a test](reductions.md), [Kinds of reductions](reduction-kinds.md) and
@@ -133,6 +134,13 @@ statements `inner A..B.`, `use p, q.`, `ints A..B.`, `facts N.` and `minimise el
 The properties and contracts written `on` it are its target; running it finds the smallest gadget
 within the space that meets them, or proves there is none. See
 [Finding gadgets automatically](synthesis.md).
+
+### `generator`
+
+A family of instances, `generator <name> { instances { … } }`, for tests to use with
+`instances from <name> with c = v, … .`. Its `#const` lines are defaults. The standard library
+has generators such as `std:gen_3cnf` and `std:gen_graph`, used without an include line. See
+[Families of instances](families.md).
 
 ### `include`
 
@@ -189,6 +197,7 @@ library, offline. See [Sharing and including files](sharing.md) and
 | `test` | `instances` | clingo | Clingo program; one source instance per answer set |
 | `synthesis` | `ports` | declarations | Ground terms naming elements; become `port/1` facts |
 |  | `fixed` | clingo | Facts every candidate of a synthesis has (M17) |
+| `generator` | `instances` | clingo | Clingo program; one source instance per answer set |
 <!-- /generated -->
 
 ### `sorts`

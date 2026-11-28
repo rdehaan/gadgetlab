@@ -14,7 +14,8 @@ export type BlockKind =
   | 'implement'
   | 'reduction'
   | 'test'
-  | 'synthesis';
+  | 'synthesis'
+  | 'generator';
 
 export const BLOCK_KINDS: readonly BlockKind[] = [
   'problem',
@@ -26,6 +27,7 @@ export const BLOCK_KINDS: readonly BlockKind[] = [
   'reduction',
   'test',
   'synthesis',
+  'generator',
 ];
 
 /** A reference to another block by name, with where it is written. */
@@ -229,8 +231,26 @@ export interface Test extends BlockBase {
    * is then compared with its `reference`. See `testSubject`.
    */
   reduction: Ref;
+  /** `instances from a, b.`: instance blocks, or one generator block (see `testGenerator`). */
   instancesFrom?: Ref[];
+  /**
+   * M21: `instances from <generator> with n = 5, m = 21.` or `instances from std:<name>`:
+   * the constants passed to the generator, and the library file it came from.
+   */
+  generatorConsts?: { name: string; value: number }[];
+  /** M21: `std:<name>` when the generator is named by its library file. */
+  generatorStd?: string;
   options: TestOption[];
+}
+
+/**
+ * A generator block (M21): a family of instances, `generator <name> { instances { … } }`.
+ * The `#const` lines of its `instances` program are defaults that a test overrides with
+ * `instances from <name> with c = v, … .` Its facts are projected onto the instance
+ * signature of the problem the test reads, whose sort facts it sees.
+ */
+export interface Generator extends BlockBase {
+  kind: 'generator';
 }
 
 /**
@@ -263,7 +283,16 @@ export const SYNTHESIS_DEFAULTS = {
 };
 
 export type Block =
-  Problem | Instance | Gadget | Contract | Property | Implement | Reduction | Test | Synthesis;
+  | Problem
+  | Instance
+  | Gadget
+  | Contract
+  | Property
+  | Implement
+  | Reduction
+  | Test
+  | Synthesis
+  | Generator;
 
 export type Severity = 'error' | 'warning' | 'info';
 

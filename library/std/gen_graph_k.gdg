@@ -1,0 +1,15 @@
+gadgetlab 1
+
+% std:gen_graph_k — every graph on n nodes with a bound k from kmin to kmax,
+% for the signature of std:indset, std:vc, std:clique and std:domset: node,
+% edge(X, Y) and k(K). With `up to renaming.` a test keeps one graph per
+% isomorphism class and value of k. Use with `instances from std:gen_graph_k
+% with n = 4, kmax = 3.`
+generator gen_graph_k {
+  instances {
+    #const n = 4.  #const kmin = 1.  #const kmax = 3.
+    node(v(1..n)).
+    { edge(X,Y) : node(X), node(Y), X < Y }.
+    1 { k(K) : K = kmin..kmax } 1.
+  }
+}

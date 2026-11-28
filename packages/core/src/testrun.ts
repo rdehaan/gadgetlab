@@ -23,7 +23,10 @@ import type { Limits } from './limits';
 import {
   getBlock,
   isQuantified,
+  testSubject,
+  type Generator,
   type Problem,
+  type Project,
   type ProjectDiagnostic,
   type Reduction,
   type SubBlock,
@@ -41,6 +44,7 @@ import { decideQuantified, factsPart } from './quantified';
 import type { SolverCall } from './relation';
 import { compareTerms, parseTerm, showTerm } from './term';
 import { assembleDecision } from './witness';
+import { canonicalForm } from './canonical';
 import { CoverageCollector, coverageGaps, ROWS_PROBE, type TestCoverage } from './coverage';
 import { evalBound, fitGrowth, parameterValue, sizeIn, type Growth } from './parameter';
 import {
@@ -239,6 +243,10 @@ export interface TestSummary {
   claims?: { text: string; checked: number; failed: number }[];
   /** M16: the growth of the image's size in the source's size, per value of the source parameter. */
   growth?: Growth;
+  /** M21, `up to renaming`: instances dropped as renamings of earlier ones; `exact` false if a key was approximate. */
+  renamed?: { dropped: number; exact: boolean };
+  /** M21, `balance`: yes- and no-instances kept, and instances dropped to balance them. */
+  balance?: { yes: number; no: number; dropped: number };
 }
 
 export interface TestResult {
@@ -272,12 +280,39 @@ export interface RunTestOptions {
 
 const sortAtoms = (atoms: string[]) => atoms.map(parseTerm).sort(compareTerms).map(showTerm);
 
-/** The program of a test's `instances` generator: source sort facts, the block, the projection. */
-export function assembleGenerator(test: Test, source: Problem): AssembledProgram {
+/**
+ * M21: the generator block a test takes its instances from, with the
+ * constants it passes; undefined for a test with its own `instances` or with
+ * instance blocks.
+ */
+export function testGenerator(
+  project: Project,
+  test: Test,
+): { block: Generator; consts: Record<string, number> } | undefined {
+  const refs = test.instancesFrom;
+  if (!refs || refs.length !== 1) return undefined;
+  const block = project.byName.get(refs[0]!.name);
+  if (block?.kind !== 'generator') return undefined;
+  return {
+    block,
+    consts: Object.fromEntries((test.generatorConsts ?? []).map((c) => [c.name, c.value])),
+  };
+}
+
+/**
+ * The program of a test's `instances` generator: source sort facts, the block
+ * (the test's own, or a generator block's), the projection.
+ */
+export function assembleGenerator(
+  test: Test,
+  source: Problem,
+  generator?: Generator,
+): AssembledProgram {
   const b = new ProgramBuilder();
   b.generated(`sort facts of ${source.name}`, sortFacts(source) || '%', source.name);
-  const sub = test.subs.find((s) => s.name === 'instances');
-  if (sub) b.sub(test, sub);
+  const owner: Test | Generator = generator ?? test;
+  const sub = owner.subs.find((s) => s.name === 'instances');
+  if (sub) b.sub(owner, sub);
   b.generated(
     'projection onto the source signature',
     source.instanceSig.map((d) => `#defined ${d.name}/${d.args.length}.`).join(' ') +
@@ -292,6 +327,107 @@ export interface Family {
   complete: boolean;
   calls: SolverCall[];
   diagnostics: ProjectDiagnostic[];
+  /** M21, `up to renaming`: instances dropped as renamings of earlier ones, and whether every key was exact. */
+  renamed?: { dropped: number; exact: boolean };
+  /** M21, `balance`: the yes- and no-instances kept, and the instances dropped (undecided ones included). */
+  balance?: { yes: number; no: number; dropped: number };
+}
+
+/**
+ * The first instances of a test's family, without running the test (M21):
+ * what the generator, its constants and `up to renaming` give. `balance` is
+ * not applied, since it needs every instance decided.
+ */
+export async function previewFamily(
+  test: Test,
+  ctx: ComposeContext,
+  n = 10,
+): Promise<{ instances: string[][]; complete: boolean; total: number; message?: string }> {
+  const subject = testSubject(ctx.project, test);
+  if (!subject) return { instances: [], complete: false, total: 0, message: 'unknown subject' };
+  const source =
+    subject.kind === 'problem'
+      ? subject.problem
+      : reductionProblems(ctx.project, subject.reduction).source;
+  const opts = { ...testOptions(test, undefined, ctx.limits) };
+  try {
+    const family = await generateInstances(test, source, opts, ctx);
+    return {
+      instances: family.instances.slice(0, n).map((x) => x.facts),
+      complete: family.complete,
+      total: family.instances.length,
+    };
+  } catch (e) {
+    if (!(e instanceof ComposeError)) throw e;
+    return { instances: [], complete: false, total: 0, message: e.message };
+  }
+}
+
+/** What `balance` and `up to renaming` did to a family, for a test's message (M21). */
+export function familyNotes(family: Family): string[] {
+  const out: string[] = [];
+  if (family.renamed)
+    out.push(
+      `up to renaming: ${plural(family.renamed.dropped, 'renamed instance')} left out${family.renamed.exact ? '' : ' (by a refined colouring: some instances were too symmetric for the exact form)'}`,
+    );
+  if (family.balance)
+    out.push(
+      `balanced: ${family.balance.yes} yes and ${family.balance.no} no kept, ${family.balance.dropped} dropped`,
+    );
+  return out;
+}
+
+/**
+ * M21, `balance`: decides the source instances, then keeps as many yes- as
+ * no-instances, in family order: as many as the smaller side has. Undecided
+ * instances are dropped.
+ */
+export async function balanceFamily(
+  family: Family,
+  source: Problem,
+  opts: ResolvedTestOptions,
+  ctx: ComposeContext,
+  block: string,
+): Promise<Family> {
+  const answers = await Promise.all(
+    family.instances.map(async ({ facts }): Promise<Answer> => {
+      if (isQuantified(source)) {
+        const q = await decideQuantified(
+          source,
+          factsPart(facts, 'source instance', block),
+          ctx.engine,
+          {
+            timeoutMs: opts.timeoutMs,
+            budget: ctx.limits.quantifiedCalls,
+            block,
+            ...(ctx.signal ? { signal: ctx.signal } : {}),
+          },
+        );
+        return q.answer === 'yes' || q.answer === 'no' ? q.answer : 'unknown';
+      }
+      const program = assembleDecision(source, facts, 'source instance', block);
+      const r = await ctx.engine.solve(
+        { program: program.text, models: 1, timeoutMs: opts.timeoutMs },
+        ctx.signal,
+      );
+      return r.status === 'sat' ? 'yes' : r.status === 'unsat' ? 'no' : 'unknown';
+    }),
+  );
+  const yes = answers.filter((a) => a === 'yes').length;
+  const no = answers.filter((a) => a === 'no').length;
+  const each = Math.min(yes, no);
+  const taken = { yes: 0, no: 0 };
+  const instances = family.instances.filter((_, k) => {
+    const a = answers[k]!;
+    if (a === 'unknown' || taken[a] >= each) return false;
+    taken[a]++;
+    return true;
+  });
+  return {
+    ...family,
+    instances,
+    balance: { yes: each, no: each, dropped: family.instances.length - instances.length },
+  };
 }
 
 /** The source instances of a test: from its generator, or from named `instance` blocks. */
@@ -301,7 +437,8 @@ export async function generateInstances(
   opts: ResolvedTestOptions,
   ctx: ComposeContext,
 ): Promise<Family> {
-  if (test.instancesFrom) {
+  const generator = testGenerator(ctx.project, test);
+  if (test.instancesFrom && !generator) {
     const instances: Family['instances'] = [];
     for (const ref of test.instancesFrom) {
       const block = getBlock(ctx.project, ref.name, 'instance');
@@ -324,10 +461,11 @@ export async function generateInstances(
     }
     return { instances, complete: true, calls: [], diagnostics: [] };
   }
-  const program = assembleGenerator(test, source);
+  const program = assembleGenerator(test, source, generator?.block);
   const n = opts.sample ? opts.sample.n : opts.limit;
   const request: SolveRequest = {
     program: program.text,
+    ...(generator && Object.keys(generator.consts).length ? { consts: generator.consts } : {}),
     models: n,
     project: true,
     ...(opts.sample ? { randomise: { seed: opts.sample.seed } } : {}),
@@ -345,16 +483,30 @@ export async function generateInstances(
     );
   if (r.status === 'unknown')
     throw new ComposeError(
-      ctx.signal?.aborted ? 'cancelled' : `the generator of \`${test.name}\` timed out`,
+      ctx.signal?.aborted
+        ? 'cancelled'
+        : `the generator ${generator ? `\`${generator.block.name}\` ` : ''}of \`${test.name}\` timed out`,
       'unknown',
       diagnostics,
     );
   const seen = new Set<string>();
   const instances: Family['instances'] = [];
+  // M21: `up to renaming` keeps one instance per class of renamings
+  const renaming = test.options.some((o) => o.name === 'renaming');
+  let dropped = 0;
+  let exact = true;
   for (const m of r.models) {
     const facts = sortAtoms(m);
-    const key = facts.join(' ');
-    if (seen.has(key)) continue;
+    let key = facts.join(' ');
+    if (renaming) {
+      const c = canonicalForm(source, facts);
+      if (!c.exact) exact = false;
+      key = c.key;
+    }
+    if (seen.has(key)) {
+      if (renaming) dropped++;
+      continue;
+    }
     seen.add(key);
     instances.push({ facts });
   }
@@ -371,6 +523,7 @@ export async function generateInstances(
     complete: r.exhausted && (n === 0 || r.models.length < n),
     calls: [call],
     diagnostics,
+    ...(renaming ? { renamed: { dropped, exact } } : {}),
   };
 }
 
@@ -1035,6 +1188,8 @@ export async function runTest(
   try {
     env = testEnv(test, ctx);
     family = await generateInstances(test, env.source, env.opts, ctx);
+    if (test.options.some((o) => o.name === 'balance'))
+      family = await balanceFamily(family, env.source, env.opts, ctx, test.name);
   } catch (e) {
     if (!(e instanceof ComposeError)) throw e;
     return fail(e);
@@ -1093,6 +1248,8 @@ export async function runTest(
         : ['concrete', 'abstract']
       : [env.opts.mode];
   const summary = summarise(ran, total, family.complete, levels, maps);
+  if (family.renamed) summary.renamed = family.renamed;
+  if (family.balance) summary.balance = family.balance;
   if (depends) summary.depends = depends;
   if (env.red.claims.length)
     summary.claims = env.red.claims.map((c) => ({ text: c.text, ...claimCounts.get(c.text)! }));
@@ -1149,7 +1306,7 @@ export async function runTest(
       status: 'unknown',
       message: `cancelled after ${plural(ran.length, 'instance')} of ${total}`,
     };
-  const notes: string[] = [];
+  const notes: string[] = familyNotes(family);
   if (env.opts.mode === 'concrete' && env.concreteUnavailable)
     return { ...base, status: 'error', message: env.concreteUnavailable.message };
   if (env.opts.mode === 'both' && env.concreteUnavailable)
@@ -1179,7 +1336,9 @@ export async function runTest(
     return {
       ...base,
       status: 'error',
-      message: 'the test has no instances: its generator has no answer set',
+      message: family.balance
+        ? `the test has no instances: \`balance\` kept none, since the family has no ${family.balance.dropped ? 'instances on one side' : 'decided instances'} (${family.balance.dropped} dropped)`
+        : 'the test has no instances: its generator has no answer set',
     };
   if (summary.decided === 0)
     return { ...base, status: 'unknown', message: `no instance was decided${tail}` };

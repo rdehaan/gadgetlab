@@ -416,19 +416,159 @@
     "file": "sat3_to_is.gdg",
     "title": "3-SAT to Independent Set",
     "blurb": "The textbook reduction: a triangle per clause and conflict edges written with out/1, which the contract level sees in the implicit child self. A second reduction leaves the conflict edges out; its test passes only in the yes direction.",
-    "features": ["out/1 edges", "self child", "accept", "witness maps", "a broken reduction"]
+    "features": ["out/1 edges", "self child", "accept", "witness maps", "a broken reduction"],
+    "tour": [
+      {
+        "title": "Edges that are not glue",
+        "open": "sat3_to_is",
+        "anchor": "editor",
+        "text": "The reduction places one triangle `tri` per clause, and writes the conflict edges between complementary literals as target facts with `out(edge(…))`. At the level of contracts they belong to the implicit child `self`, which holds the reduction's own facts. Its relation forbids both ends in the set, so `accept` only adds up the chosen corners."
+      },
+      {
+        "title": "Break the triangle",
+        "open": "tri",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "tri_at_most_one": "refuted",
+            "tri_spec": "refuted"
+          },
+          "rows": {
+            "tri": 5
+          }
+        },
+        "edit": {
+          "find": "edge(l(2),l(3)). edge(l(1),l(3)). }",
+          "replace": "edge(l(2),l(3)). }"
+        },
+        "text": "Delete the edge between `l(1)` and `l(3)`, on the canvas or in the text. The triangle becomes a path, `l(1)` and `l(3)` can be chosen together, and the relation has 5 rows: `tri_at_most_one` and the contract `tri_spec` are Refuted."
+      },
+      {
+        "title": "Repair it",
+        "open": "tri",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "tri_at_most_one": "verified",
+            "tri_spec": "verified"
+          },
+          "rows": {
+            "tri": 4
+          }
+        },
+        "edit": {
+          "find": "edge(l(2),l(3)). }",
+          "replace": "edge(l(2),l(3)). edge(l(1),l(3)). }"
+        },
+        "text": "Draw the edge again with the `edge` tool, dragging from `l(1)` to `l(3)`, or undo."
+      },
+      {
+        "title": "A reduction that is half right",
+        "open": "tiny_broken",
+        "anchor": "editor",
+        "edit": {
+          "find": "test tiny_broken on broken_no_conflicts {\n  instances {\n    var(x).  clause(c(1..3)).\n    lt(x,pos,1). lt(x,neg,2).\n    1 { lit(C,I,X,S) : lt(X,S,_) } 1 :- clause(C), I = 1..3.\n    :- lit(C,I,X,S), lit(C,I+1,Y,T), lt(X,S,A), lt(Y,T,B), A > B.\n  }\n  expect yes_to_yes.",
+          "replace": "test tiny_broken on broken_no_conflicts {\n  instances {\n    var(x).  clause(c(1..3)).\n    lt(x,pos,1). lt(x,neg,2).\n    1 { lit(C,I,X,S) : lt(X,S,_) } 1 :- clause(C), I = 1..3.\n    :- lit(C,I,X,S), lit(C,I+1,Y,T), lt(X,S,A), lt(Y,T,B), A > B.\n  }\n  expect equivalent."
+        },
+        "text": "`broken_no_conflicts` leaves the conflict edges out, so every formula maps to a yes-instance. Its test `tiny_broken` says `expect yes_to_yes.` and passes on all 64 formulas. Change it to `expect equivalent.` and press **Run test**: the 18 unsatisfiable formulas fail as \"no-instance mapped to a yes-instance\"."
+      },
+      {
+        "title": "Put it back",
+        "open": "tiny_broken",
+        "anchor": "editor",
+        "edit": {
+          "find": "test tiny_broken on broken_no_conflicts {\n  instances {\n    var(x).  clause(c(1..3)).\n    lt(x,pos,1). lt(x,neg,2).\n    1 { lit(C,I,X,S) : lt(X,S,_) } 1 :- clause(C), I = 1..3.\n    :- lit(C,I,X,S), lit(C,I+1,Y,T), lt(X,S,A), lt(Y,T,B), A > B.\n  }\n  expect equivalent.",
+          "replace": "test tiny_broken on broken_no_conflicts {\n  instances {\n    var(x).  clause(c(1..3)).\n    lt(x,pos,1). lt(x,neg,2).\n    1 { lit(C,I,X,S) : lt(X,S,_) } 1 :- clause(C), I = 1..3.\n    :- lit(C,I,X,S), lit(C,I+1,Y,T), lt(X,S,A), lt(Y,T,B), A > B.\n  }\n  expect yes_to_yes."
+        },
+        "text": "Change it back to `expect yes_to_yes.`, or undo. A passing test says no more than its `expect` line: `tiny` and `small` check the real reduction with `expect equivalent.`"
+      }
+    ]
   },
   {
     "file": "clique_to_mcclique.gdg",
     "title": "Clique to Multicoloured Clique",
     "blurb": "A parameterised reduction: k coloured copies of the graph, with k kept as the parameter. No gadgets at all: the target is written with out/1 alone.",
-    "features": ["fpt-reduction", "no gadgets", "witness maps", "mode concrete"]
+    "features": ["fpt-reduction", "no gadgets", "witness maps", "mode concrete"],
+    "tour": [
+      {
+        "title": "No gadgets at all",
+        "open": "clique_to_mcclique",
+        "anchor": "editor",
+        "text": "The rules write the whole target with `out/1`: k copies of every node, copy i with colour i, and an edge between copies of adjacent nodes with different colours. With no gadgets there are no relations and no contracts, so the tests run in mode `concrete`."
+      },
+      {
+        "title": "An fpt-reduction",
+        "open": "clique_to_mcclique",
+        "anchor": "editor",
+        "text": "Both problems declare `parameter k.` The parameter is copied, and the image has k·n nodes. The reduction claims both: `parameter <= k.` and `size elements <= k*n.` Every test checks the claims on every instance."
+      },
+      {
+        "title": "Witness maps without states",
+        "open": "clique_to_mcclique",
+        "anchor": "editor",
+        "text": "Without gadgets there are no port states, so the witness maps are concrete only. The forward map colours a clique's nodes 1..k in their term order; the backward map forgets the colours."
+      },
+      {
+        "title": "Run the test",
+        "open": "tiny",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "tiny": "tested"
+          }
+        },
+        "text": "`tiny` runs every graph on four labelled nodes with k from 2 to 4: 192 instances, 87 of them yes. Press **Run test**; the summary says that both claims held on all 192."
+      }
+    ]
   },
   {
     "file": "qbf_to_acol.gdg",
     "title": "QBF to the alternating colouring game",
     "blurb": "A PSPACE-complete source with any quantifier prefix. Both problems evaluate their game tree in a plain encoding, and the gadgets of the worked example build the target.",
-    "features": ["PSPACE", "game-tree encoding", "bitwise arithmetic", "include", "mode concrete"]
+    "features": ["PSPACE", "game-tree encoding", "bitwise arithmetic", "include", "mode concrete"],
+    "tour": [
+      {
+        "title": "A prefix of any length",
+        "open": "qbf",
+        "anchor": "editor",
+        "text": "Each variable has its own quantifier, `q(X,e)` or `q(X,a)`, so the number of alternations is not fixed, and quantified blocks cannot express it. `qbf` has a plain `encoding` that evaluates the game tree bottom-up: `val(D,A)` says the formula holds once the first D variables are set as in the bit vector A."
+      },
+      {
+        "title": "The colouring game",
+        "open": "acol",
+        "anchor": "editor",
+        "text": "The target is a game: level by level, the owner of a level colours one vertex red or green, and then the first player must extend the colouring to a proper 3-colouring. Its `fragment` is plain 3-colouring, so gadgets are checked as in the worked example."
+      },
+      {
+        "title": "Gadgets from the worked example",
+        "open": "clause3",
+        "anchor": "tree",
+        "done": {
+          "status": {
+            "clause3": "verified"
+          }
+        },
+        "text": "`palette`, `varg`, `or2` and `clause3` come from the included file, so they are read-only here. They keep their relations: the composite `clause3` is Verified, with 25 rows on both sides."
+      },
+      {
+        "title": "One level per variable",
+        "open": "qbf_to_acol",
+        "anchor": "editor",
+        "text": "The reduction places the gadgets as in the worked example. `u0`, at level 0, belongs to the first player and fixes which of red and green means true; at level I, the owner of the I-th variable colours its `pos` vertex."
+      },
+      {
+        "title": "Run the tests",
+        "open": "tiny",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "tiny": "tested",
+            "small": "tested"
+          }
+        },
+        "text": "`tiny` runs every formula with two variables and one clause under every prefix: 80 instances, 16 of them false. `small` samples 100 formulas with three variables, two of them universal. Open each test and press **Run test**; both run in mode `concrete`."
+      }
+    ]
   },
   {
     "file": "nae3_to_col3.gdg",
@@ -440,66 +580,575 @@
       "spec contract",
       "witness maps",
       "test in mode both"
+    ],
+    "tour": [
+      {
+        "title": "Try it yourself first",
+        "anchor": "tree",
+        "text": "This project is the solution of the guide's exercise, \"A reduction from scratch\". Each block is built in one step of the exercise. Build it yourself from a blank project before you read on, then compare."
+      },
+      {
+        "title": "Known answers first",
+        "open": "stuck",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "mixed": "verified",
+            "stuck": "verified"
+          }
+        },
+        "text": "Before any gadget exists, the problem `nae3` is tried on two instances: `mixed` says `expect yes.` and `stuck` says `expect no.` Known answers are checked on every edit, and both are Verified."
+      },
+      {
+        "title": "Break the clause gadget",
+        "open": "nae",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "nae_iff": "refuted",
+            "nae_spec": "refuted"
+          },
+          "rows": {
+            "nae": 27
+          }
+        },
+        "edit": {
+          "find": " edge(k(1),k(3)).",
+          "replace": ""
+        },
+        "text": "Delete the edge between `k(1)` and `k(3)`. Without the triangle, the three literal nodes may all have one colour: `nae_iff` and the contract `nae_spec` are Refuted, and the relation grows from 24 to 27 rows."
+      },
+      {
+        "title": "Repair it",
+        "open": "nae",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "nae_iff": "verified",
+            "nae_spec": "verified"
+          },
+          "rows": {
+            "nae": 24
+          }
+        },
+        "edit": {
+          "find": "edge(k(2),k(3)).",
+          "replace": "edge(k(2),k(3)). edge(k(1),k(3))."
+        },
+        "text": "Draw the edge again with the `edge` tool, or undo."
+      },
+      {
+        "title": "Abstract witness maps",
+        "open": "tiny",
+        "anchor": "results",
+        "text": "The reduction has only abstract witness maps: they give the state of each variable's `pos` port, and the contracts do the rest. The test `tiny` runs all 400 formulas with two variables and two clauses, 176 of them not NAE-satisfiable, in mode `both`. Press **Run test**."
+      }
     ]
   },
   {
     "file": "sat4_to_sat3.gdg",
     "title": "Parsimonious: 4-SAT to 3-SAT",
     "blurb": "Splitting a long clause with a defined variable keeps the number of solutions. A count property proves the gadget has unique extensions, and the test checks the solution counts. The textbook split is kept beside it: it is equisatisfiable but not parsimonious.",
-    "features": ["expect parsimonious", "count property", "expect levin", "gadget parameters"]
+    "features": ["expect parsimonious", "count property", "expect levin", "gadget parameters"],
+    "tour": [
+      {
+        "title": "One solution for one",
+        "open": "sat4_to_sat3",
+        "anchor": "editor",
+        "text": "A parsimonious reduction keeps the number of solutions. The textbook split of (l1 | l2 | l3 | l4) into (y | l1 | l2) and (-y | l3 | l4) leaves y free when both halves are true. `split4` defines y as l1 | l2 in three clauses instead, so y is a function of the inputs."
+      },
+      {
+        "title": "A count property",
+        "open": "split4_unique",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "split4_unique": "verified",
+            "split4_unique_signs": "verified"
+          }
+        },
+        "text": "`split4_unique` says `count(…) <= 1`: for every state of the four ports, the gadget has at most one solution. A relation does not count solutions, so each of its 16 queries is a solver call. `split4_unique_signs` repeats it for both signs of `s1` and `s3`."
+      },
+      {
+        "title": "Let y go free",
+        "open": "split4",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "split4_unique": "refuted",
+            "split4_clause": "verified"
+          }
+        },
+        "edit": {
+          "find": "clause(d1;d2;d3;main).",
+          "replace": "clause(d1;main)."
+        },
+        "text": "Change `clause(d1;d2;d3;main).` to `clause(d1;main).`, which drops the two clauses that make y true when l1 or l2 is. The gadget is still a clause, so `split4_clause` stays Verified, but y is free when l1 and l3 are true: `split4_unique` is Refuted."
+      },
+      {
+        "title": "Repair it",
+        "open": "split4",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "split4_unique": "verified",
+            "split4_unique_signs": "verified"
+          }
+        },
+        "edit": {
+          "find": "clause(d1;main).",
+          "replace": "clause(d1;d2;d3;main)."
+        },
+        "text": "Change it back, or undo."
+      },
+      {
+        "title": "Counting in the test",
+        "open": "naive",
+        "anchor": "results",
+        "text": "The test `counts` checks `expect parsimonious, levin.` on 300 sampled formulas. The textbook split is the second reduction, `naive_split`; its test `naive` passes with `expect equivalent.` Change that to `expect parsimonious.` and press **Run test**: 251 of the 300 instances fail with \"numbers of solutions differ\"."
+      }
+    ]
   },
   {
     "file": "sat3_to_col3_levin.gdg",
     "title": "Levin: 3-SAT to 3-colouring",
     "blurb": "The worked example with a total forward map: it colours every vertex, OR gadgets included, so it computes a whole solution. expect levin checks that the map is a solution, not just that one extends it.",
-    "features": ["expect levin", "total forward map", "witness maps", "mode concrete"]
+    "features": ["expect levin", "total forward map", "witness maps", "mode concrete"],
+    "tour": [
+      {
+        "title": "A total forward map",
+        "open": "sat3_to_col3_levin",
+        "anchor": "editor",
+        "text": "The worked example's forward map colours the palette and the literal vertices, and leaves the OR gadgets to the solver. This one colours every vertex, also `x`, `y` and `out` inside each OR gadget, from lookup tables such as `or` and `xy`."
+      },
+      {
+        "title": "What expect levin checks",
+        "open": "levin_tiny",
+        "anchor": "results",
+        "text": "`expect levin.` takes the derived atoms as the whole witness, with every other atom false, and checks that they solve the image. `levin_tiny` runs all 512 formulas with one variable and three clauses, 42 of them unsatisfiable. Press **Run test**; it takes a little while."
+      },
+      {
+        "title": "Break the map",
+        "open": "sat3_to_col3_levin",
+        "anchor": "editor",
+        "edit": {
+          "find": "xy(tt,ff,g,b).",
+          "replace": "xy(tt,ff,b,b)."
+        },
+        "text": "In the table `xy`, change `xy(tt,ff,g,b).` to `xy(tt,ff,b,b).`, so that `x` and `y` get one colour. Every relation stays as it was, since only the map changed. Run `levin_tiny` again: 432 of its 512 instances fail with \"forward map not a solution\"."
+      },
+      {
+        "title": "Repair it",
+        "open": "sat3_to_col3_levin",
+        "anchor": "editor",
+        "edit": {
+          "find": "xy(tt,ff,b,b).",
+          "replace": "xy(tt,ff,g,b)."
+        },
+        "text": "Change it back, or undo: the forward map computes a whole colouring again."
+      }
+    ]
   },
   {
     "file": "naeflip_to_cutflip.gdg",
     "title": "PLS: NAE-Max-3SAT/flip to Max-Cut/flip",
     "blurb": "Local optima as solutions: each encoding says no flip improves. The triangle gadget doubles the weight, and the backward map sends every local optimum of the cut back to a local optimum of the formula.",
-    "features": ["expect pls", "witnesses all", "summaries", "fragment encoding"]
+    "features": ["expect pls", "witnesses all", "summaries", "fragment encoding"],
+    "tour": [
+      {
+        "title": "Local optima as solutions",
+        "open": "naeflip",
+        "anchor": "editor",
+        "text": "A solution of `naeflip` is not any assignment but a local optimum: the last constraint says that no single flip gains weight. `cutflip` says the same of a cut. Local optima always exist, so every instance is a yes-instance; what matters is where the solutions go."
+      },
+      {
+        "title": "Twice the weight",
+        "open": "tri",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "tri_cut": "verified"
+          },
+          "rows": {
+            "tri": 8
+          }
+        },
+        "text": "A clause on three variables becomes the triangle `tri` with weight `w` on each edge. Its relation has a `cut` column: 2w unless all three ends are on one side, as `tri_cut` states. So the cut is twice the weight of the satisfied clauses."
+      },
+      {
+        "title": "Break the pair",
+        "open": "pair",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "pair_cut": "refuted"
+          }
+        },
+        "edit": {
+          "find": "wt(e,2*w).",
+          "replace": "wt(e,w)."
+        },
+        "text": "A clause on two variables must count twice too, so `pair` is one edge of weight `2*w`. Change it to `wt(e,w).`: `pair_cut` is Refuted. In the reduction the weights would no longer match, and the test would find local optima of the cut that are not local optima of the formula."
+      },
+      {
+        "title": "Repair it",
+        "open": "pair",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "pair_cut": "verified"
+          }
+        },
+        "edit": {
+          "find": "wt(e,w).",
+          "replace": "wt(e,2*w)."
+        },
+        "text": "Change it back, or undo."
+      },
+      {
+        "title": "Every local optimum maps back",
+        "open": "optima",
+        "anchor": "results",
+        "text": "`optima` samples 300 formulas with `expect pls.` and `witnesses all.`: each source instance must have a solution, and the backward map must send every local optimum of the image, not just one, to a local optimum of the formula. Local optimality is a condition on the whole instance, so the test runs in mode `concrete`. Press **Run test**."
+      }
+    ]
   },
   {
     "file": "unsat_to_ci.gdg",
     "title": "Compilability: *-3UNSAT to clause inference",
     "blurb": "A nu-comp reduction after Cadoli, Donini, Liberatore and Schaerf: the compiled knowledge base depends only on the number of variables, which a depends statement declares and the test checks.",
-    "features": ["depends", "fixed and varying parts", "quantified problems", "no gadgets"]
+    "features": ["depends", "fixed and varying parts", "quantified problems", "no gadgets"],
+    "tour": [
+      {
+        "title": "Fixed and varying parts",
+        "open": "unsat3",
+        "anchor": "editor",
+        "text": "An instance is a pair: a fixed part, known in advance and open to preprocessing, and a varying part. In `unsat3` the fixed part is only `dim`, the number of variables, and the varying part is the CNF. In `ci` the fixed part is a CNF and the varying part a query clause. Both problems are coNP-complete, written with a `forall` block."
+      },
+      {
+        "title": "Declare what depends on what",
+        "open": "unsat_to_ci",
+        "anchor": "editor",
+        "text": "The image has a clause (c_p | p) for every clause p of up to three literals over n variables, and the query is made of the c_p for the clauses of the source. `depends var, clause, lit on dim.` says that this knowledge base is computed from n alone; `depends query on clause, lit.` that the query reads only the source CNF."
+      },
+      {
+        "title": "Run the test",
+        "open": "fixed_part",
+        "anchor": "results",
+        "text": "`fixed_part` samples 300 instances with n = 2 or 3; 13 of them are unsatisfiable, the yes-instances. Press **Run test**: each instance is decided on both sides, and the summary says in how many groups of instances each `depends` statement held."
+      },
+      {
+        "title": "Let the knowledge base read the CNF",
+        "open": "unsat_to_ci",
+        "anchor": "editor",
+        "edit": {
+          "find": "out(clause(d(P))) :- pat(P).",
+          "replace": "out(clause(d(P))) :- of(_,P)."
+        },
+        "text": "Change the body of `out(clause(d(P))) :- pat(P).` to `of(_,P)`, so that the knowledge base keeps only the clauses the source uses. The answers stay the same, but run the test again: 298 of the 300 instances fail with \"image depends on more than declared\"."
+      },
+      {
+        "title": "Repair it",
+        "open": "unsat_to_ci",
+        "anchor": "editor",
+        "edit": {
+          "find": "out(clause(d(P))) :- of(_,P).",
+          "replace": "out(clause(d(P))) :- pat(P)."
+        },
+        "text": "Change it back, or undo, and run the test once more."
+      }
+    ]
   },
   {
     "file": "dnf_to_mdnf.gdg",
     "title": "PAC: DNF to monotone DNF",
     "blurb": "A prediction-preserving reduction: examples and concepts are mapped separately, which two depends statements declare and the test checks on every concept with every example.",
-    "features": ["depends", "prediction-preserving", "expect parsimonious", "expect levin"]
+    "features": ["depends", "prediction-preserving", "expect parsimonious", "expect levin"],
+    "tour": [
+      {
+        "title": "Concepts and examples",
+        "open": "dnf",
+        "anchor": "editor",
+        "text": "An instance is a pair of a concept, the DNF given by `term` and `lit`, and an example, the variables in `val` that are true. It is a yes-instance when the example satisfies the concept; the witness `fires` names a term that it satisfies."
+      },
+      {
+        "title": "Mapped separately",
+        "open": "dnf_to_mdnf",
+        "anchor": "editor",
+        "text": "A prediction-preserving reduction maps the concept and the example each on its own, so that a learner for monotone DNF, run on mapped examples, learns DNF. The rules double the variables into `p(X)` and `n(X)`; the example sets `n(X)` when `X` is false, and a literal -x becomes `n(x)`. The three `depends` statements state the separation."
+      },
+      {
+        "title": "Run the test",
+        "open": "pairs",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "pairs": "tested"
+          }
+        },
+        "text": "`pairs` runs every concept of two terms over two variables with every example: 256 instances, 156 of them yes. Press **Run test**: besides `expect parsimonious, levin.`, the summary says in how many groups of instances each `depends` statement held."
+      },
+      {
+        "title": "Let the example read the concept",
+        "open": "dnf_to_mdnf",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "pairs": "refuted"
+          }
+        },
+        "edit": {
+          "find": "out(val(n(X))) :- var(X), not val(X).",
+          "replace": "out(val(n(X))) :- var(X), not val(X), lit(_,X,_)."
+        },
+        "text": "Add `, lit(_,X,_)` to the body of the rule for `val(n(X))`, so that `n(X)` is set only for variables that occur in the concept. No answer changes, but run the test again: 16 instances fail with \"image depends on more than declared\"."
+      },
+      {
+        "title": "Repair it",
+        "open": "dnf_to_mdnf",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "pairs": "tested"
+          }
+        },
+        "edit": {
+          "find": "out(val(n(X))) :- var(X), not val(X), lit(_,X,_).",
+          "replace": "out(val(n(X))) :- var(X), not val(X)."
+        },
+        "text": "Take the condition out again, or undo, and run the test once more."
+      }
+    ]
   },
   {
     "file": "sat3_to_vc_std.gdg",
     "title": "3-SAT to vertex cover, from the library",
     "blurb": "The gallery's 3-SAT to vertex cover written against the standard library: two include lines bring the problems, their known answers and references, and the cover gadgets; only the reduction and its test are written here.",
-    "features": ["standard library", "include", "witness maps", "test in mode both"]
+    "features": ["standard library", "include", "witness maps", "test in mode both"],
+    "tour": [
+      {
+        "title": "Two include lines",
+        "anchor": "tree",
+        "text": "Only the reduction and its test are written in this file. `include \"std:sat3\".` and `include \"std:vc\".` bring the rest: both problems with their known-answer instances and reference tests, and the cover gadgets `vc_edge`, `vc_tri` and `vc_clause`. Included blocks are read-only."
+      },
+      {
+        "title": "Known answers",
+        "open": "vc_triangle",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "vc_triangle": "verified",
+            "sat3_unsat_tiny": "verified"
+          }
+        },
+        "text": "`vc_triangle` comes with `std:vc` and says `expect count 3.`: a triangle has three covers of size 2. Instances with known answers are checked on every edit, like properties, so a library problem arrives already tried."
+      },
+      {
+        "title": "The library's clause gadget",
+        "open": "vc_clause",
+        "anchor": "results",
+        "done": {
+          "status": {
+            "vc_clause": "verified"
+          },
+          "rows": {
+            "vc_clause": 15
+          }
+        },
+        "text": "`vc_clause` is a composite with a `cost` column: 15 rows, and Verified, so its abstract and concrete relations agree. It plays the part of `clause` in the gallery's `sat3_to_vc.gdg`."
+      },
+      {
+        "title": "Glue by sign",
+        "open": "sat3_to_vc_std",
+        "anchor": "editor",
+        "text": "The rules glue the `a` end of a variable's edge to the clauses where it occurs positively, and the `b` end where it occurs negatively, and set the budget `k` to n + 2m. `accept` states the same budget at the level of contracts."
+      },
+      {
+        "title": "Run the test",
+        "open": "sat3_to_vc_std_tiny",
+        "anchor": "results",
+        "text": "`sat3_to_vc_std_tiny` runs all 512 formulas with one variable and three clauses, 42 of them unsatisfiable, in mode `both`. Press **Run test**. The library's reference tests, `sat3_reference` and `vc_reference`, check the problems themselves."
+      }
+    ]
   },
   {
     "file": "subsetsum_to_partition.gdg",
     "title": "Subset sum to partition",
     "blurb": "A numeric reduction against the standard library: two items added to the subset-sum instance, a guard for targets above the total, and a total forward map checked with expect levin.",
-    "features": ["standard library", "numbers", "expect levin", "witnesses all"]
+    "features": ["standard library", "numbers", "expect levin", "witnesses all"],
+    "tour": [
+      {
+        "title": "Two problems from the library",
+        "anchor": "tree",
+        "text": "This file has no problem blocks and no gadgets: `std:subsetsum` and `std:partition` come with the includes, each with known-answer instances and a reference test. Only the reduction and its tests are written here."
+      },
+      {
+        "title": "Two new items",
+        "open": "subsetsum_to_partition",
+        "anchor": "editor",
+        "text": "With S the total size and T the target, the rules add an item `big` of weight S + T and an item `small` of weight 2S − T. The total is 4S, so each side weighs 2S: `big` and `small` cannot share a side, and the items beside `small` add up to T. A target above S, where 2S − T could be negative, is mapped to one item of weight 1, a no-instance."
+      },
+      {
+        "title": "A whole solution",
+        "open": "subsetsum_to_partition",
+        "anchor": "editor",
+        "text": "The forward map puts the chosen items on the side of `small`, and says with `nowit` that the others are not there: it computes the whole partition, which `expect levin` checks. `witnesses all` applies the backward map to every partition of the image, not just one."
+      },
+      {
+        "title": "Run the tests",
+        "open": "subsetsum_to_partition_all",
+        "anchor": "results",
+        "text": "`subsetsum_to_partition_all` runs three items of size 1 to 3 with every target from 0 to 8: 243 instances. `subsetsum_to_partition_balanced` takes four items from the library's generator `std:gen_subsetsum`, up to renaming and balanced: 84 instances, 42 of them yes. Open each test and press **Run test**."
+      }
+    ]
   },
   {
     "file": "mcclique_to_gridtiling.gdg",
     "title": "Multicoloured clique to grid tiling",
     "blurb": "The first step of many W[1]-hardness proofs (Marx): rows choose a node of each colour, columns check the edges. The image's parameter and size are claimed and checked, its growth in n fitted per k, and the grid is drawn as a grid.",
-    "features": ["parameterised", "parameter claim", "size claim", "grid view", "expect levin"]
+    "features": ["parameterised", "parameter claim", "size claim", "grid view", "expect levin"],
+    "tour": [
+      {
+        "title": "Rows, columns and the diagonal",
+        "open": "mcclique_to_gridtiling",
+        "anchor": "editor",
+        "text": "The grid is k × k. Row i chooses a node of colour i, column j a node of colour j, the diagonal cell (i, i) makes the two choices the same, and cell (i, j) allows only the pairs of adjacent nodes. Selection, verification and consistency: the pattern of many W[1]-hardness proofs."
+      },
+      {
+        "title": "A grid drawn as a grid",
+        "open": "gridtiling_square",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "gridtiling_square": "verified"
+          }
+        },
+        "text": "`gridtiling_square` is an instance of `std:gridtiling`. Its canvas opens on the **Grid** tab: one cell per `coord` fact, with the pairs it allows inside. Press **Solve** to mark the pairs that a solution picks."
+      },
+      {
+        "title": "Claims about the image",
+        "open": "mcclique_to_gridtiling",
+        "anchor": "editor",
+        "text": "The image's parameter is the size of the grid, and it has k·k cells: `parameter <= k.` and `size elements <= k*k.` say so. Every test checks both claims on every instance, and fits the growth of the image in n per value of k."
+      },
+      {
+        "title": "Run a test",
+        "open": "mcclique_to_gridtiling_two",
+        "anchor": "results",
+        "text": "`mcclique_to_gridtiling_two` samples 150 graphs with two colours of one to three nodes. Press **Run test**, then **View** on a row: the reduction viewer draws the image as a grid beside the source graph."
+      }
+    ]
   },
   {
     "file": "vc_kernel.gdg",
     "title": "A kernel for vertex cover",
     "blurb": "The Buss kernel as a reduction from vertex cover to itself: the high-degree rule, then a size check. Its claims parameter <= k and size elements <= k*k + k are checked on every graph with four nodes.",
-    "features": ["parameterised", "kernel", "size claim", "standard library"]
+    "features": ["parameterised", "kernel", "size claim", "standard library"],
+    "tour": [
+      {
+        "title": "A reduction to itself",
+        "open": "vc_kernel",
+        "anchor": "editor",
+        "text": "The Buss kernel maps vertex cover to itself. A node of degree more than k is in every cover of size at most k, so the rules take it: it is removed with its edges, and k drops by one. Isolated nodes are dropped too."
+      },
+      {
+        "title": "A kernel is a size claim",
+        "open": "vc_kernel",
+        "anchor": "editor",
+        "text": "Every node left has degree at most k, so a cover of size k' covers at most k'·k edges; with more edges left, the image is a fixed no-instance with `k(-1)`. What remains has at most k·k + k elements, a bound in k alone: `size elements <= k*k + k.` claims it, and `parameter <= k.` that k does not grow."
+      },
+      {
+        "title": "Run the tests",
+        "open": "vc_kernel_all",
+        "anchor": "results",
+        "text": "`vc_kernel_all` runs every graph on four nodes with k from 0 to 3: 256 instances. `vc_kernel_growth` runs stars and paths with up to seven nodes. Press **Run test** on each: both claims hold on every instance."
+      },
+      {
+        "title": "Claim a smaller kernel",
+        "open": "vc_kernel",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "vc_kernel_all": "refuted"
+          }
+        },
+        "edit": {
+          "find": "size elements <= k*k + k.",
+          "replace": "size elements <= k*k."
+        },
+        "text": "Change the claim to `size elements <= k*k.` and run `vc_kernel_all` again: 6 of the 256 graphs fail with \"size above its bound\"."
+      },
+      {
+        "title": "Repair it",
+        "open": "vc_kernel",
+        "anchor": "editor",
+        "done": {
+          "status": {
+            "vc_kernel_all": "tested"
+          }
+        },
+        "edit": {
+          "find": "size elements <= k*k.",
+          "replace": "size elements <= k*k + k."
+        },
+        "text": "Change it back, or undo, and run the test once more."
+      }
+    ]
   },
   {
     "file": "col3_synthesis.gdg",
     "title": "Finding gadgets automatically",
     "blurb": "The variable and OR gadgets of 3-SAT to 3-colouring, found by synthesis from their properties: two synthesis blocks describe the search spaces, and the gadgets they found are inserted and checked.",
-    "features": ["synthesis", "standard library", "properties"]
+    "features": ["synthesis", "standard library", "properties"],
+    "tour": [
+      {
+        "title": "A search space",
+        "open": "or2_search",
+        "anchor": "editor",
+        "text": "A `synthesis` block describes the gadgets to search: the ports, the facts every candidate has (`fixed`, here the palette triangle), how many inner nodes (`inner 0..2`), and which predicates the search may add (`use edge`). The property `or2_goal` on it is the target; it is checked on the candidates, not by itself."
+      },
+      {
+        "title": "Run the search",
+        "open": "or2_search",
+        "anchor": "results",
+        "text": "A search runs only when you start it: press **Run**. It reports the smallest gadget within its schema, here two inner nodes and five added edges, and **Insert gadget** writes it into the project. `or2_search_found` was inserted that way."
+      },
+      {
+        "title": "Break the found gadget",
+        "open": "or2_search_found",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "or2_found_iff": "refuted"
+          },
+          "rows": {
+            "or2_search_found": 27
+          }
+        },
+        "edit": {
+          "find": " edge(x(1),x(2)).",
+          "replace": ""
+        },
+        "text": "An inserted gadget is checked like any other. Delete the edge between `x(1)` and `x(2)`: the relation grows from 21 to 27 rows, and `or2_found_iff` is Refuted."
+      },
+      {
+        "title": "Repair it",
+        "open": "or2_search_found",
+        "anchor": "canvas",
+        "done": {
+          "status": {
+            "or2_found_iff": "verified"
+          },
+          "rows": {
+            "or2_search_found": 21
+          }
+        },
+        "edit": {
+          "find": "edge(out,x(2)). edge(t,base). edge(t,f).",
+          "replace": "edge(out,x(2)). edge(t,base). edge(t,f). edge(x(1),x(2))."
+        },
+        "text": "Draw the edge again, or undo. Up to the names of its inner nodes, the gadget is the library's `col3_or2`, the OR gadget of the worked example."
+      }
+    ]
   }
 ]

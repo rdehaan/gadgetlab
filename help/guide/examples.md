@@ -1,12 +1,14 @@
 # The example gallery
 
-The start screen lists twenty complete projects. Each opens with **Open**; the first six also
-have **Take the tour**: a panel that walks through the project in a handful of steps, in the
-real workbench. The sixth is a [review with an AI](review.md) in progress. The next three have
-no tour; they are there to play with. The tenth is the
-solution of the [exercise](exercise.md), the next five show the
-[kinds of reductions](reduction-kinds.md) beyond Karp reductions, the next two are written
-against the [standard library](library.md), the next two are
+The start screen lists twenty complete projects. Each opens with **Open**, and each also has
+**Take the tour**: a panel that walks through the project in a handful of steps, in the real
+workbench. A tour points out what is special about its example, and most let you break a gadget,
+a map or a claim and repair it again. The first five cover the core features; the sixth is a
+[review with an AI](review.md) in progress. The next three are further reductions: conflict edges
+written with `out/1`, an fpt-reduction without gadgets, and a PSPACE-complete source. The tenth is
+the solution of the [exercise](exercise.md), whose tour begins by asking you to build it yourself.
+The next five show the [kinds of reductions](reduction-kinds.md) beyond Karp reductions, the next
+two are written against the [standard library](library.md), the next two are
 [parameterised reductions](parameterised.md), and the last finds its gadgets by
 [synthesis](synthesis.md).
 A step says what to do and shows **Done ✓** once the check results say that it happened; **Do

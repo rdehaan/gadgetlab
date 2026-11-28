@@ -24,15 +24,15 @@ and CI runs `gadgetlab check` over every example.
 | [`sat3_to_vc_std.gdg`](sat3_to_vc_std.gdg)                 | 3-SAT to vertex cover written against the standard library: `include "std:sat3".`, `include "std:vc".`, and the library's cover gadgets                             |
 | [`subsetsum_to_partition.gdg`](subsetsum_to_partition.gdg) | Subset sum to partition against the standard library: a numeric reduction with a guard, and a total forward map (`expect levin`)                                    |
 
-The examples from `sat3_to_is.gdg` on have no guided tour (`tour` may be left out of a gallery
-entry). `nae3_to_col3.gdg` is the exercise's solution, and the last five show the kinds of
-reduction of the guide page "Kinds of reductions". The last two (M15) use only the standard
+Every example has a guided tour (M23; `tour` may still be left out of a gallery entry, and the
+start screen then offers only **Open**). `nae3_to_col3.gdg` is the exercise's solution, and the
+last five show the kinds of reduction of the guide page "Kinds of reductions". The last two (M15) use only the standard
 library ([`../library/`](../library/)) for their problems and gadgets; the existing examples keep
 their own problem blocks. The last two (M16) are parameterised reductions with claims about the
 image's parameter and size.
 
 [`gallery.json`](gallery.json) is the gallery of the start screen: a title, a blurb, feature
-tags and, for some examples, a guided tour. Core validates it (`packages/core/src/gallery.ts`), and
+tags and a guided tour. Core validates it (`packages/core/src/gallery.ts`), and
 `packages/core/test/gallery.test.ts` replays every tour against the solver: each step's edit is
 applied and its condition must then hold. The build publishes this directory beside the app, so
 an example opens by link: `?src=examples/<name>.gdg`.

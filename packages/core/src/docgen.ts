@@ -9,6 +9,7 @@
 //
 // `pnpm gen-help` rewrites the regions; a doc test fails when they drift.
 // Generated regions must never be edited by hand.
+import { NOTES_PROTOCOL } from './notes';
 import { assembleGadget } from './assemble';
 import { clingoCommand } from './export';
 import { LINT_CODES } from './lint';
@@ -587,6 +588,7 @@ export const GENERATED: Record<string, (ctx: DocContext) => string> = {
       OBJECT_STATUSES.map((s) => [statusLabel(s), `\`${s}\``, STATUS_MEANINGS[s]]),
     ),
   'cli-json-schema': () => '```json\n' + JSON.stringify(CLI_JSON_SCHEMA, null, 2) + '\n```',
+  'notes-protocol': () => '```text\n' + NOTES_PROTOCOL + '\n```',
 };
 
 const STATUS_MEANINGS: Record<ObjectStatus, string> = {

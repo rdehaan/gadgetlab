@@ -1,8 +1,9 @@
 # The example gallery
 
-The start screen lists nineteen complete projects. Each opens with **Open**; the first five also
+The start screen lists twenty complete projects. Each opens with **Open**; the first six also
 have **Take the tour**: a panel that walks through the project in a handful of steps, in the
-real workbench. The next three have no tour; they are there to play with. The ninth is the
+real workbench. The sixth is a [review with an AI](review.md) in progress. The next three have
+no tour; they are there to play with. The tenth is the
 solution of the [exercise](exercise.md), the next five show the
 [kinds of reductions](reduction-kinds.md) beyond Karp reductions, the next two are written
 against the [standard library](library.md), the next two are
@@ -20,6 +21,7 @@ example also opens by link, such as `?src=examples/sat3_to_vc.gdg` (see
 | [Partition to two-machine scheduling](#partition-to-two-machine-scheduling)                     | Numeric parameters, `param/3` in the reduction, the fact table                                |
 | [3-SAT to Hamiltonian Cycle](#3-sat-to-hamiltonian-cycle)                                       | A non-local target: hand-written observe rules, a test in mode `concrete`                     |
 | [For-all-exists 3-CNF to 2-colouring extension](#for-all-exists-3-cnf-to-2-colouring-extension) | Quantified blocks, the quantified solver, an included library file                            |
+| [Reviewing with an AI](#reviewing-with-an-ai)                                                   | Review notes: a proof sketch, rounds, threads with an AI, the hand-off                        |
 | [3-SAT to Independent Set](#3-sat-to-independent-set)                                           | Target edges with `out/1`, the `self` child, a deliberately broken reduction                  |
 | [Clique to Multicoloured Clique](#clique-to-multicoloured-clique)                               | An fpt-reduction, with no gadgets                                                             |
 | [QBF to the alternating colouring game](#qbf-to-the-alternating-colouring-game)                 | PSPACE-complete problems, game trees evaluated in a plain encoding                            |
@@ -181,6 +183,14 @@ Both problems of `qcnf2_to_colext2.gdg` are written with quantified blocks and d
 nested solver; see [Quantified problems](quantified.md). Its gadgets come from an included
 library file, so they are read-only here. The tour deletes the helper vertex `u0` from the
 reduction and runs the test again: every no-instance then maps to a yes-instance.
+
+## Reviewing with an AI
+
+`review_sat3_to_is.gdg` is 3-SAT to Independent Set after three rounds of a review between the
+author and an AI. The author's proof sketch (S1 to S5) is in the file, each block says which
+steps it implements, and threads of questions, a change request and a highlight record the
+rounds. Its tour shows the Notes panel, a reply, and the hand-off. See
+[Reviewing with an AI](review.md).
 
 ## 3-SAT to Independent Set
 

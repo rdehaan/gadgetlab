@@ -37,7 +37,7 @@ import {
   lineNumbers,
   type DecorationSet,
 } from '@codemirror/view';
-import { blockAt, completions, type ProjectDiagnostic } from '@gadgetlab/core';
+import { blockAt, completions, parseNotes, type ProjectDiagnostic } from '@gadgetlab/core';
 import { gdgHighlight, gdgLanguage } from './gdgLanguage';
 import { selectFromText } from './canvas/state';
 import { openHelp, openTab, setEditorBridge, setText, useWb } from './store';
@@ -222,6 +222,44 @@ const marksField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+// ---------------------------------------------------------------------------
+// Review notes (M19): `%@` lines are set off from the code, a note's header
+// carries its kind, and the line a highlight points at is marked
+
+const NOTE_HEADER =
+  /^\s*%@ (question|note|highlight|change|todo|reply|sketch|round|implements|checked)\b/;
+
+function noteDecorations(doc: EditorState['doc'], anchors: number[]): DecorationSet {
+  const ranges = [];
+  const marked = new Set(anchors);
+  for (let l = 1; l <= doc.lines; l++) {
+    const line = doc.line(l);
+    if (/^\s*%@/.test(line.text)) {
+      const kind = NOTE_HEADER.exec(line.text)?.[1];
+      ranges.push(
+        Decoration.line({
+          class: `cm-noteLine${kind ? ` cm-noteHeader cm-note-${kind}` : ''}`,
+        }).range(line.from),
+      );
+    } else if (marked.has(l))
+      ranges.push(Decoration.line({ class: 'cm-noteAnchor' }).range(line.from));
+  }
+  return Decoration.set(ranges);
+}
+
+const setNoteAnchors = StateEffect.define<number[]>();
+
+const notesField = StateField.define<{ anchors: number[]; deco: DecorationSet }>({
+  create: (state) => ({ anchors: [], deco: noteDecorations(state.doc, []) }),
+  update(v, tr) {
+    let anchors = v.anchors;
+    for (const e of tr.effects) if (e.is(setNoteAnchors)) anchors = e.value;
+    if (!tr.docChanged && anchors === v.anchors) return v;
+    return { anchors, deco: noteDecorations(tr.state.doc, anchors) };
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
+});
+
 export const baseExtensions: Extension[] = [
   gdgLanguage,
   syntaxHighlighting(gdgHighlight),
@@ -264,6 +302,7 @@ export function Editor() {
       keywordHover,
       activeBlockField,
       marksField,
+      notesField,
       followCursor,
       keymap.of([
         ...closeBracketsKeymap,
@@ -333,6 +372,7 @@ export function Editor() {
           effects: EditorView.scrollIntoView(Math.min(from, len), { y: 'start', yMargin: 40 }),
         });
       },
+      cursor: () => view.state.selection.main.head,
       undo: () => undo(view),
       redo: () => redo(view),
       focus: () => view.focus(),
@@ -364,6 +404,16 @@ export function Editor() {
     const range = b && b.file.name === fileName ? { from: b.span.start, to: b.span.end } : null;
     view.dispatch({ effects: setActiveRange.of(range) });
   }, [active, project, fileName]);
+
+  // the lines that open highlights point at
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || project.files[0]?.name !== fileName) return;
+    const anchors = parseNotes(project)
+      .threads.filter((t) => t.kind === 'highlight' && t.status !== 'resolved' && t.anchorLine)
+      .map((t) => t.anchorLine!);
+    view.dispatch({ effects: setNoteAnchors.of(anchors) });
+  }, [project, fileName]);
 
   return <div className="editor-host" ref={host} />;
 }

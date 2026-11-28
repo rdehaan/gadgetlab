@@ -23,6 +23,7 @@ export const GUIDE_ORDER: readonly string[] = [
   'quantified',
   'sharing',
   'latex',
+  'review',
   'examples',
   'language',
   'lint',

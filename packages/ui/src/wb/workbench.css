@@ -1533,3 +1533,176 @@
   margin: 0;
   padding-left: 16px;
 }
+
+/* review notes (M19) */
+.wb-side-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  margin: -4px -4px 8px;
+}
+.wb-side-tabs button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 4px 10px;
+  color: var(--muted);
+}
+.wb-side-tabs button.active {
+  color: var(--text);
+  border-bottom-color: var(--ink);
+  font-weight: 600;
+}
+.wb-count,
+.wb-note-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+  background: var(--note-accent);
+  color: var(--note-accent-text);
+  font-weight: 600;
+}
+.wb-note-badge {
+  margin: 0 4px;
+}
+.notes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.note-card {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--bg);
+}
+.note-card.waiting {
+  border-left-color: var(--note-accent);
+}
+.note-card.resolved {
+  opacity: 0.75;
+}
+.note-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+}
+.note-kind {
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.06em;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+}
+.note-kind.k-question {
+  color: var(--hl-keyword);
+}
+.note-kind.k-change {
+  color: var(--warn);
+}
+.note-kind.k-todo {
+  color: var(--hl-meta);
+}
+.note-kind.k-highlight {
+  color: var(--hl-heading);
+}
+.note-kind.k-note {
+  color: var(--muted);
+}
+.note-status {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.note-status.s-open {
+  color: var(--text);
+  font-weight: 600;
+}
+.note-waiting {
+  font-size: 0.75rem;
+  color: var(--note-accent);
+  font-weight: 600;
+}
+.note-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+}
+.note-step {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  padding: 0 4px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+}
+.note-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.note-reply {
+  border-left: 2px solid var(--border);
+  padding-left: 8px;
+  margin-left: 4px;
+}
+.note-reply.a-human {
+  border-left-color: var(--note-accent);
+}
+.note-replybox textarea,
+.notes-form textarea,
+.notes-paste {
+  min-height: 0;
+  font: 13px/1.45 var(--serif);
+}
+.notes-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.notes-sketch {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.wb-dialog.wb-dialog-wide {
+  width: min(720px, 100%);
+}
+.cm-editor .cm-noteLine {
+  background-color: var(--note-bg);
+  font-style: normal;
+}
+.cm-editor .cm-noteLine .tok-comment,
+.cm-editor .cm-noteLine span {
+  color: var(--note-text);
+}
+.cm-editor .cm-noteHeader {
+  box-shadow: inset 3px 0 0 var(--note-accent);
+}
+.cm-editor .cm-noteAnchor {
+  box-shadow: inset 3px 0 0 var(--hl-heading);
+  background-color: var(--note-bg);
+}
+:root {
+  --note-accent: #9a5b00;
+  --note-accent-text: #faf7f0;
+  --note-bg: rgba(214, 160, 40, 0.1);
+  --note-text: #5b4410;
+}
+:root[data-theme='dark'] {
+  --note-accent: #e3b341;
+  --note-accent-text: #191815;
+  --note-bg: rgba(227, 179, 65, 0.08);
+  --note-text: #e8d39c;
+}

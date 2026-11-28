@@ -1,0 +1,143 @@
+gadgetlab 1
+
+% A review in progress: 3-SAT to Independent Set, after three rounds between
+% the author, who proved the reduction on paper, and an AI, which turned the
+% proof sketch into this project. Lines that start with `%@` are review notes:
+% the sketch, the rounds, and threads of questions, highlights and change
+% requests. No check reads them. The `checked` stamp was written when the
+% author handed round 2 to the AI, so the Notes panel shows what the AI changed
+% since: the reduction, which gained its witness maps. Open the Notes panel,
+% answer #q4, and hand the project back. The guide page "Reviewing with an AI"
+% walks through it.
+
+%@ round 1 (ai): Created the project from the sketch: both problems, the triangle gadget
+%@   `tri` with two properties, the reduction, and a test on every formula with one
+%@   variable and three clauses. Raised #q1 and #q2.
+%@ round 2 (human): Answered #q1 and #q2. Asked for the witness maps (#c1).
+%@ round 3 (ai): Added the two concrete witness maps for S4 and S5 (#c1, resolved) and a
+%@   highlight on the step of S5 that needs the conflict edges. Raised #q4 and #t1.
+%@ checked 2: sat3=none:220e17d3 indset=none:b7a0e69e tri=ok:79baf057
+%@   tri_at_most_one=verified:6a4ebe21 tri_each=verified:7c9aff39 sat3_to_is=ok:17143b1b
+%@   tiny=tested:083c1b17
+
+%@ sketch S1: For every clause, a triangle on its three literal occurrences, so an independent
+%@   set takes at most one occurrence per clause.
+%@ sketch S2: An edge between any two occurrences of complementary literals.
+%@ sketch S3: k is the number of clauses m.
+%@ sketch S4: (=>) A satisfying assignment gives an independent set of size m: in each clause
+%@   take its first true literal; no two taken occurrences are complementary.
+%@ sketch S5: (<=) An independent set of size m takes exactly one occurrence per clause and
+%@   never both x and not x. Make x true iff some positive occurrence of x is taken.
+
+%@ note #n1 (human): From my notes of 12 November, page 2. The paper proof is complete;
+%@   I want the tool to check that the construction matches it.
+
+%@ todo #t1 (ai, open): When you agree with the relation of `tri`, freeze it as a contract
+%@   (Results, Freeze as contract), so that a later change to the gadget is caught.
+
+problem sat3 {
+  sorts    { sign = {pos, neg}. }
+  instance { var(elem). clause(elem). lit(elem, int, elem, sign). }   % lit(C, I, X, S)
+  witness  { true(elem). }
+  encoding {
+    { true(X) } :- var(X).
+    ok(C) :- lit(C,_,X,pos), true(X).
+    ok(C) :- lit(C,_,X,neg), not true(X).
+    :- clause(C), not ok(C).
+  }
+}
+
+% is there an independent set of at least k nodes?
+problem indset {
+  instance { node(elem). edge(elem, elem). k(int). }
+  witness  { in(elem). }
+  encoding {
+    { in(X) } :- node(X).
+    :- edge(X,Y), in(X), in(Y).
+    :- k(K), #count { X : in(X) } < K.
+  }
+  fragment {
+    { in(X) } :- node(X).
+    :- edge(X,Y), in(X), in(Y).
+  }
+  observe {
+    state(P,in)  :- port(P), in(P).
+    state(P,out) :- port(P), not in(P).
+  }
+  view {
+    vertex node(X)   shape circle.
+    link   edge(X,Y) undirected.
+    paint  in(X)     ring.
+  }
+}
+
+%@ implements S1
+%@ question #q1 (ai, resolved) [S1]: Your sketch says "a triangle on its literal occurrences".
+%@   I made the three corners ports, so that the conflict edges of S2 can attach to them.
+%@   Should clauses with fewer than three literals be allowed?
+%@ reply #q1 (human): No: exactly three. A clause may repeat a literal.
+%@ reply #q1 (ai): Kept at exactly three; the test's generator repeats literals where needed.
+gadget tri : indset {
+  ports { l(1). l(2). l(3). }
+  facts { node(l(1..3)). edge(l(1),l(2)). edge(l(2),l(3)). edge(l(1),l(3)). }
+}
+
+%@ implements S1
+property tri_at_most_one on tri {
+  forall I, J in 1..3: I != J -> !sat(state(l(I),in), state(l(J),in)).
+}
+
+% each corner can be the one taken
+property tri_each on tri {
+  forall I in 1..3: sat(state(l(I),in)).
+}
+
+%@ implements S2, S3, S4, S5
+%@ change #c1 (human, resolved) [S4, S5]: Please add the witness maps of S4 and S5, so that
+%@   the test checks my argument and not only the answers.
+%@ reply #c1 (ai): Added `forward concrete` (S4) and `backward concrete` (S5). The test
+%@   applies them to every solution it draws on the yes-instances: none fails.
+reduction sat3_to_is : sat3 -> indset {
+  rules {
+    place(tri, c(C)) :- clause(C).
+    % S2: complementary occurrences cannot both be taken
+    out(edge(at(c(C),l(I)), at(c(D),l(J)))) :- lit(C,I,X,pos), lit(D,J,X,neg).
+    %@ question #q2 (ai, resolved) [S3]: S3 says k = m. I count clause elements, so two
+    %@   clauses with the same literals count twice. Is that what you mean?
+    %@ reply #q2 (human): Yes: clauses are elements, duplicates are distinct clauses.
+    out(k(M)) :- M = #count { C : clause(C) }.
+  }
+  % the corners are ports, so the triangles count nothing: accept counts the taken corners
+  accept {
+    :- out(k(K)), #count { C,P : place(tri,C), child(C, state(P,in)) } < K.
+  }
+  % S4: in every clause, take its first true literal
+  forward concrete {
+    holds(C,I) :- lit(C,I,X,pos), true(X).
+    holds(C,I) :- lit(C,I,X,neg), var(X), not true(X).
+    wit(in(at(c(C),l(I)))) :- holds(C,I), not holds(C,J) : J = 1..I-1.
+  }
+  % S5: a taken positive occurrence makes its variable true
+  backward concrete {
+    %@ highlight #h1 (ai) [S5]: This is where S5 needs the conflict edges of S2: without
+    %@   them a positive and a negative occurrence of x could both be taken, and this rule
+    %@   would make x true although a clause relies on not x.
+    true(X) :- lit(C,I,X,pos), wit(in(at(c(C),l(I)))).
+  }
+}
+
+% every formula with one variable and three clauses, up to the order of the
+% literals in a clause: 64 formulas, 18 of them unsatisfiable
+%@ question #q4 (ai, open): This family has a single variable, so S5's "never both x and
+%@   not x" is exercised only for one variable. Shall I add a second test with two variables
+%@   and two clauses (400 formulas, about half a minute)?
+test tiny on sat3_to_is {
+  instances {
+    var(x).  clause(c(1..3)).
+    lt(x,pos,1). lt(x,neg,2).
+    1 { lit(C,I,X,S) : lt(X,S,_) } 1 :- clause(C), I = 1..3.
+    :- lit(C,I,X,S), lit(C,I+1,Y,T), lt(X,S,A), lt(Y,T,B), A > B.
+  }
+  expect equivalent.
+  mode both.
+}

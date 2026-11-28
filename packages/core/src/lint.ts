@@ -3,6 +3,7 @@
 // grounding (rule-derived facts in `parts`, `rules`, witness maps) are checked
 // when those blocks are grounded: `parts` by parts.ts, `rules` by reduction.ts,
 // and witness maps per witness by witnessmap.ts.
+import { noteDiagnostics } from './notes';
 import { domainValues, domainVars, EvalError, termVars, type Formula } from './formula';
 import {
   diagAt,
@@ -120,6 +121,11 @@ export const LINT_CODES: LintCode[] = [
     code: 'L19',
     rule: 'A synthesis block whose `use` names no instance predicate, with no property or contract on it, whose inner elements have no unary element predicate to be, or with a target the search cannot use (a `for` sweep, `qsat` or `count`)',
     severity: 'error',
+  },
+  {
+    code: 'L20',
+    rule: 'A malformed review note (a `%@` line, added in M19): an unknown keyword, a missing id or author, a reply to an unknown id, a duplicate id, or a sketch step that the sketch does not define',
+    severity: 'warning',
   },
 ];
 
@@ -1165,5 +1171,5 @@ function definesLuaMain(script: string): boolean {
 
 /** Runs the lint pass over a project. Returns lint diagnostics only. */
 export function lint(project: Project): ProjectDiagnostic[] {
-  return new Linter(project).run();
+  return [...new Linter(project).run(), ...noteDiagnostics(project)];
 }

@@ -301,8 +301,23 @@ The lint pass runs on every edit, before any solver call. Errors block the check
 | L17 | A test on a problem without a `reference`, with an option for reductions only (`mode`, `levin`, `pls`), or with `expect parsimonious` when the reference derives no witness predicate; `expect count` on an instance of a problem with quantified blocks (added in M14) | Error |
 | L18 | A parameter that names no unary `int` instance predicate, is declared both ways, or whose `parameter` sub-block derives no `param/1`; a claim `parameter <= …` whose target has no parameter, or a bound that uses `k` when the source has none (added in M16) | Error |
 | L19 | A synthesis block whose `use` names no instance predicate, with no property or contract on it, whose inner elements have no unary element predicate to be, or with a target the search cannot use (a `for` sweep, `qsat` or `count`) (added in M17) | Error |
+| L20 | A malformed review note (a `%@` line): an unknown keyword, a thread without an id or author, a reply to an unknown id, a duplicate id, a stray continuation line, or a sketch step the sketch does not define (added in M19) | Warning |
 
 Some conditions can only be detected when a block is grounded: a `rules`, `parts`, `forward` or `backward` block with zero or several answer sets, and rule-derived facts that violate L05. These are reported as errors of the same codes at that time.
+
+### Review notes
+
+Added in M19, agreed with the author as a convention of comments, so that the language itself is unchanged. A line whose first non-blank characters are `%@` is a **review note**: part of the review loop in which a human author proves a reduction on paper and an AI builds and revises the project. Notes are clingo comments: no check reads them, a note line inside a block body is left out of assembled programs, and block texts are compared without note lines, so editing a note makes no result stale.
+
+- A header is `%@`, one space and a keyword; a continuation line is `%@` and at least two spaces; `%@` alone is an empty line of the text.
+- `round <n> (ai|human): <text>`: one round of the review. The highest number is the revision.
+- `sketch S<n>: <text>`: a step of the author's proof sketch.
+- `implements S<n>, …`: the block below or around it implements these steps.
+- `<kind> #<id> (ai|human[, open|resolved]) [S<n>, …]: <text>`, with kinds `question`, `change` and `todo` (open by default) and `note` and `highlight` (no status by default): a thread. `reply #<id> (ai|human): <text>` adds to it.
+- `checked <n>: <block>=<status>:<hash> …`: the stamp of a hand-off, every block of the file with its status (`none` without a current result) and a hash of its text without note lines.
+- A thread directly above a block (with only note lines between) belongs to the block; inside a block body it belongs to the block and points at the next line that is not a comment; a thread followed by an empty line is about the project.
+
+Core parses the notes (`parseNotes`), computes their edits (add, reply, resolve, round, stamp), the overview of what changed since the stamp, and the hand-off text, which starts with the protocol an AI follows. The grammar and the protocol are in the AI reference; the guide page "Reviewing with an AI" walks through the gallery example `review_sat3_to_is.gdg`.
 
 ## 4. Properties and contracts
 
@@ -914,6 +929,10 @@ The text is the source of truth. The rules are:
 
 Edits trigger re-evaluation after a 300 ms pause. The relation table and all properties of the active gadget run automatically within a 2 second budget. Anything slower, and everything outside the active tab, is marked Stale and waits for an explicit run. A running job can always be cancelled.
 
+### Review notes panel
+
+Added in M19. The results region has a second tab, **Notes**, with a count of the threads that wait for the author. It shows what changed since the last hand-off (per block: new, changed or removed, and the status at the stamp and now), the threads (open first, those whose last word is the AI's marked "waiting for you"), with Reply, Resolve and Reopen, a form for a new note on the open block, on the line at the cursor or on the project, and the proof sketch with the blocks that implement each step. The project tree marks blocks with threads waiting for the author, and the editor shades note lines and marks the line an open highlight points at. **Hand off to the AI…** adds a round line by the author and the stamp, and copies (or downloads) the hand-off for the AI; the same dialog takes the AI's new version back as one undoable edit. Every action is a text change made through the editor.
+
 ### First-run experience
 
 The start screen offers an example gallery and a blank project. Each example opens as a complete project with a short guided tour: draw an edge, watch the relation change, break a property, fix it, run the end-to-end test.
@@ -1078,6 +1097,7 @@ A project is always one human-readable text file, so it can live in a git reposi
 - **Files.** Open and save `.gdg` files. Where the browser supports the File System Access API, saving writes back to the opened file; elsewhere it downloads.
 - **Import and export.** Export a single gadget, instance or problem as a fragment file, and import fragments into another project. Name clashes are resolved in a dialog.
 - **Check export.** Export any check as `.lp` with its command line (section 9).
+- **Review notes** (added in M19). The notes of section 3 travel with the file; the hand-off of section 8 is Markdown text for a chat with a model, and `gadgetlab notes` lists, prints and stamps the same from the command line.
 - **Write-ups in LaTeX** (added in M18). A gadget or instance exports as a TikZ figure (its layout positions, or in the app the canvas's automatic layout; the view's shapes, links and attributes; ports double-outlined; a painted witness as fills, rings and bold links), a relation as a LaTeX `tabular`, and the current results as a summary of checked lemmas, whose wording keeps "checked exhaustively" and "tested on n instances" apart. The app exports the open block and the summary; `gadgetlab tex` writes the whole write-up with a document that inputs it.
 - **Result cache.** Stored separately in IndexedDB by fingerprint. It is never part of the project file.
 

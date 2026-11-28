@@ -385,6 +385,34 @@
     ]
   },
   {
+    "file": "review_sat3_to_is.gdg",
+    "title": "Reviewing with an AI",
+    "blurb": "A review in progress: 3-SAT to Independent Set after three rounds between the author and an AI. The proof sketch, questions, highlights and change requests are notes in the file; answer the open question and hand the project back.",
+    "features": ["review notes", "proof sketch", "hand-off", "witness maps"],
+    "tour": [
+      {
+        "title": "Notes live in the text",
+        "anchor": "editor",
+        "text": "Lines that start with `%@` are review notes: the rounds, the proof sketch (S1 to S5) and threads between you and the AI. They are clingo comments, so no check reads them, and editing one never makes a result stale."
+      },
+      {
+        "title": "The Notes panel",
+        "anchor": "results",
+        "text": "Open the **Notes** tab above the results. It lists the threads, open ones first; #q4 is marked *waiting for you*. Below them, the proof sketch shows which blocks implement each step."
+      },
+      {
+        "title": "Answer the AI",
+        "anchor": "results",
+        "text": "Press **Reply** on #q4, write your answer (for example: yes, add the test), and press **Reply**. The answer becomes a `%@ reply #q4 (human): …` line under the question, as an ordinary edit that Undo can take back."
+      },
+      {
+        "title": "Hand it back",
+        "anchor": "results",
+        "text": "Press **Hand off to the AI…**. The dialog adds round 4 with your summary, records the statuses, and copies instructions, open threads and the project for the AI. Paste the AI's new version into the same dialog: the Notes panel then shows what changed since your hand-off."
+      }
+    ]
+  },
+  {
     "file": "sat3_to_is.gdg",
     "title": "3-SAT to Independent Set",
     "blurb": "The textbook reduction: a triangle per clause and conflict edges written with out/1, which the contract level sees in the implicit child self. A second reduction leaves the conflict edges out; its test passes only in the yes direction.",

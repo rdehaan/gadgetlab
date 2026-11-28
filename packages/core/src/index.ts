@@ -40,6 +40,7 @@ export * from './compositeView';
 export * from './reduction';
 export * from './witnessmap';
 export * from './testrun';
+export * from './notes';
 export * from './reductionView';
 export * from './rowsView';
 export * from './share';

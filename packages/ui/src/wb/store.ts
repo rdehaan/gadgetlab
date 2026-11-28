@@ -76,6 +76,8 @@ export interface EditorBridge {
   mark(ranges: { from: number; to: number }[]): void;
   /** Moves the cursor to an offset (and selects up to `to`), scrolling it into view. */
   reveal(from: number, to?: number): void;
+  /** The cursor's offset. */
+  cursor(): number;
   undo(): void;
   redo(): void;
   focus(): void;
@@ -106,7 +108,9 @@ export interface WorkbenchState {
   /** The included files of the last parse, and where each came from. */
   includes: IncludeInfo[];
   /** The open dialog, besides Help and Settings. */
-  dialog: 'share' | 'transfer' | 'problem' | 'library' | null;
+  dialog: 'share' | 'transfer' | 'problem' | 'library' | 'handoff' | null;
+  /** The right-hand panel: the results of the active block, or the review notes (M19). */
+  side: 'results' | 'notes';
   /** The running guided tour: the gallery entry and the current step. */
   tour: { entry: GalleryEntry; step: number } | null;
   /** Why a link could not be opened; shown on the start screen. */
@@ -161,6 +165,7 @@ export const useWb = create<WorkbenchState>(() => ({
   folderName: null,
   includes: [],
   dialog: null,
+  side: 'results',
   tour: null,
   consoleTab: 'problems',
   consoleOpen: storedConsoleOpen(),
@@ -535,6 +540,10 @@ export async function tourDoEdit(): Promise<string | null> {
   editor.apply([change]);
   await reparseNow();
   return null;
+}
+
+export function setSide(side: WorkbenchState['side']): void {
+  set({ side });
 }
 
 export function setDialog(dialog: WorkbenchState['dialog']): void {

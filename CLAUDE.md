@@ -22,7 +22,10 @@ whole before starting a milestone.
   `size [facts|elements] <= …` in reductions, the FPT growth warning and the grid view. M17 and
   M18 follow `docs/PLAN-M17-M18.md`: M17 added gadget synthesis (`synthesis` blocks, the
   counterexample-guided search, `gadgetlab synth`); M18 added write-ups in LaTeX (TikZ
-  figures, relation tables, the summary of checked lemmas, `gadgetlab tex`).
+  figures, relation tables, the summary of checked lemmas, `gadgetlab tex`). M19 was asked for
+  by the author ahead of the rest: review notes, the loop of a proof sketch on paper, an AI's
+  project with notes, and the author's answers (`%@` comments, the Notes tab, the hand-off,
+  `gadgetlab notes`, `help/guide/review.md`).
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -55,6 +58,7 @@ pnpm cli decide <file>.gdg                  # is each instance block a yes-insta
 pnpm cli new problem <name> --shape graph --witness subset   # the problem wizard
 pnpm cli synth <file>.gdg [<synthesis> ...] [--json]   # run synthesis blocks
 pnpm cli tex <file>.gdg [--out <dir>] [--no-tests]   # LaTeX write-up
+pnpm cli notes <file>.gdg [--json] [--prompt] [--stamp]   # review notes and the hand-off
 pnpm gen-help        # rewrite the generated sections of help/*.md from core
 pnpm gen-golden <name>    # write examples/<name>.expected.json (new examples only; std:<name> for the library)
 pnpm release-archive      # build + release/gadgetlab-<version>.zip
@@ -126,6 +130,10 @@ starts on an older Node, prefix commands with `source ~/.nvm/nvm.sh &&`.
   panel is `Synthesis.tsx`.
 - Write-ups (M18): `texExport.ts` (`sceneTikz`, `relationTex`, `lemmaSummaryTex`,
   `projectTex`); the app's buttons are in `Transfer.tsx`, gathered by `texExports.ts`.
+- Review notes (M19): `notes.ts` parses the `%@` comments (sketch, rounds, threads, the
+  `checked` stamp), computes their edits, the overview and the hand-off. Notes are left out of
+  assembled programs and block fingerprints, so they never make a result stale. The app's part
+  is `Notes.tsx` (the Notes tab and the hand-off dialog); the editor shades note lines.
 - Kinds of reductions live in `testrun.ts` too: solution counts (`expect parsimonious`), the
   total forward map (`expect levin`, in `witnessmap.ts`), `expect pls`, and `checkDependencies`
   for a reduction's `depends` statements, run over the whole family after its instances.

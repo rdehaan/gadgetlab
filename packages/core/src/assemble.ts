@@ -2,6 +2,7 @@
 // check builds one clingo program from parts in a fixed order, and keeps,
 // for every line of it, where that line came from. Clingo's messages are
 // mapped back to the user's own file, line and column.
+import { isNoteLine } from './notes';
 import type { Diagnostic } from '@gadgetlab/engine/api';
 import {
   getBlock,
@@ -61,6 +62,8 @@ export class ProgramBuilder {
   sub(block: Block, sub: SubBlock): this {
     const p = sub.file.position(sub.bodyStart);
     sub.body.split('\n').forEach((line, i) => {
+      // review notes (M19) are comments that no check reads: leave them out, so they change no fingerprint
+      if (isNoteLine(line)) return;
       this.lines.push(line);
       this.origins.push({
         kind: 'user',

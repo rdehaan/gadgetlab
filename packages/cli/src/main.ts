@@ -5,6 +5,7 @@
 //   gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...]
 //   gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
 //   gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
+//   gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
 // Exit codes: 0 when every check passes, 1 on any error, Unknown or Refuted
 // result, 2 on a usage error or an unreadable project file. `decide` exits
 // with 0 when every instance is decided, yes or no.
@@ -38,6 +39,13 @@ import {
   projectTex,
   type Synthesis,
   scaffoldRoles,
+  parseNotes,
+  handoffPrompt,
+  roundEdit,
+  stampEdit,
+  applyChanges,
+  parseProject,
+  type NotesDoc,
   SCAFFOLD_SHAPES,
   SCAFFOLD_WITNESSES,
   type ScaffoldShape,
@@ -52,6 +60,7 @@ const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--
        gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
        gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
        gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
+       gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
        gadgetlab --version`;
 
 /** The bundled standard library (M15): `library/` of the repository. */
@@ -779,6 +788,173 @@ async function texCommand(args: string[]): Promise<number> {
   }
 }
 
+/** The statuses of a check report, by block name. */
+function statusesOf(report: CheckReport): Map<string, string> {
+  return new Map(report.objects.map((o) => [o.name, o.status]));
+}
+
+/** Notes as JSON for agents: threads, sketch, rounds, stamp and problems. */
+function notesJson(doc: NotesDoc, project: Project) {
+  const file = project.files[0];
+  return {
+    revision: doc.revision,
+    rounds: doc.rounds.map(({ n, author, text, line }) => ({ n, author, text, line })),
+    sketch: doc.sketch.map((s) => ({
+      step: s.step,
+      text: s.text,
+      line: s.line,
+      implementedBy: [...doc.implements].filter(([, ss]) => ss.includes(s.step)).map(([b]) => b),
+    })),
+    threads: doc.threads.map((t) => ({
+      id: t.id,
+      kind: t.kind,
+      author: t.author,
+      ...(t.status ? { status: t.status } : {}),
+      steps: t.steps,
+      ...(t.block ? { block: t.block } : {}),
+      ...(t.anchorLine ? { anchorLine: t.anchorLine } : {}),
+      line: t.line,
+      text: t.text,
+      replies: t.replies.map(({ author, text, line }) => ({ author, text, line })),
+      waitingFor: (t.replies.at(-1)?.author ?? t.author) === 'human' ? 'ai' : 'human',
+    })),
+    ...(doc.checked
+      ? {
+          checked: {
+            round: doc.checked.round,
+            entries: Object.fromEntries(doc.checked.entries),
+          },
+        }
+      : {}),
+    problems: doc.problems.map((p) => ({
+      line: file?.position(p.span.start).line,
+      message: p.message,
+    })),
+  };
+}
+
+/**
+ * `gadgetlab notes <project.gdg>` (M19): the review notes of a project. Lists
+ * the sketch, the rounds and the threads; `--json` for agents; `--prompt`
+ * prints the hand-off for the next round; `--stamp` checks the project and
+ * writes the \`%@ checked\` stamp into the file, after a new round line when
+ * `--round <text>` is given. Exit code 0, or 2 on a usage error.
+ */
+async function notesCommand(args: string[]): Promise<number> {
+  let json = false;
+  let prompt = false;
+  let stamp = false;
+  let tests = true;
+  let round: string | undefined;
+  let author: 'ai' | 'human' = 'ai';
+  const positional: string[] = [];
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k]!;
+    if (a === '--json') json = true;
+    else if (a === '--prompt') prompt = true;
+    else if (a === '--stamp') stamp = true;
+    else if (a === '--no-tests') tests = false;
+    else if (a === '--round') {
+      round = args[++k];
+      if (round === undefined) {
+        console.error('gadgetlab notes: --round needs a summary of the round');
+        return 2;
+      }
+    } else if (a === '--author') {
+      const v = args[++k];
+      if (v !== 'ai' && v !== 'human') {
+        console.error('gadgetlab notes: --author is ai or human');
+        return 2;
+      }
+      author = v;
+    } else if (a.startsWith('-')) {
+      console.error(`gadgetlab notes: unknown option ${a}\n${USAGE}`);
+      return 2;
+    } else positional.push(a);
+  }
+  const [file] = positional;
+  if (!file || positional.length > 1) {
+    console.error(USAGE);
+    return 2;
+  }
+  let project: Project;
+  try {
+    project = await loadProject(file, load);
+  } catch (e) {
+    console.error(`gadgetlab notes: cannot read ${file}: ${(e as Error).message}`);
+    return 2;
+  }
+  let doc = parseNotes(project);
+  if (round !== undefined && !stamp) {
+    console.error('gadgetlab notes: --round goes with --stamp');
+    return 2;
+  }
+  if (stamp || prompt) {
+    const engine = createNodePool();
+    try {
+      if (round !== undefined) {
+        const text = applyChanges(project.files[0]!.text, [roundEdit(project, doc, author, round)]);
+        project = await loadProject(file, (p) => (p === file ? Promise.resolve(text) : load(p)));
+        doc = parseNotes(project);
+      }
+      const report = await checkProject(project, engine, { tests, concurrency: engine.size });
+      const statuses = statusesOf(report);
+      if (stamp) {
+        const text = applyChanges(project.files[0]!.text, [stampEdit(project, doc, statuses)]);
+        await writeFile(file, text, 'utf8');
+        const stamped = parseNotes(parseProject(text, file));
+        console.log(
+          `${file}: ${round !== undefined ? `round ${stamped.revision} added, ` : ''}stamped ${stamped.checked?.entries.size ?? 0} checked blocks for round ${stamped.checked?.round ?? 0}`,
+        );
+      }
+      if (prompt) console.log(handoffPrompt(project, doc, statuses, file));
+    } finally {
+      await engine.dispose();
+    }
+    return 0;
+  }
+  if (json) {
+    console.log(JSON.stringify({ gadgetlab: VERSION, file, ...notesJson(doc, project) }, null, 2));
+    return 0;
+  }
+  const out: string[] = [];
+  out.push(`${file}: revision ${doc.revision}`);
+  for (const r of doc.rounds)
+    out.push(`  round ${r.n} (${r.author}): ${r.text.replace(/\n+/g, ' ')}`);
+  if (doc.sketch.length) {
+    out.push('', 'sketch:');
+    for (const s of doc.sketch) {
+      const by = [...doc.implements].filter(([, ss]) => ss.includes(s.step)).map(([b]) => b);
+      out.push(`  ${s.step}: ${s.text.replace(/\n+/g, ' ')}`);
+      out.push(`      ${by.length ? `implemented by ${by.join(', ')}` : 'not implemented yet'}`);
+    }
+  }
+  const open = doc.threads.filter((t) => t.status === 'open');
+  const rest = doc.threads.filter((t) => t.status !== 'open');
+  for (const [title, list] of [
+    ['open threads', open],
+    ['other notes', rest],
+  ] as const) {
+    if (!list.length) continue;
+    out.push('', `${title}:`);
+    for (const t of list) {
+      out.push(
+        `  #${t.id} ${t.kind} (${t.author}${t.status ? `, ${t.status}` : ''})${t.block ? ` on ${t.block}` : ''}${t.anchorLine ? ` line ${t.anchorLine}` : ''}${t.steps.length ? ` [${t.steps.join(', ')}]` : ''}: ${t.text.replace(/\n+/g, ' ')}`,
+      );
+      for (const r of t.replies)
+        out.push(`      reply (${r.author}): ${r.text.replace(/\n+/g, ' ')}`);
+    }
+  }
+  if (doc.problems.length) {
+    out.push('', 'malformed note lines:');
+    for (const p of doc.problems)
+      out.push(`  line ${project.files[0]!.position(p.span.start).line}: ${p.message}`);
+  }
+  if (!doc.any) out.push('  (no review notes: see the guide page "Reviewing with an AI")');
+  console.log(out.join('\n'));
+  return 0;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
   if (command === '--version' || command === '-v') {
@@ -793,6 +969,7 @@ export async function main(argv: string[]): Promise<number> {
   if (command === 'new') return newCommand(rest);
   if (command === 'synth') return synthCommand(rest);
   if (command === 'tex') return texCommand(rest);
+  if (command === 'notes') return notesCommand(rest);
   console.error(USAGE);
   return command === undefined || command === '--help' || command === '-h' ? 0 : 2;
 }

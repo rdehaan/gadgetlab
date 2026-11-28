@@ -78,6 +78,13 @@ shows the falsifying binding and every query under it with its value and witness
 shows its diff, with the rows _realisable but not allowed_ beside the rows _allowed but not
 realisable_. **Paint** and ◉ show a witness on the canvas.
 
+## Review notes
+
+The **Notes** tab beside Results shows the review notes of the project: what changed since the
+last hand-off, the threads with an AI (those waiting for you first, with Reply and Resolve), a
+form for a new note, and the proof sketch with the blocks that implement each step. The tab and
+the project tree count the threads that wait for you. See [Reviewing with an AI](review.md).
+
 ## Console
 
 - **Problems:** all diagnostics; click a position to jump there.

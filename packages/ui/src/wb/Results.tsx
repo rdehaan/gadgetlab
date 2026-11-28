@@ -19,7 +19,9 @@ import {
   type ObjectState,
   type RelationTable,
   statusLabel,
+  parseNotes,
 } from '@gadgetlab/core';
+import { NotesPanel, waitingForAuthor } from './Notes';
 import { paintAtoms, paintRow, setCompMode, stepWitness, useCanvas } from './canvas/state';
 import { CodeView } from './CodeView';
 import { StatusBadge } from './StatusBadge';
@@ -33,10 +35,12 @@ import {
   openHelp,
   openTab,
   runChecks,
+  setSide,
   useWb,
 } from './store';
 
 export function Results() {
+  const side = useWb((s) => s.side);
   const active = useWb((s) => s.active);
   const project = useWb((s) => s.project);
   const objects = useWb((s) => s.snap.objects);
@@ -187,8 +191,47 @@ export function Results() {
   }
   return (
     <aside className="wb-results" aria-label="Results" data-testid="results">
-      {body}
+      <SideTabs />
+      {side === 'notes' ? <NotesPanel /> : body}
     </aside>
+  );
+}
+
+/** Results or review notes (M19): the notes tab shows how many threads wait for the author. */
+function SideTabs() {
+  const side = useWb((s) => s.side);
+  const project = useWb((s) => s.project);
+  const waiting = useMemo(
+    () => parseNotes(project).threads.filter(waitingForAuthor).length,
+    [project],
+  );
+  return (
+    <div className="wb-side-tabs" role="tablist" aria-label="Right panel">
+      <button
+        role="tab"
+        aria-selected={side === 'results'}
+        className={side === 'results' ? 'active' : ''}
+        onClick={() => setSide('results')}
+        data-testid="side-results"
+      >
+        Results
+      </button>
+      <button
+        role="tab"
+        aria-selected={side === 'notes'}
+        className={side === 'notes' ? 'active' : ''}
+        onClick={() => setSide('notes')}
+        data-testid="side-notes"
+        title="Review notes: the threads between you and an AI"
+      >
+        Notes
+        {waiting > 0 && (
+          <span className="wb-count" aria-label={`${waiting} waiting for you`}>
+            {waiting}
+          </span>
+        )}
+      </button>
+    </div>
   );
 }
 

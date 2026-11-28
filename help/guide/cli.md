@@ -7,6 +7,7 @@ gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
 gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
 gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
+gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
 gadgetlab --version
 ```
 
@@ -1378,3 +1379,14 @@ a TikZ figure and a relation table for every gadget and instance of the project'
 the named blocks), `summary.tex` with what was checked, and `writeup.tex`, which inputs them all
 and compiles with pdflatex. `--no-tests` leaves the tests out of the check and of the summary.
 See [Write-ups in LaTeX](latex.md).
+
+## Review notes
+
+`gadgetlab notes` lists the review notes of a project: the rounds, the proof sketch with the
+blocks that implement each step, the open threads and the rest, and malformed note lines.
+`--json` prints them for agents: each thread has its `id`, `kind`, `author`, `status`,
+`steps`, `block`, `anchorLine`, `text`, `replies`, and `waitingFor` (`ai` when the last word is
+the human's). `--prompt` checks the project and prints the hand-off for the next round.
+`--stamp` checks the project and writes the `%@ checked` stamp into the file. With
+`--round <text>` it first adds a round line by `--author` (`ai` by default). `--no-tests`
+leaves the tests out of the check. See [Reviewing with an AI](review.md).

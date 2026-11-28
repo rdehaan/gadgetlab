@@ -9,6 +9,7 @@ import { fingerprint, type ResultCache } from './fingerprint';
 import { stripComments } from './formula';
 import { assumingMessage, checkImplement, trustedStubs } from './implement';
 import { lint, statementsOf } from './lint';
+import { withoutNotes } from './notes';
 import type { Limits } from './limits';
 import { DEFAULT_LIMITS } from './limits';
 import {
@@ -215,7 +216,8 @@ function dependencyTexts(project: Project, name: string): [string, string][] {
   const out: [string, string][] = [];
   const deps = dependencies(project, name);
   for (const b of project.blocks) {
-    if (deps.has(b.name)) out.push([b.name, b.file.text.slice(b.span.start, b.span.end)]);
+    if (deps.has(b.name))
+      out.push([b.name, withoutNotes(b.file.text.slice(b.span.start, b.span.end))]);
   }
   return out.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
 }

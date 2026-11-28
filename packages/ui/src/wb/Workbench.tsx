@@ -5,6 +5,7 @@ import {
   DEFAULT_LIMITS,
   LIMIT_DOCS,
   outline,
+  parseNotes,
   VERSION,
   type Limits,
   type ObjectState,
@@ -27,6 +28,7 @@ import { Tour } from './Tour';
 import { TransferDialog } from './Transfer';
 import { NewProblemDialog } from './NewProblem';
 import { LibraryDialog } from './Library';
+import { HandoffDialog, waitingByBlock } from './Notes';
 import { recentProjects, deleteStoredProject, type StoredProject } from './persist';
 import { Results } from './Results';
 import { StatusBadge } from './StatusBadge';
@@ -117,6 +119,7 @@ export function Workbench() {
       {dialog === 'transfer' && <TransferDialog />}
       {dialog === 'problem' && <NewProblemDialog />}
       {dialog === 'library' && <LibraryDialog />}
+      {dialog === 'handoff' && <HandoffDialog />}
       {help && (
         <Suspense fallback={null}>
           <Help />
@@ -330,6 +333,8 @@ function ProjectTree() {
   const active = useWb((s) => s.active);
   const groups = useMemo(() => outline(project), [project]);
   const byName = useMemo(() => new Map(objects.map((o) => [o.name, o])), [objects]);
+  // review notes (M19): open threads that wait for the author, per block
+  const notes = useMemo(() => waitingByBlock(parseNotes(project)), [project]);
   return (
     <nav className="wb-tree" aria-label="Project tree">
       {groups.length === 0 && <p className="muted small">The project has no blocks yet.</p>}
@@ -338,7 +343,13 @@ function ProjectTree() {
           <h3>{g.label}</h3>
           <ul>
             {g.items.map((it) => (
-              <TreeItem key={`${it.name}@${it.start}`} item={it} byName={byName} active={active} />
+              <TreeItem
+                key={`${it.name}@${it.start}`}
+                item={it}
+                byName={byName}
+                active={active}
+                notes={notes}
+              />
             ))}
           </ul>
         </div>
@@ -417,12 +428,15 @@ function TreeItem({
   item,
   byName,
   active,
+  notes,
 }: {
   item: OutlineItem;
   byName: Map<string, ObjectState>;
   active: string | null;
+  notes: Map<string, number>;
 }) {
   const state = byName.get(item.name);
+  const waiting = notes.get(item.name) ?? 0;
   // gadgets are dragged from the tree onto a composite's canvas to place them (spec §8)
   const draggable = item.kind === 'gadget' || item.kind === 'composite' || item.kind === 'stub';
   return (
@@ -445,12 +459,28 @@ function TreeItem({
       >
         <span className={`wb-kind k-${item.kind}`}>{kindIcon(item.kind)}</span>
         <span className="wb-tree-name">{item.name}</span>
+        {waiting > 0 && (
+          <span
+            className="wb-note-badge"
+            title={`${waiting} review note${waiting === 1 ? '' : 's'} waiting for you`}
+            aria-label={`${waiting} review notes waiting for you`}
+            data-testid={`tree-notes-${item.name}`}
+          >
+            ✎{waiting}
+          </span>
+        )}
         {state && <StatusBadge state={state} compact />}
       </button>
       {item.children.length > 0 && (
         <ul>
           {item.children.map((c) => (
-            <TreeItem key={`${c.name}@${c.start}`} item={c} byName={byName} active={active} />
+            <TreeItem
+              key={`${c.name}@${c.start}`}
+              item={c}
+              byName={byName}
+              active={active}
+              notes={notes}
+            />
           ))}
         </ul>
       )}

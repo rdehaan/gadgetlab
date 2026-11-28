@@ -1,0 +1,51 @@
+{
+  "statuses": {
+    "tri": "ok",
+    "tri_at_most_one": "verified",
+    "tri_each": "verified",
+    "sat3_to_is": "ok",
+    "tiny": "tested"
+  },
+  "relations": {
+    "tri": [
+      "state(l(1),in) state(l(2),out) state(l(3),out)",
+      "state(l(1),out) state(l(2),in) state(l(3),out)",
+      "state(l(1),out) state(l(2),out) state(l(3),in)",
+      "state(l(1),out) state(l(2),out) state(l(3),out)"
+    ]
+  },
+  "sides": {},
+  "tests": {
+    "tiny": {
+      "instances": 64,
+      "decided": 64,
+      "source": {
+        "yes": 46,
+        "no": 18
+      },
+      "target": {
+        "yes": 46,
+        "no": 18
+      },
+      "failures": 0,
+      "timeouts": 0,
+      "errors": 0,
+      "kinds": {},
+      "maps": {
+        "forward concrete": {
+          "checked": 54,
+          "failed": 0
+        },
+        "backward concrete": {
+          "checked": 418,
+          "failed": 0
+        }
+      },
+      "levels": [
+        "concrete",
+        "abstract"
+      ],
+      "complete": true
+    }
+  }
+}

@@ -1,7 +1,7 @@
 // Persistence (spec §10): projects are autosaved to IndexedDB on every edit,
 // with a list of recent projects; check results are cached by fingerprint in
 // a separate store and are never part of the project file.
-import type { ObjectReport, ResultCache } from '@gadgetlab/core';
+import type { ObjectReport, ResultCache, SynthResult } from '@gadgetlab/core';
 import { idbAll, idbDelete, idbGet, idbPut } from '../idb';
 
 export interface StoredProject {
@@ -82,3 +82,9 @@ export const getReviewBase = (id: string) =>
   idbGet<{ text: string; round: number; at: number }>('meta', `review:${id}`);
 export const setReviewBase = (id: string, base: { text: string; round: number; at: number }) =>
   idbPut('meta', `review:${id}`, base).catch(() => {});
+
+/** Synthesis results by fingerprint (M24), kept across sessions like check results. */
+export const getStoredSynthesis = (fp: string) =>
+  idbGet<SynthResult>('results', `synth:${fp}`).catch(() => undefined);
+export const storeSynthesis = (fp: string, r: SynthResult) =>
+  idbPut('results', `synth:${fp}`, r).catch(() => {});

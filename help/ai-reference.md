@@ -1136,18 +1136,24 @@ Fix: `with` passes only constants the generator declares with `#const`; `std:<na
 ## 9. CLI
 
 ```bash
-gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
+gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests] [--no-cache]
 gadgetlab export <project.gdg> <name> [--out <dir>]
 gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
 gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
-gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
+gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests] [--no-cache]
 gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
 gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
-gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
+gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests] [--no-cache]
 gadgetlab --version
 ```
 
+- **Result cache** (M24): `check`, `notes --stamp|--prompt` and `tex` reuse definite results of
+  unchanged checks from a disk cache keyed by the check's fingerprint (programs, options,
+  limits, clingo version), in `$GADGETLAB_CACHE_DIR`, else `$XDG_CACHE_HOME/gadgetlab`, else
+  `~/.cache/gadgetlab`, per version of the checker's code. A re-check of an unchanged project is
+  nearly instant; the text output ends with `N results from the cache …`. `--no-cache` or
+  `GADGETLAB_NO_CACHE=1` turns it off. Iterate freely: only what changed is checked again.
 - `shrink` (M20) runs a test, takes its smallest failing instance (fewest facts) or
   `--instance n` (from 1), and shrinks it: remove elements with all their facts (halves, then
   smaller groups), then single facts (never the kind fact of an element that stays), then lower

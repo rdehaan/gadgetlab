@@ -13,6 +13,7 @@ import {
   type SynthResult,
 } from '@gadgetlab/core';
 import { CodeView } from './CodeView';
+import { getStoredSynthesis, storeSynthesis } from './persist';
 import { HelpIcon } from './Results';
 import { engineFor, getEditorBridge, log, openTab, reparseNow, useWb } from './store';
 
@@ -34,8 +35,10 @@ async function start(block: Synthesis) {
   const { project, limits } = useWb.getState();
   const engine = engineFor('explicit');
   const fingerprint = await synthesisFingerprint(project, block, engine.version, limits);
-  const hit = cache.get(fingerprint);
+  // M24: results are kept across sessions too
+  const hit = cache.get(fingerprint) ?? (await getStoredSynthesis(fingerprint));
   if (hit) {
+    cache.set(fingerprint, hit);
     setRun(block.name, { fingerprint, result: hit });
     return;
   }
@@ -52,7 +55,10 @@ async function start(block: Synthesis) {
       setRun(block.name, { fingerprint, controller, progress });
     },
   });
-  if (result.status === 'found' || result.status === 'none') cache.set(fingerprint, result);
+  if (result.status === 'found' || result.status === 'none') {
+    cache.set(fingerprint, result);
+    void storeSynthesis(fingerprint, result);
+  }
   setRun(block.name, { fingerprint, result });
   log(`Synthesis ${block.name}: ${result.status} (${result.message})`);
 }

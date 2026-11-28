@@ -11,7 +11,9 @@
 // Exit codes: 0 when every check passes, 1 on any error, Unknown or Refuted
 // result, 2 on a usage error or an unreadable project file. `decide` exits
 // with 0 when every instance is decided, yes or no.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import {
   checkProject,
@@ -33,6 +35,7 @@ import {
   type ObjectReport,
   type Project,
   type ProjectDiagnostic,
+  type ResultCache,
   isStdInclude,
   stdLibraryFile,
   scaffoldError,
@@ -66,16 +69,78 @@ import {
 import { CLINGO_VERSION, CLINGO_WASM_VERSION } from '@gadgetlab/engine';
 import { createNodePool } from '@gadgetlab/engine/node';
 
-const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
+const USAGE = `Usage: gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests] [--no-cache]
        gadgetlab export <project.gdg> <name> [--out <dir>]
        gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
        gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
        gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
-       gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
+       gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests] [--no-cache]
        gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
        gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
-       gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
+       gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests] [--no-cache]
        gadgetlab --version`;
+
+/**
+ * The result cache on disk (M24): check results by fingerprint, so that
+ * checking an unchanged block again is instant. The directory is
+ * `$GADGETLAB_CACHE_DIR`, else `$XDG_CACHE_HOME/gadgetlab`, else
+ * `~/.cache/gadgetlab`, with a subdirectory per version of the checker's
+ * code (a hash of the core and engine sources), so that results of older
+ * code are never reused. `--no-cache` (or `GADGETLAB_NO_CACHE=1`) turns it off.
+ */
+class DiskCache implements ResultCache<ObjectReport> {
+  hits = 0;
+  constructor(private readonly dir: string) {}
+  private path(fp: string) {
+    return join(this.dir, `${fp.replace(/^sha256:/, '')}.json`);
+  }
+  async get(fp: string): Promise<ObjectReport | undefined> {
+    try {
+      const r = JSON.parse(await readFile(this.path(fp), 'utf8')) as ObjectReport;
+      this.hits++;
+      return r;
+    } catch {
+      return undefined;
+    }
+  }
+  async set(fp: string, value: ObjectReport): Promise<void> {
+    // the solver calls hold whole source files; they are only needed by `export`, which never reads the cache
+    const { calls: _calls, ...rest } = value;
+    try {
+      await mkdir(this.dir, { recursive: true });
+      const tmp = `${this.path(fp)}.${process.pid}.tmp`;
+      await writeFile(tmp, JSON.stringify(rest), 'utf8');
+      await rename(tmp, this.path(fp));
+    } catch {
+      // a cache that cannot be written is no cache
+    }
+  }
+}
+
+/** A hash of the sources of core and engine: the version of the checker's code. */
+async function codeVersion(): Promise<string> {
+  const h = createHash('sha256');
+  for (const pkg of ['core', 'engine']) {
+    const dir = new URL(`../../${pkg}/src/`, import.meta.url);
+    let files: string[] = [];
+    try {
+      files = (await readdir(dir)).filter((f) => f.endsWith('.ts')).sort();
+    } catch {
+      // not a source checkout: the tool's version stands in
+    }
+    for (const f of files) h.update(f).update(await readFile(new URL(f, dir)));
+  }
+  return `${VERSION}-${h.digest('hex').slice(0, 16)}`;
+}
+
+/** The disk cache, unless `--no-cache` was given or the environment turns it off. */
+async function diskCache(enabled: boolean): Promise<DiskCache | undefined> {
+  if (!enabled || process.env.GADGETLAB_NO_CACHE === '1') return undefined;
+  const base =
+    process.env.GADGETLAB_CACHE_DIR ??
+    join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'gadgetlab');
+  return new DiskCache(join(base, await codeVersion()));
+}
 
 /** The bundled standard library (M15): `library/` of the repository. */
 const LIBRARY_DIR = new URL('../../../library/', import.meta.url);
@@ -418,10 +483,12 @@ async function check(args: string[]): Promise<number> {
   let only: string | undefined;
   let json = false;
   let tests = true;
+  let useCache = true;
   for (let k = 0; k < args.length; k++) {
     const a = args[k]!;
     if (a === '--json') json = true;
     else if (a === '--no-tests') tests = false;
+    else if (a === '--no-cache') useCache = false;
     else if (a === '--only') {
       only = args[++k];
       if (only === undefined) {
@@ -455,9 +522,11 @@ async function check(args: string[]): Promise<number> {
   // a pool: the instances of a test fan out over several engines
   const engine = createNodePool();
   const tty = process.stderr.isTTY && !json;
+  const cache = await diskCache(useCache);
   try {
     const report = await checkProject(project, engine, {
       ...(only !== undefined ? { only } : {}),
+      ...(cache ? { cache } : {}),
       tests,
       concurrency: engine.size,
       ...(tty
@@ -473,6 +542,10 @@ async function check(args: string[]): Promise<number> {
     console.log(
       json ? JSON.stringify(toJson(report, project), null, 2) : formatText(report, file, project),
     );
+    if (!json && cache?.hits)
+      console.log(
+        `${cache.hits} result${cache.hits === 1 ? '' : 's'} from the cache of unchanged checks (--no-cache checks again)`,
+      );
     return report.ok ? 0 : 1;
   } finally {
     await engine.dispose();
@@ -778,6 +851,7 @@ async function synthCommand(args: string[]): Promise<number> {
 async function texCommand(args: string[]): Promise<number> {
   let out = 'tex';
   let tests = true;
+  let useCache = true;
   const positional: string[] = [];
   for (let k = 0; k < args.length; k++) {
     const a = args[k]!;
@@ -789,6 +863,7 @@ async function texCommand(args: string[]): Promise<number> {
       }
       out = v;
     } else if (a === '--no-tests') tests = false;
+    else if (a === '--no-cache') useCache = false;
     else if (a.startsWith('-')) {
       console.error(`gadgetlab tex: unknown option ${a}\n${USAGE}`);
       return 2;
@@ -813,7 +888,12 @@ async function texCommand(args: string[]): Promise<number> {
     }
   const engine = createNodePool();
   try {
-    const report = await checkProject(project, engine, { tests, concurrency: engine.size });
+    const cache = await diskCache(useCache);
+    const report = await checkProject(project, engine, {
+      tests,
+      concurrency: engine.size,
+      ...(cache ? { cache } : {}),
+    });
     const files = await projectTex(project, report, engine, names.length ? { names } : {});
     await mkdir(out, { recursive: true });
     for (const f of files) await writeFile(join(out, f.file), f.text, 'utf8');
@@ -1063,6 +1143,7 @@ async function notesCommand(args: string[]): Promise<number> {
   let prompt = false;
   let stamp = false;
   let tests = true;
+  let useCache = true;
   let round: string | undefined;
   let author: 'ai' | 'human' = 'ai';
   const positional: string[] = [];
@@ -1072,6 +1153,7 @@ async function notesCommand(args: string[]): Promise<number> {
     else if (a === '--prompt') prompt = true;
     else if (a === '--stamp') stamp = true;
     else if (a === '--no-tests') tests = false;
+    else if (a === '--no-cache') useCache = false;
     else if (a === '--round') {
       round = args[++k];
       if (round === undefined) {
@@ -1115,7 +1197,12 @@ async function notesCommand(args: string[]): Promise<number> {
         project = await loadProject(file, (p) => (p === file ? Promise.resolve(text) : load(p)));
         doc = parseNotes(project);
       }
-      const report = await checkProject(project, engine, { tests, concurrency: engine.size });
+      const cache = await diskCache(useCache);
+      const report = await checkProject(project, engine, {
+        tests,
+        concurrency: engine.size,
+        ...(cache ? { cache } : {}),
+      });
       const statuses = statusesOf(report);
       if (stamp) {
         const text = applyChanges(project.files[0]!.text, [stampEdit(project, doc, statuses)]);

@@ -31,7 +31,8 @@ whole before starting a milestone.
   M24 follow `docs/PLAN-M21-M24.md`: M21 added generator blocks, `instances from <generator>
   with …` (also `std:gen_*`), `balance.` and `up to renaming.` (`help/guide/families.md`); M22
   the line diff since the hand-off, notes on line ranges (`%@ end #id`) and note markers on the
-  canvas; M23 a guided tour for every gallery example.
+  canvas; M23 a guided tour for every gallery example; M24 the CLI's result cache on disk
+  (`--no-cache`) and synthesis results kept in the browser.
 - Start each session from the previous milestone's note in `docs/milestones/` (for example
   `M0.md`).
 - Every milestone ends with a short written note in `docs/milestones/M<n>.md`. The note says what
@@ -59,7 +60,7 @@ pnpm lint             # ESLint
 pnpm build            # typecheck + production build into packages/ui/dist
 pnpm e2e              # build + Playwright browser tests
 pnpm serve            # build + serve at http://localhost:4173
-pnpm cli check examples/<name>.gdg          # add --no-tests to leave the tests out
+pnpm cli check examples/<name>.gdg          # add --no-tests to leave the tests out, --no-cache to recompute
 pnpm cli decide <file>.gdg                  # is each instance block a yes-instance?
 pnpm cli new problem <name> --shape graph --witness subset   # the problem wizard
 pnpm cli synth <file>.gdg [<synthesis> ...] [--json]   # run synthesis blocks

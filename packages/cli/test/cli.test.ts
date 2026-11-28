@@ -13,10 +13,15 @@ const fixture = 'packages/core/test/fixtures/or2_functional.gdg';
 const stubs = 'packages/core/test/fixtures/stub_workflow.gdg';
 const budget = 'packages/core/test/fixtures/budget.gdg';
 const qdnf2 = 'packages/core/test/fixtures/qdnf2.gdg';
-const run = (...args: string[]) =>
-  spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', cwd: root });
-
 const tmp = mkdtempSync(join(tmpdir(), 'gadgetlab-cli-'));
+// the result cache (M24) lives in the test's own directory
+const runIn = (cache: string, ...args: string[]) =>
+  spawnSync(process.execPath, [bin, ...args], {
+    encoding: 'utf8',
+    cwd: root,
+    env: { ...process.env, GADGETLAB_CACHE_DIR: join(tmp, cache) },
+  });
+const run = (...args: string[]) => runIn('cache', ...args);
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
 /** The worked example with a smaller sample, for the tests that edit it. */
@@ -458,5 +463,25 @@ describe('gadgetlab CLI', () => {
     expect(t.status).toBe(1);
     expect(t.stdout).toContain('realisable');
     expect(run('explain', example, 'or2').status).toBe(2);
+  }, 60_000);
+
+  it('answers an unchanged check from the disk cache, and not with --no-cache (M24)', () => {
+    const file = join(tmp, 'cached.gdg');
+    writeFileSync(file, readFileSync(join(root, fixture), 'utf8'));
+    const first = runIn('cache-m24', 'check', file, '--no-tests');
+    expect(first.stdout).not.toContain('from the cache');
+    const second = runIn('cache-m24', 'check', file, '--no-tests');
+    expect(second.status).toBe(first.status);
+    expect(second.stdout).toMatch(/\d+ results? from the cache of unchanged checks/);
+    // the same report, apart from the cache line
+    const strip = (t: string) =>
+      t
+        .split('\n')
+        .filter((l) => !l.includes('from the cache'))
+        .join('\n');
+    expect(strip(second.stdout)).toBe(strip(first.stdout));
+    expect(runIn('cache-m24', 'check', file, '--no-tests', '--no-cache').stdout).not.toContain(
+      'from the cache',
+    );
   }, 60_000);
 });

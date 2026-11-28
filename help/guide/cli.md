@@ -1,15 +1,15 @@
 # Command line
 
 ```bash
-gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests]
+gadgetlab check <project.gdg> [--only <name>] [--json] [--no-tests] [--no-cache]
 gadgetlab export <project.gdg> <name> [--out <dir>]
 gadgetlab decide <project.gdg> [<instance> ...] [--json] [--calls <n>]
 gadgetlab new problem <name> --shape <shape> --witness <witness> [--pred <role>=<name> ...] [--blocks]
 gadgetlab synth <project.gdg> [<synthesis> ...] [--json]
-gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests]
+gadgetlab tex <project.gdg> [<name> ...] [--out <dir>] [--no-tests] [--no-cache]
 gadgetlab shrink <project.gdg> <test> [--instance <n>] [--any] [--json]
 gadgetlab explain <project.gdg> <gadget> (--row "<atoms>" | --query "sat(…)") [--assuming <block>] [--json]
-gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests]
+gadgetlab notes <project.gdg> [--json] [--prompt] [--stamp] [--round <text>] [--author ai|human] [--no-tests] [--no-cache]
 gadgetlab --version
 ```
 
@@ -28,6 +28,18 @@ names of its tests.
 | `--only <name>` | Check one block and the blocks it depends on. Diagnostics from other blocks are left out.                             |
 | `--json`        | Print the report as JSON instead of text                                                                              |
 | `--no-tests`    | Leave the tests out; they are reported as "not checked". Useful while working on gadgets, as a test can take a minute |
+| `--no-cache`    | Check everything again, instead of reusing the results of unchanged checks from the disk cache                        |
+
+## The result cache
+
+The checker keeps every definite result on disk, by the fingerprint of the check: its programs,
+options, limits and the clingo version. Checking an unchanged block again takes no solver call,
+so the second `gadgetlab check` of the worked example's `tiny` test takes 0.2 s instead of 22.
+The text output then ends with a line saying how many results came from the cache. The cache
+is in `$GADGETLAB_CACHE_DIR`, else `$XDG_CACHE_HOME/gadgetlab`, else `~/.cache/gadgetlab`, with a
+directory per version of the checker's code, so results of older code are never reused.
+`--no-cache` (or `GADGETLAB_NO_CACHE=1`) checks everything again. The app keeps the same kind of
+cache in the browser, and since M24 it keeps synthesis results there too.
 
 ## Exit codes
 

@@ -1120,7 +1120,7 @@ A project is always one human-readable text file, so it can live in a git reposi
 - **Check export.** Export any check as `.lp` with its command line (section 9).
 - **Review notes** (added in M19). The notes of section 3 travel with the file; the hand-off of section 8 is Markdown text for a chat with a model, and `gadgetlab notes` lists, prints and stamps the same from the command line.
 - **Write-ups in LaTeX** (added in M18). A gadget or instance exports as a TikZ figure (its layout positions, or in the app the canvas's automatic layout; the view's shapes, links and attributes; ports double-outlined; a painted witness as fills, rings and bold links), a relation as a LaTeX `tabular`, and the current results as a summary of checked lemmas, whose wording keeps "checked exhaustively" and "tested on n instances" apart. The app exports the open block and the summary; `gadgetlab tex` writes the whole write-up with a document that inputs it.
-- **Result cache.** Stored separately in IndexedDB by fingerprint. It is never part of the project file.
+- **Result cache.** Stored separately in IndexedDB by fingerprint. It is never part of the project file. Since M24 the CLI keeps one on disk too (`~/.cache/gadgetlab`, per version of the checker's code; `--no-cache`), and the app keeps synthesis results with the check results.
 
 ### Sharing
 
